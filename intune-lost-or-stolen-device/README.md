@@ -46,7 +46,7 @@ Microsoft Intune through the Microsoft Intune extension.
 
 ## Technical details
 
-**Marketplace ID:** assigned on merge | **Type:** Workflow (PowerShell reader, one Agent, one AI Prompt) | **Version:** 0.1.0
+**Marketplace ID:** [AAI-00099](https://automations.cloudradial.com/marketplace/AAI-00099) | **Type:** Workflow (PowerShell reader, one Agent, one AI Prompt) | **Version:** 0.1.0
 
 ## How it works
 

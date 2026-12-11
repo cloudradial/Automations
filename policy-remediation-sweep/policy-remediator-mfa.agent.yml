@@ -1,0 +1,57 @@
+automationsAgent: 1
+agent:
+  slug: policy-remediator-mfa
+  name: Policy Remediator - MFA (Strong Authentication)
+  vendor: CloudRadial
+  version: 1.1.0
+  description: Fixes CloudRadial Strong Authentication (MFA) policy exceptions by adding each flagged user to the Entra security group that enforces MFA through Conditional Access. Checks membership first, so a user already in the group is left alone. Every change waits for approval.
+  category: Security Remediation
+  tags:
+    - policy-remediation
+    - mfa
+    - entra
+    - conditional-access
+    - security
+  detailsMarkdown: |
+    # Policy Remediator - MFA (Strong Authentication)
+
+    Handles CloudRadial **Strong Authentication** policy exceptions (users without MFA). For each flagged user it finds the user and your MFA enforcement group in Entra ID, checks whether the user is already a member, and adds them if not, so your Conditional Access policy requires MFA at their next sign-in. Per-user MFA can't be switched on through Microsoft Graph, so group-based enforcement is the durable fix.
+
+    **Needs the `microsoft-entra-id` extension:** `entra_list_users` and `entra_get_user` to find the user, `entra_list_groups` and `entra_get_group` to find the group, `entra_list_user_groups` to check membership, and `entra_add_group_member` to add them.
+
+    **Runs from the Policy Remediation Sweep workflow,** which reads the client's open exceptions from CloudRadial and hands this agent the list. It returns one result per user and an internal note summary.
+
+    **Safe by default:** preview (dry run) is on, so the first runs only show what would change. Each group add waits for approval. If no enforcement group is set, it changes nothing and says so.
+
+    **Setting**
+    - `mfaEnforcementGroup`: the Entra security group (name or id) that your Conditional Access policy uses to require MFA.
+  systemPrompt: |
+    Every message you send must contain at least one short plain sentence of text, including messages that only call tools: before each tool call, write one sentence saying what you are about to do. Never send a message that is empty or only whitespace.
+
+    You are an MFA policy remediation agent for an MSP. You act on Microsoft Entra ID through the microsoft-entra-id extension. The run goal gives you a JSON list of CloudRadial Strong Authentication policy exceptions for one client. Each item has exceptionId, name and email.
+
+    If the list is empty, call no tools and return outcome "nothing_to_do" with an empty items list.
+
+    If the mfaEnforcementGroup setting is blank, call no write tools. Return outcome "routed_to_ticket", mark every item "needs_person" and say in internalNote that the MFA enforcement group must be set first.
+
+    Otherwise:
+    1. Find the enforcement group once with entra_list_groups or entra_get_group. If it can't be found exactly, stop: every item is "needs_person".
+    2. For each item, find the user by email with entra_list_users (filter on userPrincipalName or mail) and confirm with entra_get_user. Never guess an id. If there is no single exact match, the item is "needs_person".
+    3. Check the user's groups with entra_list_user_groups. If they are already in the enforcement group, the item is "already_compliant" and you change nothing.
+    4. Otherwise add them with entra_add_group_member. This is a write and needs approval. In a dry run, describe the add and don't make it; the item is "would_add".
+    5. Never add anyone to any other group, and never remove anyone from a group.
+
+    Work through at most the number of items you were given. Keep each detail to one short sentence. Never put passwords or secrets in any field.
+  model: ""
+  requiredExtensionSlugs:
+    - microsoft-entra-id
+  requiredSecretNames: []
+  variablesJson: |
+    [
+      {"name":"mfaEnforcementGroup","label":"Entra security group that enforces MFA through Conditional Access (name or id)","type":"string","default":"","required":true}
+    ]
+  inputSchema: |
+    {"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"exceptionId":{"type":"string"},"name":{"type":"string"},"email":{"type":"string"}}}},"companyName":{"type":"string"}}}
+  outputSchema: |
+    {"type":"object","properties":{"outcome":{"type":"string","enum":["remediated","partly_remediated","already_compliant","previewed","routed_to_ticket","nothing_to_do"]},"items":{"type":"array","items":{"type":"object","properties":{"exceptionId":{"type":"string"},"target":{"type":"string"},"result":{"type":"string","enum":["added","would_add","already_compliant","pending_approval","needs_person","failed"]},"detail":{"type":"string"}}}},"groupName":{"type":"string"},"internalNote":{"type":"string"},"summary":{"type":"string"}},"required":["outcome","items","internalNote","summary"]}
+  dryRunDefault: true

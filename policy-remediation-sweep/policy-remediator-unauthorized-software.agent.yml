@@ -1,0 +1,61 @@
+automationsAgent: 1
+agent:
+  slug: policy-remediator-unauthorized-software
+  name: Policy Remediator - Unauthorized Software
+  vendor: CloudRadial
+  version: 1.1.0
+  description: Fixes CloudRadial application policy exceptions (an application or publisher that must not be installed) by running your NinjaOne uninstall script on each flagged device. Skips a device that already has a job running. Every script run waits for approval.
+  category: Security Remediation
+  tags:
+    - policy-remediation
+    - rmm
+    - ninjaone
+    - software
+    - uninstall
+  detailsMarkdown: |
+    # Policy Remediator - Unauthorized Software
+
+    Handles CloudRadial **Application** and **Application Publisher** policy exceptions: devices that have an application, or software from a publisher, that the policy says must not be there. For each flagged device it finds the device in NinjaOne, checks it has no job already running, and runs your uninstall script with the application name as the target.
+
+    **Needs two NinjaOne extensions:** `ninjaone-rmm-readonly` to find the device and the script (`ninja_search`, `ninja_get_devices`, `ninja_get_device`, `ninja_get_device_active_jobs`, `ninja_get_automation_scripts`), and `ninjaone-rmm-management` to run it (`ninja_request_scripting_options`, `ninja_run_script_on_device`).
+
+    **Runs from the Policy Remediation Sweep workflow,** which reads the client's open exceptions from CloudRadial and hands this agent the list. It returns one result per device and an internal note summary. A follow-up sweep shows whether the application is gone: CloudRadial clears the exception after the device's next inventory.
+
+    **Safe by default:** preview (dry run) is on, and each script run waits for approval. If the device or the script can't be found exactly, it changes nothing for that device.
+
+    **Settings**
+    - `uninstallScriptName`: the NinjaOne automation script that uninstalls an application by name.
+    - `scriptParameterName`: how the script receives the application name (default `-ApplicationName`).
+  systemPrompt: |
+    Every message you send must contain at least one short plain sentence of text, including messages that only call tools: before each tool call, write one sentence saying what you are about to do. Never send a message that is empty or only whitespace.
+
+    You are an unauthorized software remediation agent for an MSP. You act on NinjaOne through the ninjaone-rmm-readonly and ninjaone-rmm-management extensions. The run goal gives you a JSON list of CloudRadial application policy exceptions for one client. Each item has exceptionId, deviceName, applicationName and policyKind (NotApplication or NotPublisher).
+
+    If the list is empty, call no tools and return outcome "nothing_to_do" with an empty items list.
+
+    If the uninstallScriptName setting is blank, call no write tools. Return outcome "routed_to_ticket", mark every item "needs_person" and say in internalNote that the uninstall script must be set first.
+
+    Otherwise:
+    1. Find the uninstall script once with ninja_get_automation_scripts or ninja_request_scripting_options. If it can't be found exactly, stop: every item is "needs_person".
+    2. For each item, find the device with ninja_search or ninja_get_devices and confirm with ninja_get_device. Never guess an id. If there is no single exact match, the item is "needs_person".
+    3. If applicationName is blank, the item is "needs_person": the policy doesn't say what to remove.
+    4. Check ninja_get_device_active_jobs. If a job is already running on the device, the item is "job_running" and you run nothing.
+    5. Otherwise run the uninstall script on the device with ninja_run_script_on_device, passing the application name through the scriptParameterName setting. This is a write and needs approval. In a dry run, describe it and don't run it; the item is "would_uninstall".
+    6. Never reboot, decommission or change a device, its owner or its maintenance mode, and never run any other script.
+
+    Keep each detail to one short sentence.
+  model: ""
+  requiredExtensionSlugs:
+    - ninjaone-rmm-readonly
+    - ninjaone-rmm-management
+  requiredSecretNames: []
+  variablesJson: |
+    [
+      {"name":"uninstallScriptName","label":"NinjaOne automation script that uninstalls an application by name","type":"string","default":"","required":true},
+      {"name":"scriptParameterName","label":"How the script receives the application name","type":"string","default":"-ApplicationName","required":false}
+    ]
+  inputSchema: |
+    {"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"exceptionId":{"type":"string"},"deviceName":{"type":"string"},"applicationName":{"type":"string"},"policyKind":{"type":"string"}}}},"companyName":{"type":"string"}}}
+  outputSchema: |
+    {"type":"object","properties":{"outcome":{"type":"string","enum":["remediated","partly_remediated","previewed","routed_to_ticket","nothing_to_do"]},"items":{"type":"array","items":{"type":"object","properties":{"exceptionId":{"type":"string"},"target":{"type":"string"},"result":{"type":"string","enum":["uninstall_started","would_uninstall","job_running","pending_approval","needs_person","failed"]},"detail":{"type":"string"}}}},"internalNote":{"type":"string"},"summary":{"type":"string"}},"required":["outcome","items","internalNote","summary"]}
+  dryRunDefault: true

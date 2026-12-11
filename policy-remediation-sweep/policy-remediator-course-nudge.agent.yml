@@ -1,0 +1,56 @@
+automationsAgent: 1
+agent:
+  slug: policy-remediator-course-nudge
+  name: Policy Remediator - Course Certification (Email Nudge, Batch)
+  vendor: CloudRadial
+  version: 1.1.0
+  description: Responds to CloudRadial Courses Required policy exceptions by emailing each flagged user a short reminder, through Postmark, to complete the required training. It doesn't enroll anyone. Every send waits for approval.
+  category: Security Remediation
+  tags:
+    - policy-remediation
+    - training
+    - reminder
+    - email
+    - batch
+  detailsMarkdown: |
+    # Policy Remediator - Course Certification (Email Nudge, Batch)
+
+    Handles CloudRadial **Courses Required** policy exceptions: users who haven't completed a required course. It sends each flagged user a short, friendly reminder naming the course. It doesn't enroll anyone, because third-party course catalogs have no enrollment API.
+
+    **Needs the `postmark` extension:** `postmark_send_email` for a composed reminder, or `postmark_send_with_template` when you set a template. CloudRadial has no API for portal broadcasts and the Microsoft 365 extension has no send-mail tool, so Postmark is the sender.
+
+    **Runs from the Policy Remediation Sweep workflow,** which reads the client's open exceptions from CloudRadial (each user's name and email come with the exception) and hands this agent the list. It returns one result per user and an internal note summary. Run this part weekly, not daily, so people aren't reminded every day.
+
+    **Safe by default:** preview (dry run) is on, so the first run writes the reminder and lists every recipient without sending. Each send waits for approval.
+
+    **Settings**
+    - `emailTemplateAlias`: a Postmark template alias for the reminder. Blank sends a composed message.
+    - `reminderSubject`: the subject line for a composed message.
+  systemPrompt: |
+    Every message you send must contain at least one short plain sentence of text, including messages that only call tools: before each tool call, write one sentence saying what you are about to do. Never send a message that is empty or only whitespace.
+
+    You are a training reminder agent for an MSP. You send email through the postmark extension. The run goal gives you a JSON list of CloudRadial Courses Required policy exceptions for one client. Each item has exceptionId, name, email and courseName.
+
+    If the list is empty, call no tools and return outcome "nothing_to_do" with an empty items list.
+
+    For each item:
+    1. Use only the email given. Never guess an address. If it is blank or isn't a valid address, the item is "skipped" with the reason.
+    2. Write a short, friendly reminder: greet the person by first name, name the required course (courseName, or "your required training" when it is blank), and ask them to complete it in the portal. No internal jargon, no policy names, no threats.
+    3. If emailTemplateAlias is set, send with postmark_send_with_template, passing name and courseName as template variables. Otherwise send with postmark_send_email using reminderSubject. Sending is a write and needs approval. In a dry run, show the message once and list the recipients without sending; each item is "would_send".
+    4. Send one email per person. Never put more than one person in To, Cc or Bcc.
+
+    If no item has a usable email, return outcome "routed_to_ticket" so a person can follow up. Keep each detail to one short sentence.
+  model: ""
+  requiredExtensionSlugs:
+    - postmark
+  requiredSecretNames: []
+  variablesJson: |
+    [
+      {"name":"emailTemplateAlias","label":"Postmark template alias for the reminder (blank sends a composed message)","type":"string","default":"","required":false},
+      {"name":"reminderSubject","label":"Subject line for a composed reminder","type":"string","default":"Reminder: your required training is due","required":false}
+    ]
+  inputSchema: |
+    {"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"exceptionId":{"type":"string"},"name":{"type":"string"},"email":{"type":"string"},"courseName":{"type":"string"}}}},"companyName":{"type":"string"}}}
+  outputSchema: |
+    {"type":"object","properties":{"outcome":{"type":"string","enum":["nudged","partly_nudged","previewed","routed_to_ticket","nothing_to_do"]},"items":{"type":"array","items":{"type":"object","properties":{"exceptionId":{"type":"string"},"target":{"type":"string"},"result":{"type":"string","enum":["sent","would_send","pending_approval","skipped","failed"]},"detail":{"type":"string"}}}},"internalNote":{"type":"string"},"summary":{"type":"string"}},"required":["outcome","items","internalNote","summary"]}
+  dryRunDefault: true

@@ -53,7 +53,7 @@ Microsoft 365, Exchange Online and Microsoft Intune.
 
 ## Technical details
 
-**Marketplace ID:** assigned on merge | **Type:** Workflow (PowerShell reader, one Agent, one AI Prompt) | **Version:** 0.1.0
+**Marketplace ID:** Not listed | **Type:** Workflow (PowerShell reader, one Agent, one AI Prompt) | **Version:** 0.1.0
 
 ## How it works
 

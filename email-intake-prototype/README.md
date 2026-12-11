@@ -40,7 +40,7 @@ Microsoft 365 mail through the included **Microsoft Graph Mail Intake** extensio
 
 ## Technical details
 
-**Marketplace ID:** assigned on merge | **Type:** Workflow (PowerShell, two Agents, two AI Prompts) plus a custom extension | **Version:** 0.1.0
+**Marketplace ID:** [AAI-00100](https://automations.cloudradial.com/marketplace/AAI-00100) | **Type:** Workflow (PowerShell, two Agents, two AI Prompts) plus a custom extension | **Version:** 0.1.0
 
 ## How it works
 

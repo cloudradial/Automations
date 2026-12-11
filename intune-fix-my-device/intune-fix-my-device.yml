@@ -1,0 +1,199 @@
+automationsWorkflow: 1
+name: Fix My Device - Intune Sync, Lock, Passcode (UCP form)
+description: "Runs Intune sync, remote lock or passcode reset on the requester's
+  own device from the UCP item 'Fix my device' or a ServiceAI Action (Field keys
+  deviceAction: Sync, Lock, Reset passcode; deviceName). Approval-gated."
+definition:
+  schemaVersion: 1
+  activities:
+    - id: start
+      name: Start
+      type: start
+      position:
+        x: 80
+        y: 80
+      properties:
+        webhookEnabled: false
+    - id: read-request
+      name: Read UCP Request
+      type: powershell-script
+      position:
+        x: 320
+        y: 80
+      properties:
+        script: >
+          # Shared request reader used as the first node.
+
+          # Reads the CloudRadial UCP Action payload: answers at the top level
+          by Field key,
+
+          # plus the portal's own ticket, company and user objects. The
+          requester always
+
+          # comes from the portal user object, never from a form answer.
+
+          $ErrorActionPreference = 'Stop'
+
+          function Get-P { param($o, [string]$n)
+            if ($null -eq $o) { return $null }
+            if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($n)) { return $o[$n] }; return $null }
+            $p = $o.PSObject.Properties[$n]; if ($p) { return $p.Value }; return $null }
+          function Get-T { param($v) if ($null -eq $v) { return '' }; $s =
+          ([string]$v).Trim(); if ($s.StartsWith('@')) { return '' }; return $s
+          }
+
+          $in = Get-NodeInput
+
+          if ($in -is [string]) { try { $in = $in | ConvertFrom-Json } catch { }
+          }
+
+          $w = Get-P $in 'trigger'; if ($null -ne $w) { $in = $w; if ($in -is
+          [string]) { try { $in = $in | ConvertFrom-Json } catch { } } }
+
+          $ticket = Get-P $in 'ticket'; $company = Get-P $in 'company'; $user =
+          Get-P $in 'user'
+
+          $fields = [ordered]@{}
+
+          if ($null -ne $in) {
+            $props = if ($in -is [System.Collections.IDictionary]) { $in.Keys } else { $in.PSObject.Properties.Name }
+            foreach ($k in $props) { if ($k -notin @('ticket','company','user')) { $v = Get-P $in $k; if ($v -is [array]) { $fields[$k] = @($v | ForEach-Object { Get-T $_ } | Where-Object { $_ }) } else { $fields[$k] = Get-T $v } } }
+          }
+
+          $common = [ordered]@{
+            ticketId       = Get-T (Get-P $ticket 'id')
+            ticketSubject  = Get-T (Get-P $ticket 'subject')
+            companyName    = Get-T (Get-P $company 'name')
+            tenantId       = Get-T (Get-P $company 'tenantId')
+            requesterName  = Get-T (Get-P $user 'name')
+            requesterEmail = Get-T (Get-P $user 'email')
+            fields         = $fields
+          }
+
+
+          $f = $common.fields
+
+          $a = [string]$f['deviceAction']
+
+          switch -Regex ($a) { '(?i)sync' { $a = 'Sync' } '(?i)lock' { $a =
+          'Lock' } '(?i)pass' { $a = 'Reset passcode' } default { $a = '' } }
+
+          $ok = $a -and $common.requesterEmail
+
+          $msg = if ($ok) { "Read request: $a on $($f['deviceName']) for
+          $($common.requesterEmail)" } else { "Rejected: deviceAction must be
+          Sync, Lock or Reset passcode (got '$($f['deviceAction'])')" }
+
+          $out = [ordered]@{ valid = $(if ($ok) { 'yes' } else { 'no' });
+          deviceAction = $a; deviceName = $f['deviceName']; message = $msg }
+
+          foreach ($k in $common.Keys) { $out[$k] = $common[$k] }
+
+          Set-NodeOutput $out
+        timeoutSeconds: 60
+        retryCount: 0
+        parameters: []
+        aiExtensions: []
+    - id: request-valid
+      name: Request Valid?
+      type: condition
+      position:
+        x: 560
+        y: 80
+      properties:
+        match: all
+        rules:
+          - left: "{{ nodes.read-request.output.valid }}"
+            operator: equals
+            right: yes
+    - id: do-work
+      name: Run Device Action
+      type: agent
+      position:
+        x: 800
+        y: 80
+      properties:
+        goal: >-
+          Ticket {{ nodes.read-request.output.ticketId }} for company {{
+          nodes.read-request.output.companyName }} (Microsoft tenant {{
+          nodes.read-request.output.tenantId }}). Requested by {{
+          nodes.read-request.output.requesterName }} <{{
+          nodes.read-request.output.requesterEmail }}>. Device action requested:
+          {{ nodes.read-request.output.deviceAction }} on device {{
+          nodes.read-request.output.deviceName }}.
+
+          1. List Intune managed devices whose primary user is {{
+          nodes.read-request.output.requesterEmail }}. If a device name was
+          given, pick the matching device; if none was given and the user has
+          exactly one device, use it; otherwise change nothing and list the
+          user's devices.
+
+          2. Never act on a device whose primary user is not the requester.
+
+          3. Run only the requested action with the Microsoft Intune extension:
+          Sync, Remote lock, or Reset passcode. Never retire or wipe in this
+          workflow.
+
+          Return JSON with these keys: deviceFound, deviceId, deviceName,
+          action, result (done, failed, skipped), note (two sentences).
+        model: ""
+        allowedExtensions:
+          - microsoft-intune
+        timeoutSeconds: 900
+        autoApprove: false
+    - id: internal-note
+      name: Internal Note Summary
+      type: ai-prompt
+      position:
+        x: 1040
+        y: 80
+      properties:
+        promptTemplate: "Ticket {{ nodes.read-request.output.ticketId }} for company {{
+          nodes.read-request.output.companyName }} (Microsoft tenant {{
+          nodes.read-request.output.tenantId }}). Requested by {{
+          nodes.read-request.output.requesterName }} <{{
+          nodes.read-request.output.requesterEmail }}>. Device action {{
+          nodes.read-request.output.deviceAction }}. Result: device {{
+          nodes.do-work.output.deviceName }} ({{ nodes.do-work.output.deviceId
+          }}), action {{ nodes.do-work.output.action }}, result {{
+          nodes.do-work.output.result }}. Agent note: {{
+          nodes.do-work.output.note }}. Write a short internal note summary for
+          the ticket: what was requested, each action and its result, anything
+          skipped or waiting for approval, and next steps for the technician."
+        systemMessage: Write plain internal PSA ticket notes. No em dashes. Never
+          include passwords, temporary access passes, or one-time links.
+        maxTokens: 300
+        outputKey: summary
+        parameters: []
+    - id: end-done
+      name: End Done
+      type: end
+      position:
+        x: 1280
+        y: 80
+    - id: end-rejected
+      name: End Rejected
+      type: end
+      position:
+        x: 800
+        y: 280
+  connections:
+    - source: start
+      target: read-request
+      sourceHandle: null
+    - source: read-request
+      target: request-valid
+      sourceHandle: null
+    - source: request-valid
+      target: do-work
+      sourceHandle: "true"
+    - source: request-valid
+      target: end-rejected
+      sourceHandle: "false"
+    - source: do-work
+      target: internal-note
+      sourceHandle: null
+    - source: internal-note
+      target: end-done
+      sourceHandle: null
+  startActivityId: start

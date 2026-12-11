@@ -1,0 +1,203 @@
+automationsWorkflow: 1
+name: Lost or Stolen Device - Intune Retire or Wipe (UCP form)
+description: "Locks, then retires or wipes the requester's lost or stolen Intune
+  device from the UCP item 'Lost or stolen device' (Field keys deviceName,
+  lostAction: Lock, Retire, Wipe; lastSeen). Always approval-gated; never
+  auto-approve."
+definition:
+  schemaVersion: 1
+  activities:
+    - id: start
+      name: Start
+      type: start
+      position:
+        x: 80
+        y: 80
+      properties:
+        webhookEnabled: false
+    - id: read-request
+      name: Read UCP Request
+      type: powershell-script
+      position:
+        x: 320
+        y: 80
+      properties:
+        script: >
+          # Shared request reader used as the first node.
+
+          # Reads the CloudRadial UCP Action payload: answers at the top level
+          by Field key,
+
+          # plus the portal's own ticket, company and user objects. The
+          requester always
+
+          # comes from the portal user object, never from a form answer.
+
+          $ErrorActionPreference = 'Stop'
+
+          function Get-P { param($o, [string]$n)
+            if ($null -eq $o) { return $null }
+            if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($n)) { return $o[$n] }; return $null }
+            $p = $o.PSObject.Properties[$n]; if ($p) { return $p.Value }; return $null }
+          function Get-T { param($v) if ($null -eq $v) { return '' }; $s =
+          ([string]$v).Trim(); if ($s.StartsWith('@')) { return '' }; return $s
+          }
+
+          $in = Get-NodeInput
+
+          if ($in -is [string]) { try { $in = $in | ConvertFrom-Json } catch { }
+          }
+
+          $w = Get-P $in 'trigger'; if ($null -ne $w) { $in = $w; if ($in -is
+          [string]) { try { $in = $in | ConvertFrom-Json } catch { } } }
+
+          $ticket = Get-P $in 'ticket'; $company = Get-P $in 'company'; $user =
+          Get-P $in 'user'
+
+          $fields = [ordered]@{}
+
+          if ($null -ne $in) {
+            $props = if ($in -is [System.Collections.IDictionary]) { $in.Keys } else { $in.PSObject.Properties.Name }
+            foreach ($k in $props) { if ($k -notin @('ticket','company','user')) { $v = Get-P $in $k; if ($v -is [array]) { $fields[$k] = @($v | ForEach-Object { Get-T $_ } | Where-Object { $_ }) } else { $fields[$k] = Get-T $v } } }
+          }
+
+          $common = [ordered]@{
+            ticketId       = Get-T (Get-P $ticket 'id')
+            ticketSubject  = Get-T (Get-P $ticket 'subject')
+            companyName    = Get-T (Get-P $company 'name')
+            tenantId       = Get-T (Get-P $company 'tenantId')
+            requesterName  = Get-T (Get-P $user 'name')
+            requesterEmail = Get-T (Get-P $user 'email')
+            fields         = $fields
+          }
+
+
+          $f = $common.fields
+
+          $a = [string]$f['lostAction']
+
+          switch -Regex ($a) { '(?i)wipe' { $a = 'Wipe' } '(?i)retire' { $a =
+          'Retire' } '(?i)lock' { $a = 'Lock' } default { $a = 'Lock' } }
+
+          $ok = [bool]$common.requesterEmail
+
+          $msg = if ($ok) { "Read request: lost or stolen device
+          $($f['deviceName']), requested $a" } else { 'Rejected: no requester' }
+
+          $out = [ordered]@{ valid = $(if ($ok) { 'yes' } else { 'no' });
+          lostAction = $a; deviceName = $f['deviceName']; lastSeen =
+          $f['lastSeen']; message = $msg }
+
+          foreach ($k in $common.Keys) { $out[$k] = $common[$k] }
+
+          Set-NodeOutput $out
+        timeoutSeconds: 60
+        retryCount: 0
+        parameters: []
+        aiExtensions: []
+    - id: request-valid
+      name: Request Valid?
+      type: condition
+      position:
+        x: 560
+        y: 80
+      properties:
+        match: all
+        rules:
+          - left: "{{ nodes.read-request.output.valid }}"
+            operator: equals
+            right: yes
+    - id: do-work
+      name: Secure Lost Device
+      type: agent
+      position:
+        x: 800
+        y: 80
+      properties:
+        goal: >-
+          Ticket {{ nodes.read-request.output.ticketId }} for company {{
+          nodes.read-request.output.companyName }} (Microsoft tenant {{
+          nodes.read-request.output.tenantId }}). Requested by {{
+          nodes.read-request.output.requesterName }} <{{
+          nodes.read-request.output.requesterEmail }}>. Lost or stolen device:
+          {{ nodes.read-request.output.deviceName }}. Requested action: {{
+          nodes.read-request.output.lostAction }}. Last seen: {{
+          nodes.read-request.output.lastSeen }}.
+
+          1. List Intune managed devices whose primary user is {{
+          nodes.read-request.output.requesterEmail }} and pick the device by
+          name. If it cannot be identified exactly, change nothing and list the
+          user's devices.
+
+          2. Always remote lock the device first.
+
+          3. Then run the requested Retire or Wipe with the Microsoft Intune
+          extension. These actions always wait for technician approval; never
+          use auto-approve. Explain in the approval request that wipe erases all
+          data and retire removes company data only.
+
+          Return JSON with these keys: deviceFound, deviceId, deviceName,
+          locked, retireOrWipe, result, note (two sentences).
+        model: ""
+        allowedExtensions:
+          - microsoft-intune
+        timeoutSeconds: 900
+        autoApprove: false
+    - id: internal-note
+      name: Internal Note Summary
+      type: ai-prompt
+      position:
+        x: 1040
+        y: 80
+      properties:
+        promptTemplate: "Ticket {{ nodes.read-request.output.ticketId }} for company {{
+          nodes.read-request.output.companyName }} (Microsoft tenant {{
+          nodes.read-request.output.tenantId }}). Requested by {{
+          nodes.read-request.output.requesterName }} <{{
+          nodes.read-request.output.requesterEmail }}>. Lost or stolen device {{
+          nodes.read-request.output.deviceName }}, requested {{
+          nodes.read-request.output.lostAction }}. Result: device {{
+          nodes.do-work.output.deviceName }} ({{ nodes.do-work.output.deviceId
+          }}), locked {{ nodes.do-work.output.locked }}, retire or wipe {{
+          nodes.do-work.output.retireOrWipe }}, result {{
+          nodes.do-work.output.result }}. Agent note: {{
+          nodes.do-work.output.note }}. Write a short internal note summary for
+          the ticket: what was requested, each action and its result, anything
+          skipped or waiting for approval, and next steps for the technician."
+        systemMessage: Write plain internal PSA ticket notes. No em dashes. Never
+          include passwords, temporary access passes, or one-time links.
+        maxTokens: 300
+        outputKey: summary
+        parameters: []
+    - id: end-done
+      name: End Done
+      type: end
+      position:
+        x: 1280
+        y: 80
+    - id: end-rejected
+      name: End Rejected
+      type: end
+      position:
+        x: 800
+        y: 280
+  connections:
+    - source: start
+      target: read-request
+      sourceHandle: null
+    - source: read-request
+      target: request-valid
+      sourceHandle: null
+    - source: request-valid
+      target: do-work
+      sourceHandle: "true"
+    - source: request-valid
+      target: end-rejected
+      sourceHandle: "false"
+    - source: do-work
+      target: internal-note
+      sourceHandle: null
+    - source: internal-note
+      target: end-done
+      sourceHandle: null
+  startActivityId: start

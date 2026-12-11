@@ -1,0 +1,230 @@
+automationsWorkflow: 1
+name: New Employee Onboarding (UCP form)
+description: Creates a Microsoft 365 user from the UCP catalog item 'New
+  employee' (Field keys firstName, lastName, jobTitle, department, manager,
+  license, groups, startDate, optional emailDomain). Temporary password is never
+  written to output. Writes are approval-gated.
+definition:
+  schemaVersion: 1
+  activities:
+    - id: start
+      name: Start
+      type: start
+      position:
+        x: 80
+        y: 80
+      properties:
+        webhookEnabled: false
+    - id: read-request
+      name: Read UCP Request
+      type: powershell-script
+      position:
+        x: 320
+        y: 80
+      properties:
+        script: >
+          # Shared request reader used as the first node.
+
+          # Reads the CloudRadial UCP Action payload: answers at the top level
+          by Field key,
+
+          # plus the portal's own ticket, company and user objects. The
+          requester always
+
+          # comes from the portal user object, never from a form answer.
+
+          $ErrorActionPreference = 'Stop'
+
+          function Get-P { param($o, [string]$n)
+            if ($null -eq $o) { return $null }
+            if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($n)) { return $o[$n] }; return $null }
+            $p = $o.PSObject.Properties[$n]; if ($p) { return $p.Value }; return $null }
+          function Get-T { param($v) if ($null -eq $v) { return '' }; $s =
+          ([string]$v).Trim(); if ($s.StartsWith('@')) { return '' }; return $s
+          }
+
+          $in = Get-NodeInput
+
+          if ($in -is [string]) { try { $in = $in | ConvertFrom-Json } catch { }
+          }
+
+          $w = Get-P $in 'trigger'; if ($null -ne $w) { $in = $w; if ($in -is
+          [string]) { try { $in = $in | ConvertFrom-Json } catch { } } }
+
+          $ticket = Get-P $in 'ticket'; $company = Get-P $in 'company'; $user =
+          Get-P $in 'user'
+
+          $fields = [ordered]@{}
+
+          if ($null -ne $in) {
+            $props = if ($in -is [System.Collections.IDictionary]) { $in.Keys } else { $in.PSObject.Properties.Name }
+            foreach ($k in $props) { if ($k -notin @('ticket','company','user')) { $v = Get-P $in $k; if ($v -is [array]) { $fields[$k] = @($v | ForEach-Object { Get-T $_ } | Where-Object { $_ }) } else { $fields[$k] = Get-T $v } } }
+          }
+
+          $common = [ordered]@{
+            ticketId       = Get-T (Get-P $ticket 'id')
+            ticketSubject  = Get-T (Get-P $ticket 'subject')
+            companyName    = Get-T (Get-P $company 'name')
+            tenantId       = Get-T (Get-P $company 'tenantId')
+            requesterName  = Get-T (Get-P $user 'name')
+            requesterEmail = Get-T (Get-P $user 'email')
+            fields         = $fields
+          }
+
+
+          $f = $common.fields
+
+          $groups = @()
+
+          foreach ($g in @($f['groups'])) { if ($g) { $groups += ([string]$g
+          -split '[,;]') | ForEach-Object { $_.Trim() } | Where-Object { $_ } }
+          }
+
+          $domain = [string]$f['emailDomain']; if (-not $domain -and
+          $common.requesterEmail -match '@(.+)$') { $domain = $Matches[1] }
+
+          $ok = $f['firstName'] -and $f['lastName'] -and $domain
+
+          $msg = if ($ok) { "Read request: new employee $($f['firstName'])
+          $($f['lastName']) starting $($f['startDate'])" } else { 'Rejected:
+          firstName, lastName or a mail domain is missing' }
+
+          $out = [ordered]@{ valid = $(if ($ok) { 'yes' } else { 'no' });
+          firstName = $f['firstName']; lastName = $f['lastName']; jobTitle =
+          $f['jobTitle']; department = $f['department']; manager =
+          $f['manager']; license = $f['license']; groups = ($groups -join ', ');
+          startDate = $f['startDate']; domain = $domain; message = $msg }
+
+          foreach ($k in $common.Keys) { $out[$k] = $common[$k] }
+
+          Set-NodeOutput $out
+        timeoutSeconds: 60
+        retryCount: 0
+        parameters: []
+        aiExtensions: []
+    - id: request-valid
+      name: Request Valid?
+      type: condition
+      position:
+        x: 560
+        y: 80
+      properties:
+        match: all
+        rules:
+          - left: "{{ nodes.read-request.output.valid }}"
+            operator: equals
+            right: yes
+    - id: do-work
+      name: Provision New Employee
+      type: agent
+      position:
+        x: 800
+        y: 80
+      properties:
+        goal: >-
+          Ticket {{ nodes.read-request.output.ticketId }} for company {{
+          nodes.read-request.output.companyName }} (Microsoft tenant {{
+          nodes.read-request.output.tenantId }}). Requested by {{
+          nodes.read-request.output.requesterName }} <{{
+          nodes.read-request.output.requesterEmail }}>. Onboard a new employee
+          in Microsoft 365: first name {{ nodes.read-request.output.firstName
+          }}, last name {{ nodes.read-request.output.lastName }}, job title {{
+          nodes.read-request.output.jobTitle }}, department {{
+          nodes.read-request.output.department }}, manager {{
+          nodes.read-request.output.manager }}, license {{
+          nodes.read-request.output.license }}, groups {{
+          nodes.read-request.output.groups }}, start date {{
+          nodes.read-request.output.startDate }}, mail domain {{
+          nodes.read-request.output.domain }}.
+
+          1. Build the UPN as firstname.lastname@domain (lowercase, letters
+          only). Look it up first; if it already exists, change nothing and
+          report the conflict.
+
+          2. Create the user with the Microsoft 365 extension with a strong
+          random temporary password and force change at next sign-in. Do not
+          output, store or repeat the password anywhere; the technician issues a
+          Temporary Access Pass on the start date.
+
+          3. Set job title and department. Set the manager only if a tool in
+          your allowed extensions supports it; otherwise report manager as not
+          set.
+
+          4. Find the license SKU that matches the requested license by listing
+          subscribed SKUs, confirm a seat is available, then assign it. If no
+          seat is free, skip and report.
+
+          5. Add the user to each requested group that exists; report any group
+          not found.
+
+          Return JSON with these keys: upn, created (true or false),
+          licenseAssigned, groupsAdded, groupsNotFound, managerSet, note (two
+          sentences, no credentials).
+        model: ""
+        allowedExtensions:
+          - microsoft-365
+          - microsoft-entra-id
+        timeoutSeconds: 900
+        autoApprove: false
+    - id: internal-note
+      name: Internal Note Summary
+      type: ai-prompt
+      position:
+        x: 1040
+        y: 80
+      properties:
+        promptTemplate: "Ticket {{ nodes.read-request.output.ticketId }} for company {{
+          nodes.read-request.output.companyName }} (Microsoft tenant {{
+          nodes.read-request.output.tenantId }}). Requested by {{
+          nodes.read-request.output.requesterName }} <{{
+          nodes.read-request.output.requesterEmail }}>. New employee {{
+          nodes.read-request.output.firstName }} {{
+          nodes.read-request.output.lastName }} starting {{
+          nodes.read-request.output.startDate }}. Result: UPN {{
+          nodes.do-work.output.upn }}, created {{ nodes.do-work.output.created
+          }}, license {{ nodes.do-work.output.licenseAssigned }}, groups added
+          {{ nodes.do-work.output.groupsAdded }}, groups not found {{
+          nodes.do-work.output.groupsNotFound }}, manager {{
+          nodes.do-work.output.managerSet }}. Agent note: {{
+          nodes.do-work.output.note }}. Write a short internal note summary for
+          the ticket: what was requested, each action and its result, anything
+          skipped or waiting for approval, and next steps for the technician.
+          Remind the technician to issue a Temporary Access Pass on the start
+          date."
+        systemMessage: Write plain internal PSA ticket notes. No em dashes. Never
+          include passwords, temporary access passes, or one-time links.
+        maxTokens: 300
+        outputKey: summary
+        parameters: []
+    - id: end-done
+      name: End Done
+      type: end
+      position:
+        x: 1280
+        y: 80
+    - id: end-rejected
+      name: End Rejected
+      type: end
+      position:
+        x: 800
+        y: 280
+  connections:
+    - source: start
+      target: read-request
+      sourceHandle: null
+    - source: read-request
+      target: request-valid
+      sourceHandle: null
+    - source: request-valid
+      target: do-work
+      sourceHandle: "true"
+    - source: request-valid
+      target: end-rejected
+      sourceHandle: "false"
+    - source: do-work
+      target: internal-note
+      sourceHandle: null
+    - source: internal-note
+      target: end-done
+      sourceHandle: null
+  startActivityId: start

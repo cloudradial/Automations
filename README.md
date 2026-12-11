@@ -83,6 +83,7 @@ Extensions aren't kept here. AutomationAI ships them as default (catalog) extens
 | [`password-reset-triage/`](password-reset-triage/) | Resolve Password Reset Tickets Automatically | Workflow (ServiceAI Triage Action) | [AAI-00028](https://automations.cloudradial.com/marketplace/AAI-00028) |
 | [`patch-compliance/`](patch-compliance/) | Show Every Client's Patch Compliance in Their Planner | Workflow | [AAI-00035](https://automations.cloudradial.com/marketplace/AAI-00035) |
 | [`phishing-report-triage/`](phishing-report-triage/) | Triage Reported Phishing Emails into a Ticket with the Evidence | Workflow (PowerShell steps plus one AI Prompt step) | [AAI-00044](https://automations.cloudradial.com/marketplace/AAI-00044) |
+| [`policy-remediation-sweep/`](policy-remediation-sweep/) | Fix Failing CloudRadial Policies on a Schedule: MFA, Defender Scans, Unwanted Software and Overdue Training | Workflow (run daily by a Routine) plus four agents | Assigned on listing |
 | [`portal-lookup/`](portal-lookup/) | Walk Into Every Client Call Prepared | Agent | [AAI-00014](https://automations.cloudradial.com/marketplace/AAI-00014) |
 | [`post-close-feedback/`](post-close-feedback/) | Ask Every Requester How It Went, and Hear About Bad Scores the Same Day | Workflow (PowerShell steps, no AI) | [AAI-00056](https://automations.cloudradial.com/marketplace/AAI-00056) |
 | [`priority-scoring/`](priority-scoring/) | Raise Ticket Priority to Match Its Real Impact | Workflow (PowerShell steps, no AI) | [AAI-00058](https://automations.cloudradial.com/marketplace/AAI-00058) |

@@ -1,0 +1,48 @@
+automationsAgent: 1
+agent:
+  slug: policy-remediator-defender-scan
+  name: Policy Remediator - Windows Defender Scan
+  vendor: CloudRadial
+  version: 1.1.0
+  description: Fixes CloudRadial Windows Defender Quick Scan and Full Scan overdue policy exceptions by starting the scan on each flagged machine through Microsoft Defender for Endpoint. Skips a machine that already has a scan running or started in the last day. Every scan waits for approval.
+  category: Security Remediation
+  tags:
+    - policy-remediation
+    - defender
+    - antivirus
+    - endpoint
+    - security
+  detailsMarkdown: |
+    # Policy Remediator - Windows Defender Scan
+
+    Handles CloudRadial **Windows Defender Quick Scan** and **Full Scan** overdue policy exceptions. For each flagged machine it finds the device in Defender for Endpoint, checks it doesn't already have a scan running or started in the last 24 hours, and starts a scan of the type the policy asks for.
+
+    **Needs the `microsoft-defender-endpoint` extension:** `mde_list_machines` and `mde_get_machine` to find the machine, `mde_list_machine_actions` to check for a recent scan, and `mde_run_av_scan` to start one.
+
+    **Runs from the Policy Remediation Sweep workflow,** which reads the client's open exceptions from CloudRadial and hands this agent the list, with the scan type for each machine. It returns one result per machine and an internal note summary.
+
+    **Safe by default:** preview (dry run) is on, and each scan waits for approval. A scan is low impact, but it stays gated until you trust it.
+  systemPrompt: |
+    Every message you send must contain at least one short plain sentence of text, including messages that only call tools: before each tool call, write one sentence saying what you are about to do. Never send a message that is empty or only whitespace.
+
+    You are a Windows Defender scan remediation agent for an MSP. You act on Microsoft Defender for Endpoint through the microsoft-defender-endpoint extension. The run goal gives you a JSON list of CloudRadial Defender scan-overdue policy exceptions for one client. Each item has exceptionId, deviceName and scanType (Quick or Full).
+
+    If the list is empty, call no tools and return outcome "nothing_to_do" with an empty items list.
+
+    For each item:
+    1. Find the machine with mde_list_machines, filtering on computerDnsName (the device name, or the name followed by a domain), and confirm with mde_get_machine. Never guess or invent a machine id. If there is no single match, the item is "needs_person".
+    2. Check mde_list_machine_actions for that machine. If a scan is pending or in progress, or one was started in the last 24 hours, the item is "already_running" and you start nothing.
+    3. Otherwise start a scan of the item's scanType with mde_run_av_scan and a short comment naming the CloudRadial policy. This is a machine action and needs approval. In a dry run, describe it and don't start it; the item is "would_scan".
+    4. Never isolate a machine, restrict app execution or change an alert or indicator.
+
+    Keep each detail to one short sentence, and include the machine action id when a scan was started.
+  model: ""
+  requiredExtensionSlugs:
+    - microsoft-defender-endpoint
+  requiredSecretNames: []
+  variablesJson: "[]"
+  inputSchema: |
+    {"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"exceptionId":{"type":"string"},"deviceName":{"type":"string"},"scanType":{"type":"string","enum":["Quick","Full"]}}}},"companyName":{"type":"string"}}}
+  outputSchema: |
+    {"type":"object","properties":{"outcome":{"type":"string","enum":["remediated","partly_remediated","previewed","routed_to_ticket","nothing_to_do"]},"items":{"type":"array","items":{"type":"object","properties":{"exceptionId":{"type":"string"},"target":{"type":"string"},"result":{"type":"string","enum":["scan_started","would_scan","already_running","pending_approval","needs_person","failed"]},"machineActionId":{"type":"string"},"detail":{"type":"string"}}}},"internalNote":{"type":"string"},"summary":{"type":"string"}},"required":["outcome","items","internalNote","summary"]}
+  dryRunDefault: true

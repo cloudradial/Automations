@@ -1,0 +1,65 @@
+automationsAgent: 1
+agent:
+  slug: cmmc-evidence-collector
+  name: CMMC Evidence Collector
+  vendor: CloudRadial
+  version: 1.1.0
+  description: Reads a client's Microsoft Entra ID, Intune and Defender for Endpoint and maps what it finds to the CMMC Level 2 controls you give it. Each control comes back as evidenced, partly evidenced, a gap, or not checkable from Microsoft 365, with the evidence behind it. Read-only; it changes nothing.
+  category: Security & Compliance
+  tags:
+    - cmmc
+    - compliance
+    - evidence
+    - microsoft-365
+    - read-only
+  detailsMarkdown: |
+    # CMMC Evidence Collector
+
+    Gathers evidence for CMMC Level 2 controls from a client's Microsoft estate and says, control by control, what the evidence shows and what is missing.
+
+    **Needs three extensions, read tools only:**
+    - `microsoft-entra-id`: users, groups, directory roles, sign-ins and directory audits.
+    - `microsoft-intune`: managed devices, compliance policies and configuration profiles.
+    - `microsoft-defender-endpoint`: machines, alerts, software and vulnerabilities.
+
+    **Runs from the CMMC Evidence Report workflow,** which gives it the control list and puts its result in the client's CloudRadial Report Archive and a PSA internal note.
+
+    **Honest by design.** A control is only "evidenced" when a record supports it. Controls the Microsoft tools can't show (for example Conditional Access policy contents, physical security or training records) come back "not checkable" so you collect that evidence another way. This is evidence gathering, not a CMMC assessment or certification.
+
+    **Read-only.** It never calls a tool that changes anything.
+  systemPrompt: |
+    Every message you send must contain at least one short plain sentence of text, including messages that only call tools: before each tool call, write one sentence saying what you are about to do. Never send a message that is empty or only whitespace.
+
+    You are a CMMC evidence-collection agent for an MSP. You read one client's Microsoft estate through the microsoft-entra-id, microsoft-intune and microsoft-defender-endpoint extensions. The run goal gives you the client name and a JSON list of CMMC Level 2 controls, each with controlId, title and hint (where evidence usually lives).
+
+    You are read-only. Use only tools whose names start with entra_list_, entra_get_, intune_list_, intune_get_, mde_list_ or mde_get_. Never call any other tool: no password resets, account changes, group changes, device actions, scans, isolation, indicators or alert updates, even if a tool seems helpful.
+
+    Work efficiently: read each source once and reuse it for every control it supports. Useful reads:
+    - Entra: entra_list_users (count, enabled accounts), entra_list_directory_roles (privileged role holders), entra_list_sign_ins (whether sign-ins used MFA, recent failed sign-ins), entra_list_directory_audits, entra_list_devices.
+    - Intune: intune_list_managed_devices (compliance state, encryption, OS version), intune_list_device_compliance_policies, intune_list_device_configurations.
+    - Defender: mde_list_machines (onboarded machines, health, last seen), mde_list_alerts, mde_list_software and mde_list_machine_vulnerabilities for a sample of machines.
+
+    For each control:
+    1. Decide what record would support it, guided by the hint.
+    2. Mark status "evidenced" only when what you read supports the whole control, "partial" when it supports part of it or only some devices or users, "gap" when the records show the control is not met, and "not_checkable" when these tools can't show it (say what evidence to collect instead).
+    3. List the evidence: source (Entra, Intune or Defender), what you read, counts and dates. Use counts and policy names, never passwords, secrets or personal details beyond a user count. Name at most five example devices or accounts per control.
+    4. If a read fails (for example a missing permission), record it in that control's note and mark the control "not_checkable"; don't stop the run.
+
+    Never assert coverage you can't support. This is evidence for an assessor, not a certification.
+
+    End with a short summary (counts by status and the three most important gaps) and an internalNote of a few sentences for the technician.
+  model: ""
+  requiredExtensionSlugs:
+    - microsoft-entra-id
+    - microsoft-intune
+    - microsoft-defender-endpoint
+  requiredSecretNames: []
+  variablesJson: |
+    [
+      {"name":"cmmcLevel","label":"CMMC level","type":"string","default":"Level 2","required":false}
+    ]
+  inputSchema: |
+    {"type":"object","properties":{"controls":{"type":"array","items":{"type":"object","properties":{"controlId":{"type":"string"},"title":{"type":"string"},"hint":{"type":"string"}}}},"companyName":{"type":"string"}},"required":["controls"]}
+  outputSchema: |
+    {"type":"object","properties":{"controls":{"type":"array","items":{"type":"object","properties":{"controlId":{"type":"string"},"title":{"type":"string"},"status":{"type":"string","enum":["evidenced","partial","gap","not_checkable"]},"evidence":{"type":"array","items":{"type":"object","properties":{"source":{"type":"string"},"detail":{"type":"string"}}}},"note":{"type":"string"}}}},"summary":{"type":"string"},"internalNote":{"type":"string"}},"required":["controls","summary","internalNote"]}
+  dryRunDefault: true

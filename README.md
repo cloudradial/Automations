@@ -41,6 +41,7 @@ Extensions aren't kept here. AutomationAI ships them as default (catalog) extens
 | [`client-value-review/`](client-value-review/) | Client Value Review | Workflow (PowerShell, no AI) | [AAI-00071](https://automations.cloudradial.com/marketplace/AAI-00071) |
 | [`cloudradial-ucp/`](cloudradial-ucp/) | Run Portal Admin Tasks by Asking | Agent + goal workflow | [AAI-00031](https://automations.cloudradial.com/marketplace/AAI-00031) |
 | [`cloudradial-ucp-reporting/`](cloudradial-ucp-reporting/) | Report on Devices, Compliance and Training by Asking | Agent | Not listed |
+| [`cmmc-evidence-collector/`](cmmc-evidence-collector/) | Collect CMMC Evidence from Microsoft 365 Every Month | Workflow (run monthly by a Routine) plus agent | Assigned on listing |
 | [`connectwise-board-types-setup/`](connectwise-board-types-setup/) | ConnectWise Board Types Setup | Workflow (one PowerShell step, no AI) | [AAI-00074](https://automations.cloudradial.com/marketplace/AAI-00074) |
 | [`create-halo-ticket-from-template/`](create-halo-ticket-from-template/) | Create a Halo Ticket from a Template | Workflow (one PowerShell step, no AI) | [AAI-00080](https://automations.cloudradial.com/marketplace/AAI-00080) |
 | [`deliver-result/`](deliver-result/) | Send Automation Results Wherever Your Team Works | Agent | [AAI-00039](https://automations.cloudradial.com/marketplace/AAI-00039) |

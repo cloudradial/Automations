@@ -1,0 +1,227 @@
+automationsWorkflow: 1
+name: Email Intake Prototype (Routine)
+description: "Prototype. Every 5 minutes (Routine, not yet scheduled): read
+  unread mail in a shared intake mailbox, classify it, create a ConnectWise
+  ticket, reply with the matching UCP form link, mark read. Mail and PSA writes
+  are approval-gated."
+definition:
+  schemaVersion: 1
+  activities:
+    - id: start
+      name: Start
+      type: start
+      position:
+        x: 80
+        y: 80
+      properties:
+        webhookEnabled: false
+    - id: configure
+      name: Configure Intake
+      type: powershell-script
+      position:
+        x: 320
+        y: 80
+      properties:
+        script: >
+          # Configure before enabling the Routine. While mailbox is blank the
+          run ends without reading mail.
+
+          $config = [ordered]@{
+            mailbox   = ''   # shared intake mailbox, for example support@yourmsp.com
+            maxPerRun = 10
+            formLinks = [ordered]@{
+              password   = ''   # UCP link to 'Reset my password or MFA'
+              onboarding = ''   # UCP link to 'New employee'
+              offboarding= ''   # UCP link to the offboarding item
+              device     = ''   # UCP link to 'Fix my device'
+              lostDevice = ''   # UCP link to 'Lost or stolen device'
+            }
+          }
+
+          $ok = $config.mailbox -match '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+
+          Set-NodeOutput ([ordered]@{ valid = $(if ($ok) { 'yes' } else { 'no'
+          }); mailbox = $config.mailbox; maxPerRun = $config.maxPerRun;
+          formLinks = ($config.formLinks | ConvertTo-Json -Compress); message =
+          $(if ($ok) { "Reading $($config.mailbox)" } else { 'Not configured:
+          set mailbox in the Configure node' }) })
+        timeoutSeconds: 60
+        retryCount: 0
+        parameters: []
+        aiExtensions: []
+    - id: configured
+      name: Configured?
+      type: condition
+      position:
+        x: 560
+        y: 80
+      properties:
+        match: all
+        rules:
+          - left: "{{ nodes.configure.output.valid }}"
+            operator: equals
+            right: yes
+    - id: list-unread
+      name: List Unread Mail
+      type: agent
+      position:
+        x: 800
+        y: 80
+      properties:
+        goal: >-
+          List unread messages in the shared mailbox {{
+          nodes.configure.output.mailbox }} with the Microsoft Graph Mail Intake
+          extension, oldest first, at most {{ nodes.configure.output.maxPerRun
+          }}. For each, get the message body as plain text. Read only; change
+          nothing.
+
+          Return JSON with these keys: hasMail ('yes' or 'no'), count (number),
+          messages (array of objects with id, fromName, fromAddress, subject,
+          receivedDateTime, body truncated to 2000 characters).
+        model: ""
+        allowedExtensions:
+          - microsoft-graph-mail-intake
+        timeoutSeconds: 300
+        autoApprove: false
+    - id: has-mail
+      name: Any Unread?
+      type: condition
+      position:
+        x: 1040
+        y: 80
+      properties:
+        match: all
+        rules:
+          - left: "{{ nodes.list-unread.output.hasMail }}"
+            operator: equals
+            right: yes
+    - id: classify
+      name: Classify Requests
+      type: ai-prompt
+      position:
+        x: 1280
+        y: 80
+      properties:
+        promptTemplate: >-
+          Classify each support email into exactly one category: password
+          (password or MFA reset), onboarding (new employee), offboarding
+          (leaver), device (device problem: sync, lock, passcode), lostDevice
+          (lost or stolen device), other.
+
+          Messages: {{ nodes.list-unread.output.messages }}
+
+          Form links by category: {{ nodes.configure.output.formLinks }}
+
+          Return only a JSON array. One object per message with: id, category,
+          priority (low, medium, high), ticketSummary (max 100 characters, no em
+          dashes), formLink (the link for the category, or empty for other).
+        systemMessage: You classify MSP support emails. Output valid JSON only.
+        maxTokens: 1500
+        outputKey: classified
+        parameters: []
+    - id: act
+      name: Create Tickets, Reply, Mark Read
+      type: agent
+      position:
+        x: 1520
+        y: 80
+      properties:
+        goal: >-
+          For each classified email in {{ nodes.classify.output.classified }}
+          (original messages: {{ nodes.list-unread.output.messages }}):
+
+          1. Create a service ticket in ConnectWise Manage with the
+          ticketSummary as summary, the sender as contact when the sender's
+          email matches a contact (otherwise the catch-all company), the email
+          body as initial description, and the priority. Add an internal note:
+          'Created by AutomationAI email intake. Category: <category>.'
+
+          2. Reply from {{ nodes.configure.output.mailbox }} with a short
+          plain-text reply that gives the new ticket number and, when formLink
+          is not empty, asks the sender to complete the form at that link so the
+          request can be automated.
+
+          3. Mark the message read only after the ticket exists and the reply
+          was sent.
+
+          If any step fails for a message, leave it unread so the next run
+          retries it.
+
+          Return JSON with these keys: processed (number), tickets (array of id,
+          ticketNumber, category), failed (array of id and reason), note (two
+          sentences).
+        model: ""
+        allowedExtensions:
+          - connectwise-manage
+          - microsoft-graph-mail-intake
+        timeoutSeconds: 1200
+        autoApprove: false
+    - id: internal-note
+      name: Internal Note Summary
+      type: ai-prompt
+      position:
+        x: 1760
+        y: 80
+      properties:
+        promptTemplate: "Email intake run for {{ nodes.configure.output.mailbox }}.
+          Unread found: {{ nodes.list-unread.output.count }}. Tickets: {{
+          nodes.act.output.tickets }}. Failed: {{ nodes.act.output.failed }}.
+          Agent note: {{ nodes.act.output.note }}. Write a short internal note
+          summary for the ticket: what was requested, each action and its
+          result, anything skipped or waiting for approval, and next steps for
+          the technician."
+        systemMessage: Write plain internal PSA ticket notes. No em dashes. Never
+          include passwords, temporary access passes, or one-time links.
+        maxTokens: 300
+        outputKey: summary
+        parameters: []
+    - id: end-done
+      name: End Done
+      type: end
+      position:
+        x: 2000
+        y: 80
+    - id: end-idle
+      name: End Idle
+      type: end
+      position:
+        x: 1280
+        y: 280
+    - id: end-unconfigured
+      name: End Not Configured
+      type: end
+      position:
+        x: 800
+        y: 280
+  connections:
+    - source: start
+      target: configure
+      sourceHandle: null
+    - source: configure
+      target: configured
+      sourceHandle: null
+    - source: configured
+      target: list-unread
+      sourceHandle: "true"
+    - source: configured
+      target: end-unconfigured
+      sourceHandle: "false"
+    - source: list-unread
+      target: has-mail
+      sourceHandle: null
+    - source: has-mail
+      target: classify
+      sourceHandle: "true"
+    - source: has-mail
+      target: end-idle
+      sourceHandle: "false"
+    - source: classify
+      target: act
+      sourceHandle: null
+    - source: act
+      target: internal-note
+      sourceHandle: null
+    - source: internal-note
+      target: end-done
+      sourceHandle: null
+  startActivityId: start

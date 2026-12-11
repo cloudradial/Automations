@@ -1,0 +1,227 @@
+automationsWorkflow: 1
+name: Employee Offboarding (UCP form)
+description: Offboards a Microsoft 365 user from a UCP catalog item (Field keys
+  departingUserEmail, lastDay, forwardTo, autoReplyMessage, convertToShared,
+  retireDevices). Microsoft 365, Exchange Online and Intune; every write is
+  approval-gated and device retire is opt-in.
+definition:
+  schemaVersion: 1
+  activities:
+    - id: start
+      name: Start
+      type: start
+      position:
+        x: 80
+        y: 80
+      properties:
+        webhookEnabled: false
+    - id: read-request
+      name: Read UCP Request
+      type: powershell-script
+      position:
+        x: 320
+        y: 80
+      properties:
+        script: >
+          # Shared request reader used as the first node.
+
+          # Reads the CloudRadial UCP Action payload: answers at the top level
+          by Field key,
+
+          # plus the portal's own ticket, company and user objects. The
+          requester always
+
+          # comes from the portal user object, never from a form answer.
+
+          $ErrorActionPreference = 'Stop'
+
+          function Get-P { param($o, [string]$n)
+            if ($null -eq $o) { return $null }
+            if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($n)) { return $o[$n] }; return $null }
+            $p = $o.PSObject.Properties[$n]; if ($p) { return $p.Value }; return $null }
+          function Get-T { param($v) if ($null -eq $v) { return '' }; $s =
+          ([string]$v).Trim(); if ($s.StartsWith('@')) { return '' }; return $s
+          }
+
+          $in = Get-NodeInput
+
+          if ($in -is [string]) { try { $in = $in | ConvertFrom-Json } catch { }
+          }
+
+          $w = Get-P $in 'trigger'; if ($null -ne $w) { $in = $w; if ($in -is
+          [string]) { try { $in = $in | ConvertFrom-Json } catch { } } }
+
+          $ticket = Get-P $in 'ticket'; $company = Get-P $in 'company'; $user =
+          Get-P $in 'user'
+
+          $fields = [ordered]@{}
+
+          if ($null -ne $in) {
+            $props = if ($in -is [System.Collections.IDictionary]) { $in.Keys } else { $in.PSObject.Properties.Name }
+            foreach ($k in $props) { if ($k -notin @('ticket','company','user')) { $v = Get-P $in $k; if ($v -is [array]) { $fields[$k] = @($v | ForEach-Object { Get-T $_ } | Where-Object { $_ }) } else { $fields[$k] = Get-T $v } } }
+          }
+
+          $common = [ordered]@{
+            ticketId       = Get-T (Get-P $ticket 'id')
+            ticketSubject  = Get-T (Get-P $ticket 'subject')
+            companyName    = Get-T (Get-P $company 'name')
+            tenantId       = Get-T (Get-P $company 'tenantId')
+            requesterName  = Get-T (Get-P $user 'name')
+            requesterEmail = Get-T (Get-P $user 'email')
+            fields         = $fields
+          }
+
+
+          $f = $common.fields
+
+          $t = [string]$f['departingUserEmail']
+
+          $yes = { param($v) ([string]$v) -match '^(?i)(true|yes|1)$' }
+
+          $ok = ($t -match '^[^@\s]+@[^@\s]+\.[^@\s]+$') -and ($t -ne
+          $common.requesterEmail)
+
+          $msg = if ($ok) { "Read request: offboard $t" } else { 'Rejected:
+          departingUserEmail missing or invalid, or the requester asked to
+          offboard themselves' }
+
+          $out = [ordered]@{ valid = $(if ($ok) { 'yes' } else { 'no' });
+          departingUserEmail = $t; lastDay = $f['lastDay']; forwardTo =
+          $f['forwardTo']; autoReplyMessage = $f['autoReplyMessage'];
+          convertToShared = $(if (& $yes $f['convertToShared']) { 'yes' } else {
+          'no' }); retireDevices = $(if (& $yes $f['retireDevices']) { 'yes' }
+          else { 'no' }); message = $msg }
+
+          foreach ($k in $common.Keys) { $out[$k] = $common[$k] }
+
+          Set-NodeOutput $out
+        timeoutSeconds: 60
+        retryCount: 0
+        parameters: []
+        aiExtensions: []
+    - id: request-valid
+      name: Request Valid?
+      type: condition
+      position:
+        x: 560
+        y: 80
+      properties:
+        match: all
+        rules:
+          - left: "{{ nodes.read-request.output.valid }}"
+            operator: equals
+            right: yes
+    - id: do-work
+      name: Offboard Employee
+      type: agent
+      position:
+        x: 800
+        y: 80
+      properties:
+        goal: >-
+          Ticket {{ nodes.read-request.output.ticketId }} for company {{
+          nodes.read-request.output.companyName }} (Microsoft tenant {{
+          nodes.read-request.output.tenantId }}). Requested by {{
+          nodes.read-request.output.requesterName }} <{{
+          nodes.read-request.output.requesterEmail }}>. Offboard {{
+          nodes.read-request.output.departingUserEmail }} (last day {{
+          nodes.read-request.output.lastDay }}). Forward mail to: {{
+          nodes.read-request.output.forwardTo }}. Automatic reply: {{
+          nodes.read-request.output.autoReplyMessage }}. Keep mailbox as shared:
+          {{ nodes.read-request.output.convertToShared }}. Retire Intune
+          devices: {{ nodes.read-request.output.retireDevices }}.
+
+          1. Look up the user in Microsoft 365. If not found, or the user holds
+          any admin directory role, change nothing and explain.
+
+          2. If an automatic reply message was given, set it (Microsoft 365 or
+          Exchange Online extension).
+
+          3. If a forwarding address was given, set mailbox forwarding with the
+          Exchange Online extension.
+
+          4. Disable sign-in and revoke all sessions with the Microsoft 365
+          extension.
+
+          5. Remove the user from groups.
+
+          6. If keep mailbox as shared is yes: no allowed tool converts a
+          mailbox to shared, so do NOT remove licenses; report conversion as a
+          manual step that must happen before licenses are removed. Otherwise
+          remove all licenses.
+
+          7. List the user's Intune managed devices. Retire them only if retire
+          devices is yes; never wipe.
+
+          Return JSON with these keys: userFound, autoReply, forwarding,
+          disabled, sessionsRevoked, groupsRemoved, licensesRemoved,
+          sharedMailbox, devicesFound, devicesRetired, note (two sentences).
+        model: ""
+        allowedExtensions:
+          - microsoft-365
+          - microsoft-exchange
+          - microsoft-intune
+        timeoutSeconds: 900
+        autoApprove: false
+    - id: internal-note
+      name: Internal Note Summary
+      type: ai-prompt
+      position:
+        x: 1040
+        y: 80
+      properties:
+        promptTemplate: "Ticket {{ nodes.read-request.output.ticketId }} for company {{
+          nodes.read-request.output.companyName }} (Microsoft tenant {{
+          nodes.read-request.output.tenantId }}). Requested by {{
+          nodes.read-request.output.requesterName }} <{{
+          nodes.read-request.output.requesterEmail }}>. Offboarding {{
+          nodes.read-request.output.departingUserEmail }}. Result: auto-reply {{
+          nodes.do-work.output.autoReply }}, forwarding {{
+          nodes.do-work.output.forwarding }}, disabled {{
+          nodes.do-work.output.disabled }}, sessions {{
+          nodes.do-work.output.sessionsRevoked }}, groups {{
+          nodes.do-work.output.groupsRemoved }}, licenses {{
+          nodes.do-work.output.licensesRemoved }}, shared mailbox {{
+          nodes.do-work.output.sharedMailbox }}, devices found {{
+          nodes.do-work.output.devicesFound }}, devices retired {{
+          nodes.do-work.output.devicesRetired }}. Agent note: {{
+          nodes.do-work.output.note }}. Write a short internal note summary for
+          the ticket: what was requested, each action and its result, anything
+          skipped or waiting for approval, and next steps for the technician."
+        systemMessage: Write plain internal PSA ticket notes. No em dashes. Never
+          include passwords, temporary access passes, or one-time links.
+        maxTokens: 300
+        outputKey: summary
+        parameters: []
+    - id: end-done
+      name: End Done
+      type: end
+      position:
+        x: 1280
+        y: 80
+    - id: end-rejected
+      name: End Rejected
+      type: end
+      position:
+        x: 800
+        y: 280
+  connections:
+    - source: start
+      target: read-request
+      sourceHandle: null
+    - source: read-request
+      target: request-valid
+      sourceHandle: null
+    - source: request-valid
+      target: do-work
+      sourceHandle: "true"
+    - source: request-valid
+      target: end-rejected
+      sourceHandle: "false"
+    - source: do-work
+      target: internal-note
+      sourceHandle: null
+    - source: internal-note
+      target: end-done
+      sourceHandle: null
+  startActivityId: start

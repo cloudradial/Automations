@@ -1,0 +1,241 @@
+automationsExtension: 1
+extension:
+  slug: microsoft-graph-mail-intake
+  name: Microsoft Graph Mail Intake
+  vendor: Microsoft
+  version: 0.1.0
+  description: Read and respond to a shared Microsoft 365 support intake mailbox
+    through Microsoft Graph.
+  detailsMarkdown: >-
+    This extension connects AutomationAI to **Microsoft Graph Mail** for a
+    **single shared support mailbox** such as `support@contoso.com`.
+
+
+    It uses **app-only access** with a Microsoft Entra app registration and the
+    **OAuth 2.0 client credentials** flow. The Graph app should be granted only
+    the mail application permissions you need (typically `Mail.Read`,
+    `Mail.ReadWrite`, and `Mail.Send`), and the mailbox exposure should be
+    restricted in Exchange Online with an **application access policy** so the
+    app can act only on the intended shared mailbox.
+
+
+    **Suggested base URL**
+
+    - `https://graph.microsoft.com/v1.0`
+
+
+    **Required secrets**
+
+    - `MicrosoftGraphMailIntake-TenantID`: Your Microsoft Entra tenant ID, usually a GUID
+    such as `aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee`. Used in the OAuth token URL.
+
+    - `MicrosoftGraphMailIntake-ClientID`: The Application (client) ID of the Microsoft Entra
+    app registration, usually a GUID.
+
+    - `MicrosoftGraphMailIntake-ClientSecret`: The client secret value created for that app
+    registration.
+
+
+    **Before you use it**
+
+    - Create or choose the shared mailbox used for support intake.
+
+    - Register an Entra application and grant/admin-consent the Microsoft Graph
+    **application permissions** required by your chosen tools:
+      - `Mail.Read` for reading messages
+      - `Mail.ReadWrite` for marking a message read
+      - `Mail.Send` for replying
+    - Apply an **Exchange Online application access policy** to restrict that
+    app to the intended shared mailbox.
+
+
+    **What the tools do**
+
+    - List unread messages from the Inbox, newest first, with a lightweight
+    preview.
+
+    - Get one message with sender, recipients, received time, and body requested
+    as plain text.
+
+    - Mark a message as read.
+
+    - Reply to a message with a plain-text comment.
+
+
+    **Safety limits built into this extension**
+
+    - No delete, move, or forward tools are included.
+
+    - Write actions require approval.
+
+    - The mailbox is always explicit in the tool input so the agent can be
+    directed to the allowed shared mailbox only.
+  contextMarkdown: >-
+    Base URL is `https://graph.microsoft.com/v1.0`.
+
+
+    Authentication uses Microsoft identity platform OAuth 2.0 **client
+    credentials** against
+    `https://login.microsoftonline.com/{MicrosoftGraphMailIntake-TenantID}/oauth2/v2.0/token`
+    with scope `https://graph.microsoft.com/.default`. The runner should send
+    the client ID and client secret in the token request and then call Graph
+    with `Authorization: Bearer <token>`.
+
+
+    Relevant Graph endpoints established from Microsoft docs:
+
+    - `GET /users/{id|userPrincipalName}/mailFolders/inbox/messages` to list
+    inbox messages.
+
+    - `GET /users/{id|userPrincipalName}/messages/{id}` to fetch a message.
+
+    - `PATCH /users/{id|userPrincipalName}/messages/{id}` to update `isRead`.
+
+    - `POST /users/{id|userPrincipalName}/messages/{id}/reply` to reply.
+
+
+    For list operations, Graph supports OData query parameters and returns
+    `@odata.nextLink` for paging. This extension uses server-side pagination
+    aggregation with `nextLink`. Message listing is filtered to unread mail and
+    ordered by `receivedDateTime desc`; the filter also includes a
+    receivedDateTime floor to satisfy Graph's documented rule that properties in
+    `$orderby` must also appear in `$filter` and in the same order, avoiding
+    `InefficientFilter` errors.
+
+
+    For `get_message`, Graph supports `Prefer:
+    outlook.body-content-type="text"`, so the message body can be requested
+    directly as text rather than HTML. The tool selects
+    `subject,from,toRecipients,receivedDateTime,body` and expects the
+    caller/model to summarize and truncate the returned text body to 8000
+    characters if longer.
+
+
+    For `reply_to_message`, this extension uses JSON reply format with only the
+    `comment` field so the reply is plain text input from the agent. Graph saves
+    the reply in Sent Items and returns `202 Accepted`.
+
+
+    Operational assumption: this extension is meant for one shared mailbox
+    constrained by Exchange Online application access policy. The Graph APIs
+    themselves accept any mailbox identifier in `/users/{mailbox}/...`;
+    enforcement of mailbox scope is external to Graph and depends on tenant
+    configuration.
+  requiredSecretNames:
+    - MicrosoftGraphMailIntake-TenantID
+    - MicrosoftGraphMailIntake-ClientID
+    - MicrosoftGraphMailIntake-ClientSecret
+  invocationProfileJson: '{"baseUrl":"https://graph.microsoft.com/v1.0","auth":{"scheme":"oauth2","grantType":"client_credentials","tokenPath":"https://login.microsoftonline.com/{MicrosoftGraphMailIntake-TenantID}/oauth2/v2.0/token","clientIdSecret":"MicrosoftGraphMailIntake-ClientID","clientSecretSecret":"MicrosoftGraphMailIntake-ClientSecret","scope":"https://graph.microsoft.com/.default"},"headers":{"Accept":"application/json"}}'
+  companyOnly: true
+  skills:
+    - slug: get-message
+      name: Get a full message
+      description: Use when the agent needs the contents of one specific intake email
+        for analysis, summarization, or drafting a response.
+      instructions: >-
+        1. Obtain the mailbox and messageId.
+
+        2. Call microsoft_graph_get_message.
+
+        3. Present the sender, recipients, received time, subject, and the
+        plain-text body.
+
+        4. If the body is long, keep the displayed body to 8000 characters or
+        less.
+      toolNames:
+        - microsoft_graph_get_message
+      references:
+        - https://learn.microsoft.com/en-us/graph/api/message-get
+    - slug: list-unread-messages
+      name: List unread intake emails
+      description: Use when the agent needs to review the newest unread messages in
+        the shared support inbox before triage or response.
+      instructions: >-
+        1. Confirm the shared mailbox address to inspect.
+
+        2. Call microsoft_graph_list_unread_messages with the mailbox and
+        optional top.
+
+        3. Summarize each unread message with subject, sender, received time,
+        preview, and whether it has attachments.
+
+        4. Do not mark messages read unless separately asked.
+      toolNames:
+        - microsoft_graph_list_unread_messages
+      references:
+        - https://learn.microsoft.com/en-us/graph/api/user-list-messages
+    - slug: mark-message-read
+      name: Mark message as read
+      description: Use only after a human approves marking a specific intake email as read.
+      instructions: |-
+        1. Confirm the mailbox and messageId.
+        2. Explain that this will update the message state.
+        3. After approval, call microsoft_graph_mark_message_read.
+        4. Confirm the message was marked read.
+      toolNames:
+        - microsoft_graph_mark_message_read
+      references:
+        - https://learn.microsoft.com/en-us/graph/api/message-update
+    - slug: reply-to-message
+      name: Reply to an intake email
+      description: Use when the agent should send a reply from the shared mailbox to
+        the sender of an intake message, after human approval.
+      instructions: |-
+        1. Read the original message first if needed.
+        2. Draft a concise plain-text reply comment.
+        3. Confirm the mailbox, messageId, and comment with the human.
+        4. After approval, call microsoft_graph_reply_to_message.
+        5. Confirm that Graph accepted the reply request.
+      toolNames:
+        - microsoft_graph_reply_to_message
+      references:
+        - https://learn.microsoft.com/en-us/graph/api/message-reply
+  tools:
+    - name: microsoft_graph_get_message
+      description: Fetch a single message from the specified mailbox with sender,
+        recipients, received time, subject, and body requested as plain text.
+      inputSchema: '{"type":"object","properties":{"mailbox":{"type":"string","description":"Shared
+        mailbox address or user principal
+        name."},"messageId":{"type":"string","description":"Microsoft Graph
+        message ID."}},"required":["mailbox","messageId"]}'
+      binding: microsoft_graph_get_message
+      readOnly: true
+      requiresApproval: false
+      httpDescriptor: '{"method":"GET","path":"/users/{mailbox}/messages/{messageId}","query":{"$select":"subject,from,toRecipients,receivedDateTime,body"},"args":{"mailbox":{"in":"path"},"messageId":{"in":"path"}}}'
+    - name: microsoft_graph_list_unread_messages
+      description: List unread messages in the Inbox of the specified shared mailbox,
+        newest first, returning lightweight triage fields.
+      inputSchema: '{"type":"object","properties":{"mailbox":{"type":"string","description":"Shared
+        mailbox address or user principal name, for example
+        support@contoso.com."},"top":{"type":"integer","minimum":1,"maximum":100,"default":25,"description":"Maximum
+        number of unread messages to return for
+        triage."}},"required":["mailbox"]}'
+      binding: microsoft_graph_list_unread_messages
+      readOnly: true
+      requiresApproval: false
+      httpDescriptor: '{"method":"GET","path":"/users/{mailbox}/mailFolders/inbox/messages","query":{"$filter":"receivedDateTime
+        ge 1900-01-01T00:00:00Z and isRead eq
+        false","$orderby":"receivedDateTime
+        desc","$select":"id,subject,from,receivedDateTime,bodyPreview,hasAttachments"},"args":{"mailbox":{"in":"path"},"top":{"in":"query","name":"$top"}},"pagination":{"itemsPath":"value","nextLinkPath":"@odata.nextLink","outputProperty":"messages","maxPages":100}}'
+    - name: microsoft_graph_mark_message_read
+      description: Mark a specific message as read by setting isRead to true.
+      inputSchema: '{"type":"object","properties":{"mailbox":{"type":"string","description":"Shared
+        mailbox address or user principal
+        name."},"messageId":{"type":"string","description":"Microsoft Graph
+        message ID."}},"required":["mailbox","messageId"]}'
+      binding: microsoft_graph_mark_message_read
+      readOnly: false
+      requiresApproval: true
+      httpDescriptor: '{"method":"PATCH","path":"/users/{mailbox}/messages/{messageId}","args":{"mailbox":{"in":"path"},"messageId":{"in":"path"}},"body":{"isRead":true}}'
+    - name: microsoft_graph_reply_to_message
+      description: Reply to a message from the shared mailbox using a plain-text comment.
+      inputSchema: '{"type":"object","properties":{"mailbox":{"type":"string","description":"Shared
+        mailbox address or user principal
+        name."},"messageId":{"type":"string","description":"Microsoft Graph
+        message ID."},"comment":{"type":"string","description":"Plain-text reply
+        comment to include in the
+        response."}},"required":["mailbox","messageId","comment"]}'
+      binding: microsoft_graph_reply_to_message
+      readOnly: false
+      requiresApproval: true
+      httpDescriptor: '{"method":"POST","path":"/users/{mailbox}/messages/{messageId}/reply","args":{"mailbox":{"in":"path"},"messageId":{"in":"path"},"comment":{"in":"body"}}}'

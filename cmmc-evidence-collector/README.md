@@ -46,7 +46,7 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/cmm
 
 ## Technical details
 
-**Formerly:** CMMC Evidence Collector (agent only) | **Marketplace ID:** Assigned on listing | **Type:** Workflow plus agent | **Version:** 1.0.0 (agent 1.1.0)
+**Formerly:** CMMC Evidence Collector (agent only) | **Marketplace ID:** [AAI-00102](https://automations.cloudradial.com/marketplace/AAI-00102) | **Type:** Workflow plus agent | **Version:** 1.0.0 (agent 1.1.0)
 
 ## Files
 

@@ -56,7 +56,7 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/pol
 
 ## Technical details
 
-**Formerly:** Policy Remediator agents (MFA, Defender Scan, Unauthorized Software, Course Nudge) | **Marketplace ID:** Assigned on listing | **Type:** Workflow plus four agents | **Version:** 1.0.0 (agents 1.1.0)
+**Formerly:** Policy Remediator agents (MFA, Defender Scan, Unauthorized Software, Course Nudge) | **Marketplace ID:** [AAI-00101](https://automations.cloudradial.com/marketplace/AAI-00101) | **Type:** Workflow plus four agents | **Version:** 1.0.0 (agents 1.1.0)
 
 ## Files
 

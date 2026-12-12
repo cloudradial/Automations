@@ -16,7 +16,7 @@ An **Employee offboarding** form: the departing user's email, their last day, an
 - **Licenses:** if "keep as shared mailbox" is yes, licenses are kept, because no tool here converts a mailbox to shared. The note flags the conversion as a manual step to do before licenses are removed. Otherwise every license is removed.
 - **Devices:** lists the user's Intune devices and retires them only if that was asked for. It never wipes.
 - **Approval first:** every change waits in the AutomationAI Inbox until a technician approves it.
-- **Writes an internal note summary** of each step and what's left to do.
+- **Adds an internal note to the ticket** summing up each step and what's left to do.
 
 ## Works with
 
@@ -27,6 +27,7 @@ Microsoft 365, Exchange Online and Microsoft Intune.
 - A UCP portal with **Actions** on your request forms
 - AutomationAI with these extensions set up on your runner: **Microsoft 365**; an **Exchange Online** extension with the slug `microsoft-exchange` for forwarding; and **Microsoft Intune** for devices
 - The client's Microsoft tenant ID saved on the company in CloudRadial
+- To post the summary on the ticket: the `PSA-Type` secret (`connectwise`, `autotask`, `halopsa`, `kaseyabms`, `syncro` or `zendesk`) and your PSA's secrets in the runner Key Vault, with the same names as its catalog extension. Without them the run still finishes, and the summary stays in the run.
 
 ## Set it up
 
@@ -53,12 +54,12 @@ Microsoft 365, Exchange Online and Microsoft Intune.
 
 ## Technical details
 
-**Marketplace ID:** Not listed | **Type:** Workflow (PowerShell reader, one Agent, one AI Prompt) | **Version:** 0.1.0
+**Marketplace ID:** Not listed | **Type:** Workflow (PowerShell reader, one Agent, one AI Prompt, PowerShell note writer) | **Version:** 0.2.0
 
 ## How it works
 
 ```
-Start -> Read UCP Request -> Request Valid? -> Offboard Employee (Agent) -> Internal Note Summary -> End
+Start -> Read UCP Request -> Request Valid? -> Offboard Employee (Agent) -> Internal Note Summary -> Post Note to Ticket -> End
                                           \-> End Rejected
 ```
 
@@ -66,10 +67,13 @@ Start -> Read UCP Request -> Request Valid? -> Offboard Employee (Agent) -> Inte
 
 **Offboard Employee** (Agent, `autoApprove: false`) uses `microsoft-365`, `microsoft-exchange` and `microsoft-intune`. It returns `userFound`, `autoReply`, `forwarding`, `disabled`, `sessionsRevoked`, `groupsRemoved`, `licensesRemoved`, `sharedMailbox`, `devicesFound`, `devicesRetired` and `note`.
 
-**Internal Note Summary** (AI Prompt) writes the note to the run output as `summary`. This version does not post the note to the PSA ticket.
+**Internal Note Summary** (AI Prompt) writes the note as `summary`.
+
+**Post Note to Ticket** (PowerShell, `_shared/psa.ps1`) adds `summary` to the portal's PSA ticket (`ticket.id`) as an internal, technician-only note titled "Offboarding summary". The note ends with a `[employee-offboarding-form: ticket <id>]` marker, so a rerun for the same ticket finds it and doesn't add it twice. It never fails the run: with no ticket number, no summary, no PSA set up or a failed write, it returns `posted: false` and says why in `message`. Its output is `posted`, `status` (`written`, `already-present`, `skipped` or `failed`), `ticketId`, `message` and `warnings`.
 
 ## Notes
 
 - Converting a mailbox to shared is a manual step for now.
 - For a temporary absence, use [Employee Leave Handled Automatically](../employee-leave/) instead.
 - Tested on 2026-12-10 in an AutomationAI test tenant: offboarding an account that does not exist ran end to end and changed nothing. The write steps have not yet been run against a test user.
+- Tested on 2026-12-12 in an AutomationAI test tenant (ConnectWise staging): Post Note to Ticket added the summary to the request ticket as an internal note. A local strict-mode test covers a rerun (no second note), a request with no ticket number or summary, no PSA set up, and a failed write.

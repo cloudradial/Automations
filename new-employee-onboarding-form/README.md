@@ -14,7 +14,7 @@ A **New employee** form: first name, last name, job title, department, manager, 
 - **Assigns the license** after checking that a seat is free. If no seat is free, it skips this step and reports it.
 - **Adds the user to each group** that exists and lists any it can't find.
 - **Approval first:** every change waits in the AutomationAI Inbox until a technician approves it.
-- **Writes an internal note summary,** including a reminder to issue a Temporary Access Pass on the start date.
+- **Adds an internal note to the ticket** summing up each step, including a reminder to issue a Temporary Access Pass on the start date.
 
 ## Works with
 
@@ -25,6 +25,7 @@ Microsoft 365 and Microsoft Entra ID through the Microsoft 365 and Microsoft Ent
 - A UCP portal with **Actions** on your request forms
 - AutomationAI with the **Microsoft 365** and **Microsoft Entra ID** extensions set up on your runner
 - The client's Microsoft tenant ID saved on the company in CloudRadial
+- To post the summary on the ticket: the `PSA-Type` secret (`connectwise`, `autotask`, `halopsa`, `kaseyabms`, `syncro` or `zendesk`) and your PSA's secrets in the runner Key Vault, with the same names as its catalog extension. Without them the run still finishes, and the summary stays in the run.
 
 ## Set it up
 
@@ -54,12 +55,12 @@ Microsoft 365 and Microsoft Entra ID through the Microsoft 365 and Microsoft Ent
 
 ## Technical details
 
-**Marketplace ID:** Not listed | **Type:** Workflow (PowerShell reader, one Agent, one AI Prompt) | **Version:** 0.1.0
+**Marketplace ID:** Not listed | **Type:** Workflow (PowerShell reader, one Agent, one AI Prompt, PowerShell note writer) | **Version:** 0.2.0
 
 ## How it works
 
 ```
-Start -> Read UCP Request -> Request Valid? -> Provision New Employee (Agent) -> Internal Note Summary -> End
+Start -> Read UCP Request -> Request Valid? -> Provision New Employee (Agent) -> Internal Note Summary -> Post Note to Ticket -> End
                                           \-> End Rejected
 ```
 
@@ -67,9 +68,12 @@ Start -> Read UCP Request -> Request Valid? -> Provision New Employee (Agent) ->
 
 **Provision New Employee** (Agent, `autoApprove: false`) uses `microsoft-365` and `microsoft-entra-id`. It returns `upn`, `created`, `licenseAssigned`, `groupsAdded`, `groupsNotFound`, `managerSet` and `note`.
 
-**Internal Note Summary** (AI Prompt) writes the note to the run output as `summary`. This version does not post the note to the PSA ticket.
+**Internal Note Summary** (AI Prompt) writes the note as `summary`.
+
+**Post Note to Ticket** (PowerShell, `_shared/psa.ps1`) adds `summary` to the portal's PSA ticket (`ticket.id`) as an internal, technician-only note titled "Onboarding summary". The note ends with a `[new-employee-onboarding-form: ticket <id>]` marker, so a rerun for the same ticket finds it and doesn't add it twice. It never fails the run: with no ticket number, no summary, no PSA set up or a failed write, it returns `posted: false` and says why in `message`. Its output is `posted`, `status` (`written`, `already-present`, `skipped` or `failed`), `ticketId`, `message` and `warnings`.
 
 ## Notes
 
 - The Microsoft 365 extension cannot set a manager, so expect "manager not set" unless your Entra ID extension can.
 - Tested on 2026-12-10 in an AutomationAI test tenant: a request with no last name ends at **End Rejected**. The account creation path has not yet been run against a test tenant.
+- Post Note to Ticket is the same step as in [Offboard a Departing Employee](../employee-offboarding-form/), tested there on 2026-12-12 against ConnectWise staging. A local strict-mode test covers it here too.

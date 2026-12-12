@@ -54,7 +54,7 @@ Microsoft 365, Exchange Online and Microsoft Intune.
 
 ## Technical details
 
-**Marketplace ID:** Not listed | **Type:** Workflow (PowerShell reader, one Agent, one AI Prompt, PowerShell note writer) | **Version:** 0.2.0
+**Marketplace ID:** Not listed | **Type:** Workflow (PowerShell reader, one Agent, one AI Prompt, PowerShell note writer) | **Version:** 0.2.1
 
 ## How it works
 
@@ -67,7 +67,7 @@ Start -> Read UCP Request -> Request Valid? -> Offboard Employee (Agent) -> Inte
 
 **Offboard Employee** (Agent, `autoApprove: false`) uses `microsoft-365`, `microsoft-exchange` and `microsoft-intune`. It returns `userFound`, `autoReply`, `forwarding`, `disabled`, `sessionsRevoked`, `groupsRemoved`, `licensesRemoved`, `sharedMailbox`, `devicesFound`, `devicesRetired` and `note`.
 
-**Internal Note Summary** (AI Prompt) writes the note as `summary`.
+**Internal Note Summary** (AI Prompt) writes the note as `summary`. Its `maxTokens` is 1500 because reasoning models count their thinking against it; at 300 the note often came back empty.
 
 **Post Note to Ticket** (PowerShell, `_shared/psa.ps1`) adds `summary` to the portal's PSA ticket (`ticket.id`) as an internal, technician-only note titled "Offboarding summary". The note ends with a `[employee-offboarding-form: ticket <id>]` marker, so a rerun for the same ticket finds it and doesn't add it twice. It never fails the run: with no ticket number, no summary, no PSA set up or a failed write, it returns `posted: false` and says why in `message`. Its output is `posted`, `status` (`written`, `already-present`, `skipped` or `failed`), `ticketId`, `message` and `warnings`.
 

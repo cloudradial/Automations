@@ -287,6 +287,8 @@ Invoke-WithLib @('psa.ps1') {
 Reset-Mock $S['zendesk'].Clone() {
     param($c, $n)
     if ($c.Uri -like '*/tickets/777' -and $n -lt 3) { New-HttpError 429 '' '2' }
+    if ($c.Uri -like '*/tickets/555' -and $n -lt 2) { New-HttpError 500 '{"error":"Connection Timeout Expired"}' }
+    if ($c.Uri -like '*/tickets/556' -and $c.Method -ne 'GET') { New-HttpError 500 '{"error":"Connection Timeout Expired"}' }
     if ($c.Uri -like '*/tickets/888') { New-HttpError 422 '{"error":"RecordInvalid","description":"Record validation errors"}' }
     return [pscustomobject]@{ ticket = [pscustomobject]@{ id = 777; subject = 's'; description = 'd'; organization_id = 1; status = 'open'; assignee_id = $null } }
 }
@@ -294,6 +296,11 @@ Invoke-WithLib @('psa.ps1') {
     $null = Connect-Psa 'zendesk'
     $t = Get-PsaTicket '777'
     Check 'Invoke-Psa: 429 retried honoring Retry-After' ($t.id -eq '777' -and @(Get-Calls 'GET' '*/tickets/777').Count -eq 3 -and @($Mock.Sleeps).Count -eq 2 -and $Mock.Sleeps[0] -eq 2) "$(Show-Calls) sleeps=$(@($Mock.Sleeps) -join ',')"
+    $before = @($Mock.Sleeps).Count
+    $t5 = Get-PsaTicket '555'
+    Check 'Invoke-Psa: a GET answered 500 is retried' ($null -ne $t5 -and @(Get-Calls 'GET' '*/tickets/555').Count -eq 2 -and @($Mock.Sleeps).Count -eq ($before + 1)) "$(Show-Calls) sleeps=$(@($Mock.Sleeps) -join ',')"
+    $m5 = Get-ThrowMessage { Add-PsaNote '556' 'x' }
+    Check 'Invoke-Psa: a write answered 500 is not retried' ($m5 -match '^Zendesk PUT /tickets/556 failed \(HTTP 500\)' -and @($Mock.Calls | Where-Object { $_.Method -ne 'GET' -and $_.Uri -like '*/tickets/556' }).Count -eq 1) "$m5 $(Show-Calls)"
     $m = Get-ThrowMessage { Add-PsaNote '888' 'x' }
     Check 'Invoke-PSA: other errors name the PSA, call and status' ($m -match '^Zendesk PUT /tickets/888 failed \(HTTP 422\)' -and $m -match 'RecordInvalid') $m
 }

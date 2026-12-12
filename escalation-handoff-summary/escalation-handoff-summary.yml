@@ -289,7 +289,8 @@ definition:
           }
 
           # One call to the connected PSA. Path is relative to the API base (or a full URL).
-          # Retries 429 (and 502, 503, 504 on GET) honoring Retry-After; other errors throw a plain message.
+          # Retries 429 (and 500, 502, 503, 504 on GET) honoring Retry-After; other errors throw a plain message.
+          # A write that fails with 500 is not retried, because the PSA may have saved it (see Add-PsaNote's read-back).
           # A JSON array reply comes back as its items (Invoke-RestMethod itself hands it over as ONE [object[]], which
           # "@(...) | Where-Object" would see as a single record), so a one-item list is just that item.
           # Redirects are never followed blindly: a GET follows up to 3 to a safe https address (Get-PsaRedirectTarget);
@@ -331,7 +332,7 @@ definition:
                       throw "$(Get-PsaName) $Method $Path was answered with a redirect$codeText instead of a result, so the change may or may not have been saved. It was not sent again. Set the API URL secret to the address the PSA uses."
                   }
                   $code = Get-PsaHttpStatus $err
-                  if (($code -eq 429 -or ($isRead -and $code -in @(502, 503, 504))) -and $i -lt $PsaState.MaxRetries) { Start-Sleep -Seconds (Get-PsaRetryAfter $err $i); continue }
+                  if (($code -eq 429 -or ($isRead -and $code -in @(500, 502, 503, 504))) -and $i -lt $PsaState.MaxRetries) { Start-Sleep -Seconds (Get-PsaRetryAfter $err $i); continue }
                   throw "$(Get-PsaName) $Method $Path failed$(if ($code) { " (HTTP $code)" }): $(Get-PsaErrorText $err)"
               }
           }
@@ -2998,7 +2999,8 @@ definition:
           }
 
           # One call to the connected PSA. Path is relative to the API base (or a full URL).
-          # Retries 429 (and 502, 503, 504 on GET) honoring Retry-After; other errors throw a plain message.
+          # Retries 429 (and 500, 502, 503, 504 on GET) honoring Retry-After; other errors throw a plain message.
+          # A write that fails with 500 is not retried, because the PSA may have saved it (see Add-PsaNote's read-back).
           # A JSON array reply comes back as its items (Invoke-RestMethod itself hands it over as ONE [object[]], which
           # "@(...) | Where-Object" would see as a single record), so a one-item list is just that item.
           # Redirects are never followed blindly: a GET follows up to 3 to a safe https address (Get-PsaRedirectTarget);
@@ -3040,7 +3042,7 @@ definition:
                       throw "$(Get-PsaName) $Method $Path was answered with a redirect$codeText instead of a result, so the change may or may not have been saved. It was not sent again. Set the API URL secret to the address the PSA uses."
                   }
                   $code = Get-PsaHttpStatus $err
-                  if (($code -eq 429 -or ($isRead -and $code -in @(502, 503, 504))) -and $i -lt $PsaState.MaxRetries) { Start-Sleep -Seconds (Get-PsaRetryAfter $err $i); continue }
+                  if (($code -eq 429 -or ($isRead -and $code -in @(500, 502, 503, 504))) -and $i -lt $PsaState.MaxRetries) { Start-Sleep -Seconds (Get-PsaRetryAfter $err $i); continue }
                   throw "$(Get-PsaName) $Method $Path failed$(if ($code) { " (HTTP $code)" }): $(Get-PsaErrorText $err)"
               }
           }

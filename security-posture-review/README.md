@@ -50,7 +50,7 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/sec
 
 ## Technical details
 
-**Formerly:** Security Posture Agent 0.2.0 (agent only) | **Marketplace ID:** Assigned on listing | **Type:** Workflow plus agent | **Version:** 1.0.0 (agent 1.0.0)
+**Formerly:** Security Posture Agent 0.2.0 (agent only) | **Marketplace ID:** [AAI-00103](https://automations.cloudradial.com/marketplace/AAI-00103) | **Type:** Workflow plus agent | **Version:** 1.0.0 (agent 1.0.0)
 
 ## Files
 

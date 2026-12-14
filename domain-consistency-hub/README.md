@@ -51,7 +51,7 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/dom
 
 ## Technical details
 
-**Formerly:** Domain Consistency Hub (CloudRadial in the Middle) 1.0.0 (agent only) | **Marketplace ID:** Assigned on listing | **Type:** Workflow plus agent | **Version:** 1.0.0 (agents 1.0.0)
+**Formerly:** Domain Consistency Hub (CloudRadial in the Middle) 1.0.0 (agent only) | **Marketplace ID:** [AAI-00104](https://automations.cloudradial.com/marketplace/AAI-00104) | **Type:** Workflow plus agent | **Version:** 1.0.0 (agents 1.0.0)
 
 ## Files
 

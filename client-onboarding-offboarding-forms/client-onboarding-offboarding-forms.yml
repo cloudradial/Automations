@@ -1,0 +1,716 @@
+automationsWorkflow: 1
+name: Build Onboarding and Offboarding Forms for a Client
+description: "Reads one client's PSA tickets and documentation, works out how that client onboards and offboards employees, and builds matching request forms in the client's CloudRadial portal: standard questions any onboarding workflow can read, the client's own app and equipment questions, the checklist as ticket tasks, and optionally an Action that runs your onboarding or offboarding workflow. Previews unless confirm is true. Send {\"companyName\":\"Contoso Ltd\"}."
+definition:
+  schemaVersion: 1
+  activities:
+    - id: start
+      name: Start
+      type: start
+      position:
+        x: 100
+        y: 120
+      properties:
+        webhookEnabled: false
+    - id: node-inputs
+      name: Read the request
+      type: powershell-script
+      position:
+        x: 300
+        y: 120
+      properties:
+        timeoutSeconds: 60
+        retryCount: 0
+        parameters: []
+        aiExtensions: []
+        testInput: |-
+          {
+            "companyName": "Contoso Ltd",
+            "forms": "both",
+            "lookbackMonths": 24,
+            "cloudradialCompany": "",
+            "onboardingWorkflowId": "",
+            "offboardingWorkflowId": "",
+            "confirm": false
+          }
+        script: |
+          # === NODE: Read the request ===
+          # Checks the run input and writes the research brief for the Client Lifecycle Researcher agent. Fails closed:
+          # nothing runs without a client name. Run input:
+          #   companyName            the client's name in CloudRadial (required)
+          #   psaCompanyName         its name in the PSA, when different (default: companyName)
+          #   forms                  both (default), onboarding or offboarding
+          #   lookbackMonths         how far back to read tickets (default 24, 3 to 60)
+          #   cloudradialCompany     suffix of the CloudRadial keys to use, for a runner that holds several partners' keys
+          #                          (reads CloudRadial-BaseUrl-<suffix> and so on). Empty: the shared CloudRadial-* keys.
+          #   category               the portal catalog category for the forms (default "People")
+          #   onboardingFormName     default "Onboard a New Employee"
+          #   offboardingFormName    default "Offboard an Employee"
+          #   visibleTo              portal security group that sees the forms (default "Admin")
+          #   onboardingWorkflowId   optional AutomationAI workflow id the onboarding form's Action runs
+          #   offboardingWorkflowId  optional AutomationAI workflow id the offboarding form's Action runs
+          #   confirm                true creates the forms; anything else previews them
+          $ErrorActionPreference = 'Stop'
+          Set-StrictMode -Version Latest
+          function Get-Prop { param($o, $n) if ($null -eq $o) { return $null }; if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($n)) { return $o[$n] }; return $null }; $p = $o.PSObject.Properties[$n]; if ($p) { return $p.Value }; return $null }
+          function Get-Text { param($o, $n, [string]$Default = '') $v = Get-Prop $o $n; if ($null -eq $v -or ([string]$v).Trim() -eq '') { return $Default }; return ([string]$v).Trim() }
+          function Stop-Request { param([string]$Msg) Set-NodeOutput ([ordered]@{ status = 'rejected'; message = $Msg; request = ''; settings = $null }); throw $Msg }
+
+          $in = Get-NodeInput
+          $t = Get-Prop $in 'trigger'; if ($null -ne $t) { $in = $t }
+          if ($in -is [string]) { $s = $in.Trim(); $in = $(if ($s.StartsWith('{')) { $s | ConvertFrom-Json } else { $null }) }
+          if ($null -eq $in) { Stop-Request 'No run input. Send at least {"companyName": "Contoso Ltd"}.' }
+
+          $problems = New-Object System.Collections.ArrayList
+          $company = Get-Text $in 'companyName'
+          if (-not $company) { $null = $problems.Add('companyName is required.') }
+          $forms = (Get-Text $in 'forms' 'both').ToLowerInvariant()
+          if (@('both', 'onboarding', 'offboarding') -notcontains $forms) { $null = $problems.Add("forms must be both, onboarding or offboarding (got '$forms').") }
+          $months = 24; $mt = Get-Text $in 'lookbackMonths'
+          if ($mt) { $n = 0; if ([int]::TryParse($mt, [ref]$n) -and $n -ge 3 -and $n -le 60) { $months = $n } else { $null = $problems.Add("lookbackMonths must be a whole number from 3 to 60 (got '$mt').") } }
+          $suffix = Get-Text $in 'cloudradialCompany'
+          if ($suffix -and $suffix -notmatch '^[A-Za-z0-9-]{1,60}$') { $null = $problems.Add("cloudradialCompany must be letters, digits and hyphens (got '$suffix').") }
+          $guid = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+          $onWf = Get-Text $in 'onboardingWorkflowId'; $offWf = Get-Text $in 'offboardingWorkflowId'
+          foreach ($w in @(@('onboardingWorkflowId', $onWf), @('offboardingWorkflowId', $offWf))) { if ($w[1] -and $w[1] -notmatch $guid) { $null = $problems.Add("$($w[0]) must be an AutomationAI workflow id (a GUID), got '$($w[1])'.") } }
+          if ($problems.Count) { Stop-Request ("Nothing was started: " + ($problems -join ' ')) }
+
+          $psaName = Get-Text $in 'psaCompanyName' $company
+          $confirmText = (Get-Text $in 'confirm' 'false').ToLowerInvariant()
+          $settings = [ordered]@{
+              companyName           = $company
+              psaCompanyName        = $psaName
+              forms                 = $forms
+              lookbackMonths        = $months
+              cloudradialCompany    = $suffix
+              category              = (Get-Text $in 'category' 'People')
+              onboardingFormName    = (Get-Text $in 'onboardingFormName' 'Onboard a New Employee')
+              offboardingFormName   = (Get-Text $in 'offboardingFormName' 'Offboard an Employee')
+              visibleTo             = (Get-Text $in 'visibleTo' 'Admin')
+              onboardingWorkflowId  = $onWf
+              offboardingWorkflowId = $offWf
+              confirm               = (@('true', 'yes', '1') -contains $confirmText)
+          }
+          $since = (Get-Date).ToUniversalTime().AddMonths(-$months).ToString('yyyy-MM-dd')
+          $which = switch ($forms) { 'onboarding' { 'onboarding only' } 'offboarding' { 'offboarding only' } default { 'onboarding and offboarding' } }
+          $request = @"
+          Research the client "$psaName" in the PSA (its CloudRadial name is "$company") and work out how this client $which employees.
+          Read tickets entered since $since. Then check the documentation tools you have.
+          The standard form questions already cover these Field IDs, so don't propose them again:
+          onboarding: firstName, lastName, jobTitle, department, manager, license, groups, startDate, emailDomain;
+          offboarding: departingUserEmail, lastDay, forwardTo, autoReplyMessage, convertToShared, retireDevices.
+          Propose only the extra questions this client's evidence supports, such as the apps, sites, shared mailboxes or equipment it uses.
+          "@
+          Set-NodeOutput ([ordered]@{
+              status   = 'ok'
+              message  = "Researching $psaName ($which, tickets since $since). The forms will be $(if ($settings.confirm) { 'created' } else { 'previewed only' }) in CloudRadial for $company."
+              request  = $request
+              settings = $settings
+          })
+    - id: node-research
+      name: Research the client
+      type: agent
+      position:
+        x: 520
+        y: 120
+      properties:
+        agentSlug: client-lifecycle-researcher
+        goal: |-
+          Write one short sentence before each tool call, and never send an empty message.
+
+          Research ONE client from your request and return your output fields. Only read: never create, update or
+          delete anything. Find the company in the PSA first, then search its tickets in the window your request
+          gives for onboarding and offboarding (new user, new hire, starting, onboard, offboard, leaver, terminated,
+          disable, last day, access request). Read the notes of the 3 to 6 most useful tickets. Then check the
+          knowledge search and the documentation tool (IT Glue) for the client's apps, sites and any written
+          process; a documentation tool that isn't set up is a gap, not a failure.
+
+          You stop after 25 turns, so make independent reads in the same turn and never re-read. Return both
+          checklists even when the evidence is thin: fill them with the standard MSP steps and mark those
+          "(standard)". Propose only extra form questions the evidence supports, never the standard Field IDs
+          your request lists. Never put a password, secret or personal contact detail in your output.
+        model: ""
+        allowedExtensions:
+          - connectwise-manage
+          - it-glue
+        timeoutSeconds: 1200
+        autoApprove: false
+        inputBindingsJson: '{"request":"{{ nodes.node-inputs.output.request }}"}'
+    - id: node-forms
+      name: Build the portal forms
+      type: powershell-script
+      position:
+        x: 740
+        y: 120
+      properties:
+        timeoutSeconds: 300
+        retryCount: 0
+        parameters:
+          - name: request
+            expression: "{{ nodes.node-inputs.output }}"
+          - name: research
+            expression: "{{ nodes.node-research.output }}"
+        aiExtensions: []
+        script: |
+          # === NODE: Build the portal forms ===
+          # Turns the researcher's checklists and questions into one onboarding and one offboarding request form for the
+          # client in CloudRadial. Each form gets:
+          #   - the standard questions, with the Field IDs the "New Employee Onboarding (UCP form)" and "Employee Offboarding
+          #     (UCP form)" workflows read, so either form can be mapped to them as is
+          #   - the client's own extra questions (apps, sites, equipment), each sent to the ticket
+          #   - the checklist as the form's ticket tasks (CloudRadial adds them to the PSA ticket)
+          #   - an Action question that runs the given onboarding or offboarding workflow, when its id was given
+          # Preview (the default) reads CloudRadial and returns the forms it would create. confirm true creates them.
+          # A form whose name the client already has is never changed or duplicated: it's reported and skipped.
+          $ErrorActionPreference = 'Stop'
+          Set-StrictMode -Version Latest
+
+          # >>> _shared/cloudradial.ps1 (generated by _shared/inject.js; edit the source, not this block)
+          # ---------- _shared/cloudradial.ps1: CloudRadial API for AutomationAI steps ----------
+          # Edit this file, then run: node _shared/inject.js <automation-folder>
+          # Lifted from endpoint-lifecycle-manager/src/elm.ps1 and the ScalePad sync's archive helpers.
+          # Secrets (runner Key Vault): CloudRadial-BaseUrl, CloudRadial-PublicKey, CloudRadial-PrivateKey.
+          # Reports for a client go to Report Archives (Compliance > Reports, admins only), never to the
+          # knowledge base, and never carry another client's data.
+          # All state lives in the $CrState hashtable and is changed in place, because the runner
+          # runs a step in a child scope where $script: variables don't behave.
+
+          $CrState = @{
+              Base        = $null
+              Headers     = $null
+              MaxAttempts = 6
+              # A new Planner card needs a category: POST /v2/product answers 400 "The Category field is required" without one.
+              # These are Endpoint LifeCycle Manager's defaults; a build's own category and productCategoryId always win.
+              CardCategory          = 'Efficiency'
+              CardProductCategoryId = 7
+          }
+
+          # ---- small helpers (all Cr-prefixed so they don't clash with other shared files) ----
+          # A step that sets $global:NcoCrSecretSuffix (New Client Onboarding Form's cloudradial_company) reads <Name>-<suffix>
+          # instead, so one runner can hold several partners' CloudRadial keys. Unset or empty: the shared keys. Read through
+          # Get-Variable, because reading an unset variable throws in strict mode.
+          function Get-CrSecret { param([string]$Name) $v = $null; $sfx = ''; $gv = Get-Variable -Name NcoCrSecretSuffix -Scope Global -ErrorAction SilentlyContinue; if ($gv) { $sfx = [string]$gv.Value }; if ($sfx) { try { $v = Get-AzKeyVaultSecret -VaultName $env:RUNNER_KV_NAME -Name "$Name-$sfx" -AsPlainText -ErrorAction SilentlyContinue } catch { }; if (-not $v) { throw "The runner Key Vault has no $Name-$sfx secret for cloudradial_company. Add it, or leave cloudradial_company empty to use the shared CloudRadial keys." }; return $v }; try { $v = Get-AzKeyVaultSecret -VaultName $env:RUNNER_KV_NAME -Name $Name -AsPlainText -ErrorAction SilentlyContinue } catch { }; return $v }
+          function Get-CrProp { param($o, [string]$n) if ($null -eq $o) { return $null }; if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($n)) { return $o[$n] }; return $null }; $p = $o.PSObject.Properties[$n]; if ($p) { return $p.Value }; return $null }
+          function Get-CrHttpStatus { param($Err) $c = 0; try { $c = [int]$Err.Exception.Response.StatusCode } catch { }; return $c }
+          function Get-CrRetryAfter { param($Err, [int]$Attempt) $s = 0; try { $ra = $Err.Exception.Response.Headers.RetryAfter; if ($null -ne $ra -and $null -ne $ra.Delta) { $s = [int][Math]::Ceiling($ra.Delta.TotalSeconds) } elseif ($null -ne $ra -and $null -ne $ra.Date) { $s = [int][Math]::Ceiling(($ra.Date.UtcDateTime - [datetime]::UtcNow).TotalSeconds) } } catch { }; if ($s -le 0) { $s = [int][Math]::Min(30, [Math]::Pow(2, $Attempt)) }; return [Math]::Min($s, 120) }
+          function Get-CrId { param($o, [string[]]$Names) foreach ($n in $Names) { $v = $o; foreach ($part in $n -split '\.') { $v = Get-CrProp $v $part }; if ($null -ne $v -and [string]$v -match '^\d+$' -and [long]$v -gt 0) { return [int]$v } }; return 0 }
+
+          # Reads the API keys from the runner Key Vault (or takes them as parameters). Returns @{ Base }.
+          function Connect-Cr {
+              param([string]$BaseUrl, [string]$PublicKey, [string]$PrivateKey)
+              if ([string]::IsNullOrWhiteSpace($BaseUrl)) { $BaseUrl = Get-CrSecret 'CloudRadial-BaseUrl' }
+              if ([string]::IsNullOrWhiteSpace($PublicKey)) { $PublicKey = Get-CrSecret 'CloudRadial-PublicKey' }
+              if ([string]::IsNullOrWhiteSpace($PrivateKey)) { $PrivateKey = Get-CrSecret 'CloudRadial-PrivateKey' }
+              $missing = @()
+              if ([string]::IsNullOrWhiteSpace($BaseUrl)) { $missing += 'CloudRadial-BaseUrl' }
+              if ([string]::IsNullOrWhiteSpace($PublicKey)) { $missing += 'CloudRadial-PublicKey' }
+              if ([string]::IsNullOrWhiteSpace($PrivateKey)) { $missing += 'CloudRadial-PrivateKey' }
+              if ($missing.Count) { throw "Add these secrets to the runner Key Vault: $($missing -join ', ')" }
+              $CrState.Base = $BaseUrl.Trim().TrimEnd('/')
+              $CrState.Headers = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("$($PublicKey.Trim()):$($PrivateKey.Trim())")); Accept = 'application/json' }
+              return @{ Base = $CrState.Base }
+          }
+
+          # One CloudRadial call. Path is relative to the base URL (or a full URL).
+          # Retries 429, GET 5xx and dropped connections, honoring Retry-After; other errors throw a plain message.
+          function Invoke-CrApi {
+              param([string]$Path, [string]$Method = 'GET', $Body = $null, [string]$ContentType = 'application/json')
+              if ($null -eq $CrState.Headers) { throw 'Call Connect-Cr before any other CloudRadial function.' }
+              $url = if ($Path -match '^https?://') { $Path } else { "$($CrState.Base)$Path" }
+              for ($i = 1; $i -le $CrState.MaxAttempts; $i++) {
+                  try {
+                      $a = @{ Uri = $url; Method = $Method; Headers = $CrState.Headers; ContentType = $ContentType; ErrorAction = 'Stop' }
+                      if ($null -ne $Body) { $a.Body = $(if ($Body -is [string]) { $Body } else { ConvertTo-Json -InputObject $Body -Depth 12 }) }
+                      return Invoke-RestMethod @a
+                  }
+                  catch {
+                      $code = Get-CrHttpStatus $_
+                      $msg = [string]$_.Exception.Message
+                      $transient = (-not $code -and $msg -match 'SSL connection|could not be established|No such host|actively refused|forcibly closed|error occurred while sending|timed out|TaskCanceled')
+                      if (($code -eq 429 -or ($Method -eq 'GET' -and $code -ge 500) -or $transient) -and $i -lt $CrState.MaxAttempts) { Start-Sleep -Seconds (Get-CrRetryAfter $_ $i); continue }
+                      $detail = $msg; try { if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $detail = $_.ErrorDetails.Message } } catch { }
+                      throw "CloudRadial $Method $Path failed$(if ($code) { " (HTTP $code)" }): $detail"
+                  }
+              }
+          }
+
+          # Every row of a /v2/odata list. Those lists stop at 200 rows with no nextLink, so this pages with $top/$skip.
+          # Wrap the result in @(...).
+          function Get-CrAll {
+              param([string]$Path, [int]$PageSize = 200, [int]$MaxPages = 500)
+              $rows = New-Object System.Collections.ArrayList; $skip = 0
+              for ($n = 0; $n -lt $MaxPages; $n++) {
+                  $sep = if ($Path -match '\?') { '&' } else { '?' }
+                  $resp = Invoke-CrApi -Path "$Path$sep`$top=$PageSize&`$skip=$skip"
+                  $batch = @(); $v = Get-CrProp $resp 'value'
+                  if ($null -ne $v) { $batch = @($v) } elseif ($resp -is [array]) { $batch = @($resp) }
+                  $batch = @($batch | Where-Object { $null -ne $_ })
+                  foreach ($r in $batch) { $null = $rows.Add($r) }
+                  if ($batch.Count -lt $PageSize) { break }
+                  $skip += $PageSize
+              }
+              return @($rows)
+          }
+
+          # Every row of a legacy /api/beta list. Those page with Skip/Take and return 10 rows by default.
+          function Get-CrBetaAll {
+              param([string]$Path, [int]$Take = 100, [int]$MaxPages = 50)
+              $all = New-Object System.Collections.ArrayList
+              $sep = if ($Path.Contains('?')) { '&' } else { '?' }
+              for ($p = 0; $p -lt $MaxPages; $p++) {
+                  $raw = Invoke-CrApi -Path "$Path$($sep)Skip=$($p * $Take)&Take=$Take"
+                  $rows = @($raw)
+                  foreach ($k in @('value', 'data', 'items', 'archives')) { if ($rows.Count -eq 1 -and $null -ne (Get-CrProp $rows[0] $k)) { $rows = @(Get-CrProp $rows[0] $k) } }
+                  $rows = @($rows | Where-Object { $null -ne $_ })
+                  foreach ($r in $rows) { $null = $all.Add($r) }
+                  if ($rows.Count -lt $Take) { break }
+              }
+              return @($all)
+          }
+
+          # Creates or updates one Planner card (a CloudRadial "product") for a company, so a run never duplicates a card.
+          # It finds the company's card whose subject matches -Subject, or whose body holds -Key, and updates it; otherwise it creates one.
+          #   -Fields    the card's other fields: body, summary, notes, category, productCategoryId, priority (1 high, 0 medium, -1 low),
+          #              status (0 open, 20 scheduled, 40 completed), productType, scheduledQuarter, quarterOffset, and so on
+          #   -Key       a stable marker. It is added to the end of the body when missing, so the card is found again after its subject changes
+          #   -Existing  the company's cards when already read (saves a call per card); otherwise they are read here
+          #   -Preview   work out what would happen without writing
+          # Returns @{ action = created | updated | would-create | would-update; productId; optionalFieldsDropped }.
+          function Set-CrPlannerCard {
+              param([int]$CompanyId, [string]$Subject, [hashtable]$Fields = @{}, [string]$Key = '', $Existing = $null, [switch]$Preview)
+              if ([string]::IsNullOrWhiteSpace($Subject)) { throw 'Set-CrPlannerCard needs a subject.' }
+              $cards = if ($null -ne $Existing) { @($Existing) } else { @(Get-CrAll "/v2/odata/product?`$filter=companyId eq $CompanyId") }
+              $want = $Subject.Trim()
+              $card = @($cards | Where-Object {
+                      $null -ne $_ -and ($null -eq (Get-CrProp $_ 'companyId') -or [int](Get-CrProp $_ 'companyId') -eq $CompanyId) -and (
+                          ([string](Get-CrProp $_ 'subject')).Trim() -ieq $want -or ($Key -and ([string](Get-CrProp $_ 'body')).Contains($Key)))
+                  }) | Select-Object -First 1
+              $f = [ordered]@{ subject = $want }
+              foreach ($k in $Fields.Keys) { if ($k -ne 'subject') { $f[$k] = $Fields[$k] } }
+              if ($Key -and $f.Contains('body') -and -not ([string]$f['body']).Contains($Key)) { $f['body'] = "$($f['body'])<p><em>$Key</em></p>" }
+              $optional = @('notes', 'productType', 'scheduledQuarter', 'quarterOffset')
+              $dropped = $false
+
+              if ($null -ne $card) {
+                  $id = [string](Get-CrProp $card 'productId')
+                  if ($Preview) { return @{ action = 'would-update'; productId = $id; optionalFieldsDropped = $false } }
+                  $ops = @($f.GetEnumerator() | ForEach-Object { @{ op = 'replace'; path = "/$($_.Key)"; value = $_.Value } })
+                  try { $null = Invoke-CrApi -Path "/v2/product/$id" -Method PATCH -Body $ops -ContentType 'application/json-patch+json' }
+                  catch {
+                      # Older portals may not take notes or the roadmap fields: write the card without them.
+                      $core = @($ops | Where-Object { $_.path.TrimStart('/') -notin $optional })
+                      if ($core.Count -eq $ops.Count) { throw }
+                      $null = Invoke-CrApi -Path "/v2/product/$id" -Method PATCH -Body $core -ContentType 'application/json-patch+json'
+                      $dropped = $true
+                  }
+                  return @{ action = 'updated'; productId = $id; optionalFieldsDropped = $dropped }
+              }
+
+              if ($Preview) { return @{ action = 'would-create'; productId = ''; optionalFieldsDropped = $false } }
+              $body = [ordered]@{ companyId = $CompanyId; datePublished = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ'); isRequired = $false; isShowPrice = $false; isClientVisible = $false; status = 0 }
+              foreach ($k in $f.Keys) { $body[$k] = $f[$k] }
+              if ([string]::IsNullOrWhiteSpace([string]$body['category'])) { $body['category'] = $CrState.CardCategory }
+              if (-not $body.Contains('productCategoryId') -or $null -eq $body['productCategoryId']) { $body['productCategoryId'] = $CrState.CardProductCategoryId }
+              $new = $null
+              try { $new = Invoke-CrApi -Path '/v2/product' -Method POST -Body $body }
+              catch {
+                  $had = @($optional | Where-Object { $body.Contains($_) })
+                  if (-not $had.Count) { throw }
+                  foreach ($k in $had) { $body.Remove($k) }
+                  $new = Invoke-CrApi -Path '/v2/product' -Method POST -Body $body
+                  $dropped = $true
+              }
+              # POST replies { success, message, data = { productId, ... } }.
+              $newId = Get-CrId $new @('productId', 'data.productId')
+              return @{ action = 'created'; productId = $(if ($newId) { [string]$newId } else { '' }); optionalFieldsDropped = $dropped }
+          }
+
+          # Finds a company's report archive folder by name, and creates it with -Create.
+          # Returns @{ id; companyId; name; inboundAddress } or $null.
+          # Uses the v2 archive folder API: GET /v2/odata/archivefolder filtered to the company, and POST /v2/archivefolder,
+          # which validates the name like the portal and gives the folder its inbound email address. Portals that answer the v2
+          # routes with 404 or 405 fall back to the legacy /api/beta/archive list (which ignores companyId, so it is filtered
+          # here) for the rest of the run. Names match case-insensitively, as the portal does.
+          function Test-CrMissingRoute { param([string]$Message) return ($Message -match '\(HTTP (404|405)\)') }
+          function Get-CrArchive {
+              param([int]$CompanyId, [string]$Name, [switch]$Create, [string]$Category = 'AutomationAI')
+              if (-not $CrState.ContainsKey('ArchiveApi')) { $CrState['ArchiveApi'] = 'v2' }
+              $match = { param($rows) @($rows | Where-Object {
+                          $n = [string](Get-CrProp $_ 'name'); if (-not $n) { $n = [string](Get-CrProp $_ 'archiveName') }
+                          $c = Get-CrProp $_ 'companyId'
+                          $n.Trim() -ieq $Name.Trim() -and ($null -eq $c -or [int]$c -eq $CompanyId)
+                      }) | Select-Object -First 1 }
+              $find = {
+                  if ($CrState['ArchiveApi'] -eq 'v2') {
+                      try { return (& $match @(Get-CrAll "/v2/odata/archivefolder?`$filter=$([uri]::EscapeDataString("companyId eq $CompanyId"))")) }
+                      catch { if (-not (Test-CrMissingRoute $_.Exception.Message)) { throw }; $CrState['ArchiveApi'] = 'beta' }
+                  }
+                  return (& $match @(Get-CrBetaAll '/api/beta/archive'))
+              }
+              $hit = & $find
+              if ($null -eq $hit -and $Create) {
+                  $resp = $null
+                  $body = [ordered]@{ companyId = $CompanyId; name = $Name; category = $Category }
+                  try {
+                      if ($CrState['ArchiveApi'] -eq 'v2') {
+                          try { $resp = Invoke-CrApi -Path '/v2/archivefolder' -Method POST -Body $body }
+                          catch { if (-not (Test-CrMissingRoute $_.Exception.Message)) { throw }; $CrState['ArchiveApi'] = 'beta' }
+                      }
+                      if ($CrState['ArchiveApi'] -eq 'beta') { $resp = Invoke-CrApi -Path '/api/beta/archive' -Method POST -Body $body }
+                  }
+                  # A 400 can mean the folder already exists (another run made it just now), so look again before giving up.
+                  catch { $again = & $find; if ($null -eq $again) { throw "Couldn't create or find the '$Name' report archive: $($_.Exception.Message)" }; $resp = $again }
+                  # v2 replies { success, data = { archiveFolderId, inboundEmailAddress, ... } }; the legacy create may reply with a bare id.
+                  $id = Get-CrId $resp @('data.archiveFolderId', 'archiveFolderId', 'companyReportFolderId', 'id', 'archiveId', 'data.id', 'data.archiveId')
+                  if (-not $id -and ([string]$resp -match '^\d+$')) { $id = [int][string]$resp }
+                  $inb = [string](Get-CrProp (Get-CrProp $resp 'data') 'inboundEmailAddress'); if (-not $inb) { $inb = [string](Get-CrProp $resp 'inboundEmailAddress') }
+                  $hit = if ($id) { [pscustomobject]@{ id = $id; companyId = $CompanyId; name = $Name; inboundEmailAddress = $inb } } else { & $find }
+              }
+              if ($null -eq $hit) { return $null }
+              $aid = Get-CrId $hit @('archiveFolderId', 'companyReportFolderId', 'id', 'archiveId')
+              if (-not $aid) { throw "Found the '$Name' archive but couldn't read its id." }
+              $inbound = [string](Get-CrProp $hit 'inboundEmailAddress'); if (-not $inbound) { $inbound = [string](Get-CrProp $hit 'inboundAddress') }
+              return @{ id = $aid; companyId = $CompanyId; name = $Name; inboundAddress = $inbound }
+          }
+
+          # Writes an HTML report into a company's Report Archive (Compliance > Reports, admins only), creating the archive
+          # when needed. An item with the same subject is replaced, so a re-run updates the report instead of piling up.
+          # Never falls back to a knowledge base article: if this throws, keep the report in the run output.
+          # Returns @{ action = created | updated | would-write; archiveId; itemId; location }.
+          function Add-CrArchiveReport {
+              param([int]$CompanyId, [string]$ArchiveName, [string]$Subject, [string]$Html, [string]$Category = 'AutomationAI', [switch]$IsError, [switch]$Preview)
+              if ([string]::IsNullOrWhiteSpace($ArchiveName) -or [string]::IsNullOrWhiteSpace($Subject)) { throw 'Add-CrArchiveReport needs an archive name and a subject.' }
+              $where = "Report archive '$ArchiveName' (Compliance > Reports, admins only), item '$Subject'"
+              $arch = Get-CrArchive -CompanyId $CompanyId -Name $ArchiveName -Create:(-not $Preview) -Category $Category
+              if ($Preview) { return @{ action = 'would-write'; archiveId = $(if ($arch) { $arch.id } else { 0 }); itemId = 0; location = $where } }
+              $aid = [int]$arch.id
+              $esc = $Subject.Replace("'", "''")
+              $prev = $null
+              try { $prev = @(Get-CrAll "/v2/odata/archiveitem?`$filter=$([uri]::EscapeDataString("companyId eq $CompanyId and companyReportFolderId eq $aid and subject eq '$esc'"))&`$select=companyReportItemId,subject") | Where-Object { ([string](Get-CrProp $_ 'subject')) -eq $Subject } | Select-Object -First 1 } catch { $prev = $null }
+              $item = [ordered]@{ companyId = $CompanyId; archiveId = $aid; subject = $Subject; text = $Html; isHtml = $true; isError = [bool]$IsError }
+              $iid = Get-CrId $prev @('companyReportItemId')
+              if ($iid) {
+                  $null = Invoke-CrApi -Path "/v2/archiveitem/$aid/$iid" -Method PUT -Body $item
+                  return @{ action = 'updated'; archiveId = $aid; itemId = $iid; location = $where }
+              }
+              $r = Invoke-CrApi -Path '/v2/archiveitem' -Method POST -Body $item
+              return @{ action = 'created'; archiveId = $aid; itemId = (Get-CrId $r @('companyReportItemId', 'id', 'data.companyReportItemId', 'data.id')); location = $where }
+          }
+
+          # The answer options a synced multiple-choice question offers in the portal, so every value an automation writes
+          # (2 compliant, 1 partial, 0 not applicable, -1 not determined, -2 not compliant) can also be picked by hand.
+          $CrState['AssessmentOptions'] = @(
+              [ordered]@{ label = 'Yes'; value = 2 }, [ordered]@{ label = 'Partial'; value = 1 }, [ordered]@{ label = 'No'; value = -2 },
+              [ordered]@{ label = 'Not Applicable'; value = 0 }, [ordered]@{ label = 'Not Determined'; value = -1 })
+
+          # Creates or refreshes one company assessment from JSON, answers it, and optionally runs it, so the portal shows a
+          # dated, scored run linked to the assessment. No workbook upload.
+          #   -Title      the assessment's title. The company's assessment (type 20) with this title is refreshed in place;
+          #               without one, it is created.
+          #   -Questions  each a hashtable: updateKey (a stable text such as a control name, so a re-run updates the same
+          #               question), label, category, value (2 compliant, 1 partial, 0 not applicable, -1 not determined,
+          #               -2 not compliant), and optionally textValue, publicNotes, privateNotes, isFlagged, explanation,
+          #               evaluationInfo, remediationInfo, remediationLineItem, controlType, likelihood, risk, riskCost,
+          #               riskImpact, order, type (80 choice, the default, or 0 text) and answerOptions.
+          #   -Category, -Description, -Recommendations   the assessment's own fields, set when it is created
+          #   -Visibility     0 partner only (the default) or 2 client visible, set when it is created
+          #   -RemoveMissing  soft-delete the assessment's questions that aren't in -Questions
+          #   -RunName        also create a run with this name, a dated snapshot that the portal's Assessments list shows
+          #   -Preview        work out what would happen without writing
+          # Returns @{ action = created | updated | would-create | would-update; assessmentId; runId; added; updated; removed; scores }.
+          function Sync-CrAssessment {
+              param([int]$CompanyId, [string]$Title, [object[]]$Questions, [string]$Category = '', [string]$Description = '', [string]$Recommendations = '',
+                  [int]$Visibility = 0, [switch]$RemoveMissing, [string]$RunName = '', [switch]$Preview)
+              if ($CompanyId -le 0 -or [string]::IsNullOrWhiteSpace($Title)) { throw 'Sync-CrAssessment needs a company id and a title.' }
+              $qs = @($Questions | Where-Object { $null -ne $_ })
+              if (-not $qs.Count) { throw "Sync-CrAssessment has no questions for '$Title'." }
+              $keys = @{}
+              foreach ($q in $qs) {
+                  $k = [string](Get-CrProp $q 'updateKey'); $l = [string](Get-CrProp $q 'label')
+                  if (-not $k -or -not $l) { throw "Every question of '$Title' needs an updateKey and a label." }
+                  if ($keys.ContainsKey($k.ToLowerInvariant())) { throw "Two questions of '$Title' share the updateKey '$k'." }
+                  $keys[$k.ToLowerInvariant()] = $true
+              }
+              $structure = @('updateKey', 'category', 'label', 'type', 'answerOptions', 'explanation', 'evaluationInfo', 'remediationInfo', 'remediationLineItem',
+                  'remediationMonthlyUnits', 'remediationMonthlyUnitPrice', 'remediationProjectUnits', 'remediationProjectUnitPrice', 'controlType', 'likelihood', 'risk', 'riskCost', 'riskImpact', 'order')
+              $answerFields = @('value', 'textValue', 'publicNotes', 'privateNotes', 'isFlagged', 'owner')
+              $qBodies = @(foreach ($q in $qs) {
+                      $b = [ordered]@{}
+                      foreach ($f in $structure) { $v = Get-CrProp $q $f; if ($null -ne $v -and [string]$v -ne '') { $b[$f] = $v } }
+                      if (-not $b.Contains('type')) { $b['type'] = 80 }
+                      if ([int]$b['type'] -eq 80 -and -not $b.Contains('answerOptions')) { $b['answerOptions'] = $CrState['AssessmentOptions'] }
+                      , $b
+                  })
+              $aBodies = @(foreach ($q in $qs) {
+                      $b = [ordered]@{ updateKey = [string](Get-CrProp $q 'updateKey') }
+                      foreach ($f in $answerFields) { $v = Get-CrProp $q $f; if ($null -ne $v) { $b[$f] = $v } }
+                      if ($b.Count -gt 1) { , $b }
+                  })
+              $existing = @(Get-CrAll "/v2/odata/assessment?`$filter=$([uri]::EscapeDataString("companyId eq $CompanyId"))") | Where-Object {
+                  $t = [string](Get-CrProp $_ 'type')
+                  ([string](Get-CrProp $_ 'title')).Trim() -ieq $Title.Trim() -and ($t -eq '20' -or $t -eq 'Assessment') -and -not (Get-CrProp $_ 'isDeleted')
+              } | Sort-Object { [int](Get-CrProp $_ 'assessmentId') } | Select-Object -First 1
+              $aid = Get-CrId $existing @('assessmentId')
+              $res = @{ action = ''; assessmentId = $aid; runId = 0; added = 0; updated = 0; removed = 0; scores = $null }
+              if ($Preview) { $res.action = $(if ($aid) { 'would-update' } else { 'would-create' }); return $res }
+              $chunk = 1000
+              $slice = { param($list, [int]$from) @($list[$from..([Math]::Min($from + $chunk, $list.Count) - 1)]) }
+              if ($aid) {
+                  $res.action = 'updated'
+                  for ($i = 0; $i -lt $qBodies.Count; $i += $chunk) {
+                      # removeMissing only when every question fits in one call, or a later chunk would delete an earlier one's questions.
+                      $r = Invoke-CrApi -Path "/v2/assessment/$aid/questions?companyId=$CompanyId" -Method PUT -Body ([ordered]@{ questions = (& $slice $qBodies $i); removeMissing = [bool]($RemoveMissing -and $qBodies.Count -le $chunk) })
+                      $d = Get-CrProp $r 'data'; if ($null -eq $d) { $d = $r }
+                      $res.added += [int](Get-CrProp $d 'added'); $res.updated += [int](Get-CrProp $d 'updated'); $res.removed += [int](Get-CrProp $d 'removed')
+                  }
+              }
+              else {
+                  $res.action = 'created'
+                  $first = & $slice $qBodies 0
+                  $r = Invoke-CrApi -Path '/v2/assessment' -Method POST -Body ([ordered]@{ companyId = $CompanyId; title = $Title; type = 20; category = $Category; description = $Description; recommendations = $Recommendations; visibility = $Visibility; questions = $first })
+                  $aid = Get-CrId $r @('data.assessmentId', 'assessmentId')
+                  if (-not $aid) { throw "CloudRadial created the assessment '$Title' but its reply had no assessmentId." }
+                  $res.assessmentId = $aid; $res.added = $first.Count
+                  for ($i = $chunk; $i -lt $qBodies.Count; $i += $chunk) {
+                      $part = & $slice $qBodies $i
+                      $null = Invoke-CrApi -Path "/v2/assessment/$aid/questions?companyId=$CompanyId" -Method PUT -Body ([ordered]@{ questions = $part })
+                      $res.added += $part.Count
+                  }
+              }
+              for ($i = 0; $i -lt $aBodies.Count; $i += $chunk) {
+                  $r = Invoke-CrApi -Path "/v2/assessment/$aid/answers?companyId=$CompanyId" -Method PATCH -Body ([ordered]@{ answers = (& $slice $aBodies $i) })
+                  $d = Get-CrProp $r 'data'; if ($null -eq $d) { $d = $r }
+                  $s = Get-CrProp $d 'scores'; if ($null -ne $s) { $res.scores = $s }
+              }
+              if ($RunName) {
+                  $run = Invoke-CrApi -Path "/v2/assessment/$aid/run" -Method POST -Body ([ordered]@{ companyId = $CompanyId; name = $RunName })
+                  $res.runId = Get-CrId $run @('data.assessmentId', 'assessmentId')
+                  $rd = Get-CrProp $run 'data'; if ($null -eq $rd) { $rd = $run }
+                  if ($null -ne (Get-CrProp $rd 'totalScore')) { $res.scores = [ordered]@{ totalScore = Get-CrProp $rd 'totalScore'; compliantScore = Get-CrProp $rd 'compliantScore'; partialScore = Get-CrProp $rd 'partialScore'; maxScore = Get-CrProp $rd 'maxScore'; questionCount = Get-CrProp $rd 'questionCount' } }
+              }
+              return $res
+          }
+          # ---------- end _shared/cloudradial.ps1 ----------
+          # <<< _shared/cloudradial.ps1
+
+          function Get-Prop { param($o, $n) if ($null -eq $o) { return $null }; if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($n)) { return $o[$n] }; return $null }; $p = $o.PSObject.Properties[$n]; if ($p) { return $p.Value }; return $null }
+          function Get-Text { param($o, $n, [string]$Default = '') $v = Get-Prop $o $n; if ($null -eq $v -or ([string]$v).Trim() -eq '') { return $Default }; return ([string]$v).Trim() }
+          function Read-Json { param($v)
+              if ($null -eq $v -or $v -isnot [string]) { return $v }
+              $s = $v.Trim()
+              $a = $s.IndexOf('{'); $b = $s.LastIndexOf('}')
+              if ($a -lt 0 -or $b -le $a) { return $v }
+              try { return ($s.Substring($a, $b - $a + 1) | ConvertFrom-Json) } catch { return $v }
+          }
+          # The agent's answer can arrive as the object itself, as JSON text, or wrapped in one property (output, result, ...).
+          function Find-Research { param($v, [int]$Depth = 0)
+              $v = Read-Json $v
+              if ($null -eq $v -or $v -is [string] -or $Depth -gt 3) { return $null }
+              if ($null -ne (Get-Prop $v 'onboardingChecklist') -or $null -ne (Get-Prop $v 'offboardingChecklist')) { return $v }
+              $props = if ($v -is [System.Collections.IDictionary]) { @($v.Keys | ForEach-Object { $v[$_] }) } else { @($v.PSObject.Properties | ForEach-Object { $_.Value }) }
+              foreach ($p in $props) { $r = Find-Research $p ($Depth + 1); if ($null -ne $r) { return $r } }
+              return $null
+          }
+          function Get-List { param($o, $n) $v = Get-Prop $o $n; if ($null -eq $v) { return @() }; if ($v -is [string]) { if ($v.Trim()) { return @($v) } else { return @() } }; return @($v | Where-Object { $null -ne $_ }) }
+          function Get-Strings { param($o, $n, [int]$Max, [int]$Len = 250)
+              $out = New-Object System.Collections.ArrayList
+              foreach ($x in (Get-List $o $n)) { $s = ([string]$x).Replace('^', ' ').Trim(); if ($s.Length -gt $Len) { $s = $s.Substring(0, $Len) }; if ($s -and $out.Count -lt $Max -and -not ($out -contains $s)) { $null = $out.Add($s) } }
+              return @($out)
+          }
+          function Stop-Build { param([string]$Status, [string]$Msg) Set-NodeOutput ([ordered]@{ status = $Status; message = $Msg; company = $null; forms = @(); summary = ''; evidence = @(); gaps = @(); nextSteps = @() }) }
+
+          # Field types the researcher may ask for, as CloudRadial question types.
+          $TypeCodes = @{ text = 0; multiline = 10; date = 40; email = 50; user = 50; dropdown = 130; multiselect = 90; yesno = 130; comment = 120; heading = 140; action = 240 }
+          function New-Question { param([string]$Label, [string]$Type, [string]$FieldId = '', [string[]]$Options = @(), [bool]$Required = $false, [string]$Default = '', [bool]$Subject = $false, [string]$Info = '')
+              $q = [ordered]@{ label = $Label; type = $TypeCodes[$Type]; kind = $Type; jsonId = $FieldId; options = ($Options -join ','); isRequired = $Required; defaultValue = $Default
+                  isSubject = $Subject; isIncludeInTicket = $true; isUserLookup = ($Type -eq 'user'); info = $Info }
+              if ($Type -eq 'yesno') { $q.options = 'Yes,No' }
+              return $q
+          }
+
+          $in = Get-NodeInput
+          $req = Read-Json (Get-Prop $in 'request')
+          $settings = Read-Json (Get-Prop $req 'settings')
+          if ((Get-Text $req 'status') -ne 'ok' -or $null -eq $settings) { Stop-Build 'rejected' "The request wasn't valid, so no forms were built: $(Get-Text $req 'message')"; return }
+          $research = Find-Research (Get-Prop $in 'research')
+          if ($null -eq $research) { Stop-Build 'incomplete' "The researcher didn't return checklists, so no forms were built. Check the Research the client step's output."; return }
+
+          $company = Get-Text $settings 'companyName'
+          $which = Get-Text $settings 'forms' 'both'
+          $confirm = [bool](Get-Prop $settings 'confirm')
+          $onList = @(Get-Strings $research 'onboardingChecklist' 40)
+          $offList = @(Get-Strings $research 'offboardingChecklist' 40)
+          $apps = @(Get-Strings $research 'apps' 15 60)
+          $departments = @(Get-Strings $research 'departments' 20 60)
+          $warnings = New-Object System.Collections.ArrayList
+          # Only Microsoft 365 plan names make the licence dropdown: the onboarding workflow maps the answer to a SKU, so an
+          # app name such as "CRM" would fail there. Anything else stays a text question.
+          $licences = @(@(Get-Strings $research 'licences' 10 80) | Where-Object { $_ -match '(Microsoft|Office) 365|Business (Basic|Standard|Premium)|\b(E3|E5|F1|F3)\b' })
+          $dropped = @(@(Get-Strings $research 'licences' 10 80) | Where-Object { $licences -notcontains $_ })
+          if ($dropped.Count) { $null = $warnings.Add("Left out of the licence choices because they aren't Microsoft 365 plans: $($dropped -join ', ').") }
+          if ($licences.Count -eq 1 -and $licences[0] -notmatch 'Business (Basic|Standard|Premium)|\b(E3|E5|F1|F3)\b') { $licences = @() }
+
+          # The researcher's extra questions, cleaned: a valid, unused Field ID, a known type, and choices only where they belong.
+          $coreOn = @('firstName', 'lastName', 'jobTitle', 'department', 'manager', 'license', 'groups', 'startDate', 'emailDomain')
+          $coreOff = @('departingUserEmail', 'lastDay', 'forwardTo', 'autoReplyMessage', 'convertToShared', 'retireDevices')
+          function Get-Extras { param($Raw, [string[]]$Taken, [int]$Max, [string]$Which)
+              $used = @{}; foreach ($t in $Taken) { $used[$t.ToLowerInvariant()] = $true }
+              $out = New-Object System.Collections.ArrayList
+              foreach ($x in @($Raw)) {
+                  if ($null -eq $x -or $x -is [string]) { continue }
+                  $label = Get-Text $x 'label'; $fid = Get-Text $x 'fieldId'; $type = (Get-Text $x 'type' 'text').ToLowerInvariant()
+                  if (-not $label) { continue }
+                  if ($label.Length -gt 200) { $label = $label.Substring(0, 200) }
+                  $fid = ($fid -replace '[^A-Za-z0-9]', '')
+                  if ($fid -notmatch '^[A-Za-z][A-Za-z0-9]{1,40}$' -or $used.ContainsKey($fid.ToLowerInvariant())) { $null = $warnings.Add("Skipped the $Which question '$label': its Field ID '$fid' is missing, invalid or already used."); continue }
+                  if (@('text', 'multiline', 'date', 'email', 'user', 'dropdown', 'multiselect', 'yesno') -notcontains $type) { $type = 'text' }
+                  $opts = @(@(Get-List $x 'options') | ForEach-Object { ([string]$_).Replace(',', ' /').Trim() } | Where-Object { $_ } | Select-Object -Unique -First 20)
+                  if (@('dropdown', 'multiselect') -contains $type -and $opts.Count -lt 2) { $null = $warnings.Add("The $Which question '$label' had fewer than two choices, so it's a text question."); $type = 'text'; $opts = @() }
+                  if (@('dropdown', 'multiselect') -notcontains $type) { $opts = @() }
+                  $isReq = [bool](Get-Prop $x 'required')
+                  $null = $out.Add((New-Question -Label $label -Type $type -FieldId $fid -Options $opts -Required $isReq -Info (Get-Text $x 'why')))
+                  $used[$fid.ToLowerInvariant()] = $true
+                  if ($out.Count -ge $Max) { break }
+              }
+              return @($out)
+          }
+
+          $forms = New-Object System.Collections.ArrayList
+          if ($which -ne 'offboarding') {
+              $qs = New-Object System.Collections.ArrayList
+              $null = $qs.Add((New-Question -Label 'Subject' -Type 'comment' -Default 'New employee' -Subject $true))
+              $null = $qs.Add((New-Question -Label 'First name' -Type 'text' -FieldId 'firstName' -Required $true))
+              $null = $qs.Add((New-Question -Label 'Last name' -Type 'text' -FieldId 'lastName' -Required $true))
+              $null = $qs.Add((New-Question -Label 'Job title' -Type 'text' -FieldId 'jobTitle'))
+              if ($departments.Count -ge 2) { $null = $qs.Add((New-Question -Label 'Department' -Type 'dropdown' -FieldId 'department' -Options (@($departments) + 'Other'))) }
+              else { $null = $qs.Add((New-Question -Label 'Department' -Type 'text' -FieldId 'department')) }
+              $null = $qs.Add((New-Question -Label 'Manager' -Type 'user' -FieldId 'manager' -Required $true))
+              $null = $qs.Add((New-Question -Label 'Start date' -Type 'date' -FieldId 'startDate' -Required $true))
+              if ($licences.Count -ge 1) { $null = $qs.Add((New-Question -Label 'Microsoft 365 licence' -Type 'dropdown' -FieldId 'license' -Options $licences)) }
+              else { $null = $qs.Add((New-Question -Label 'Microsoft 365 licence' -Type 'text' -FieldId 'license' -Info 'For example Microsoft 365 Business Premium')) }
+              $null = $qs.Add((New-Question -Label 'Groups to join (separated by commas)' -Type 'text' -FieldId 'groups'))
+              $null = $qs.Add((New-Question -Label 'Email domain for the new account' -Type 'text' -FieldId 'emailDomain' -Required $true -Info 'The part after the @, for example contoso.com'))
+              $extras = @(Get-Extras (Get-List $research 'onboardingQuestions') $coreOn 8 'onboarding')
+              if ($extras.Count) { $null = $qs.Add((New-Question -Label "Apps and access for $company" -Type 'heading')); foreach ($e in $extras) { $null = $qs.Add($e) } }
+              $appLine = if ($apps.Count) { " We'll also set up the apps you use, such as $(($apps | Select-Object -First 5) -join ', ')." } else { '' }
+              $null = $forms.Add([ordered]@{ which = 'onboarding'; name = (Get-Text $settings 'onboardingFormName'); workflowId = (Get-Text $settings 'onboardingWorkflowId')
+                      shortDescription = 'Set up a new starter'
+                      description = "Tell us about your new starter and we'll get their account, email and computer ready for their first day.$appLine Please send this as early as you can before the start date."
+                      checklist = $onList; questions = $qs })
+          }
+          if ($which -ne 'onboarding') {
+              $qs = New-Object System.Collections.ArrayList
+              $null = $qs.Add((New-Question -Label 'Subject' -Type 'comment' -Default 'Employee offboarding' -Subject $true))
+              $null = $qs.Add((New-Question -Label 'Departing employee' -Type 'user' -FieldId 'departingUserEmail' -Required $true))
+              $null = $qs.Add((New-Question -Label 'Last day' -Type 'date' -FieldId 'lastDay' -Required $true))
+              $null = $qs.Add((New-Question -Label 'Forward their email to' -Type 'user' -FieldId 'forwardTo'))
+              $null = $qs.Add((New-Question -Label 'Automatic reply message' -Type 'multiline' -FieldId 'autoReplyMessage'))
+              $null = $qs.Add((New-Question -Label 'Keep the mailbox as a shared mailbox?' -Type 'yesno' -FieldId 'convertToShared'))
+              $null = $qs.Add((New-Question -Label 'Retire their devices?' -Type 'yesno' -FieldId 'retireDevices'))
+              $extras = @(Get-Extras (Get-List $research 'offboardingQuestions') $coreOff 6 'offboarding')
+              if ($extras.Count) { $null = $qs.Add((New-Question -Label "Apps, data and equipment at $company" -Type 'heading')); foreach ($e in $extras) { $null = $qs.Add($e) } }
+              $null = $forms.Add([ordered]@{ which = 'offboarding'; name = (Get-Text $settings 'offboardingFormName'); workflowId = (Get-Text $settings 'offboardingWorkflowId')
+                      shortDescription = 'Remove a leaver''s access'
+                      description = "Tell us who is leaving and when. We'll remove their access, look after their email and files, and get their equipment back."
+                      checklist = $offList; questions = $qs })
+          }
+          foreach ($f in $forms) {
+              if ($f.workflowId) { $null = $f.questions.Add((New-Question -Label $(if ($f.which -eq 'onboarding') { 'Set them up' } else { 'Offboard them' }) -Type 'action' -Default "workflow:$($f.workflowId)")) }
+              if (-not $f.checklist.Count) { $null = $warnings.Add("The researcher returned no $($f.which) checklist, so that form has no ticket tasks.") }
+          }
+
+          # CloudRadial: find the client, then each form by name.
+          $sfx = Get-Text $settings 'cloudradialCompany'
+          $global:NcoCrSecretSuffix = $sfx
+          $null = Connect-Cr
+          $esc = $company.Replace("'", "''")
+          $rows = @(Get-CrAll "/v2/odata/company?`$filter=$([uri]::EscapeDataString("contains(tolower(name),'$($esc.ToLowerInvariant())')"))&`$select=companyId,name")
+          $exact = @($rows | Where-Object { ([string](Get-CrProp $_ 'name')).Trim() -ieq $company })
+          $hit = if ($exact.Count -eq 1) { $exact[0] } elseif ($rows.Count -eq 1) { $rows[0] } else { $null }
+          if ($null -eq $hit) {
+              $names = @($rows | ForEach-Object { "$(Get-CrProp $_ 'name') ($(Get-CrProp $_ 'companyId'))" } | Select-Object -First 10)
+              Stop-Build 'incomplete' $(if ($names.Count) { "More than one CloudRadial company matches '$company': $($names -join ', '). Run again with the exact name." } else { "No CloudRadial company is named '$company'$(if ($sfx) { " in the portal the '$sfx' keys reach" }). Check the name and cloudradialCompany." })
+              return
+          }
+          $cid = [int](Get-CrProp $hit 'companyId'); $cname = [string](Get-CrProp $hit 'name')
+          $category = Get-Text $settings 'category' 'People'
+          $groups = Get-Text $settings 'visibleTo' 'Admin'
+
+          # Pre-fill the email domain with the one most of the client's portal users have.
+          $domQ = @($forms | ForEach-Object { $_.questions } | Where-Object { $_.jsonId -eq 'emailDomain' }) | Select-Object -First 1
+          if ($domQ) {
+              try {
+                  $mails = @(Get-CrAll "/v2/odata/user?`$filter=$([uri]::EscapeDataString("companyId eq $cid"))&`$select=email" | ForEach-Object { [string](Get-CrProp $_ 'email') } | Where-Object { $_ -match '@' })
+                  $top = @($mails | ForEach-Object { ($_ -split '@')[-1].ToLowerInvariant() } | Group-Object | Sort-Object Count -Descending) | Select-Object -First 1
+                  if ($top) { $domQ.defaultValue = $top.Name } else { $null = $warnings.Add("The client has no portal users with an email address, so the email domain question has no default.") }
+              } catch { $null = $warnings.Add("Couldn't read the client's portal users, so the email domain question has no default: $($_.Exception.Message)") }
+          }
+
+          $results = New-Object System.Collections.ArrayList
+          foreach ($f in $forms) {
+              $fesc = $f.name.Replace("'", "''")
+              $dup = @(Get-CrAll "/v2/odata/catalog?`$filter=$([uri]::EscapeDataString("companyId eq $cid and subject eq '$fesc'"))&`$select=companyCatalogId,subject,isDeleted") | Where-Object { -not (Get-CrProp $_ 'isDeleted') } | Select-Object -First 1
+              $r = [ordered]@{ form = $f.name; which = $f.which; action = ''; catalogId = 0; questionsCreated = 0; questionErrors = @(); mappedTo = $(if ($f.workflowId) { $f.workflowId } else { 'not mapped' })
+                  questions = @($f.questions | ForEach-Object { "$($_.label) [$($_.kind)$(if ($_.jsonId) { ", $($_.jsonId)" })$(if ($_.options) { ": $($_.options)" })]$(if ($_.defaultValue -and $_.kind -notin @('action', 'comment')) { " = $($_.defaultValue)" })" }); ticketTasks = $f.checklist }
+              if ($dup) { $r.action = 'exists'; $r.catalogId = [int](Get-CrProp $dup 'companyCatalogId'); $null = $results.Add($r); continue }
+              if (-not $confirm) { $r.action = 'would-create'; $null = $results.Add($r); continue }
+              $body = [ordered]@{ companyId = $cid; catalogUsage = 10; category = $category; subject = $f.name; shortDescription = $f.shortDescription; description = $f.description
+                  checklist = ($f.checklist -join '^'); groups = @(@{ groupName = $groups }); isSendToPsa = $true; order = 0
+                  # Tokens, not names: a form with a blank or wrong board, status or priority makes no ticket and only sends a Failed Ticket Advisory email.
+                  psaBoard = '@DefaultBoard'; psaStatus = '@DefaultStatus'; psaPriority = '@DefaultPriority' }
+              $resp = Invoke-CrApi -Path '/v2/catalog' -Method POST -Body $body
+              $catId = Get-CrId $resp @('data.companyCatalogId', 'companyCatalogId', 'data.id', 'id')
+              if (-not $catId) { $again = @(Get-CrAll "/v2/odata/catalog?`$filter=$([uri]::EscapeDataString("companyId eq $cid and subject eq '$fesc'"))&`$select=companyCatalogId") | Select-Object -First 1; $catId = Get-CrId $again @('companyCatalogId') }
+              if (-not $catId) { $r.action = 'failed'; $r.questionErrors = @("The form was sent but CloudRadial returned no id, so its questions weren't added. Check the client's catalog for '$($f.name)'."); $null = $results.Add($r); continue }
+              $r.catalogId = $catId; $order = 0; $errs = New-Object System.Collections.ArrayList
+              foreach ($q in $f.questions) {
+                  $order += 10
+                  $qb = [ordered]@{ companyCatalogId = $catId; companyId = $cid; order = $order; label = $q.label; type = $q.type; jsonId = $q.jsonId; options = $q.options; isRequired = $q.isRequired
+                      defaultValue = $q.defaultValue; isSubject = $q.isSubject; isIncludeInTicket = $q.isIncludeInTicket; isUserLookup = $q.isUserLookup; info = $q.info }
+                  try { $null = Invoke-CrApi -Path '/v2/catalogquestion' -Method POST -Body $qb; $r.questionsCreated += 1 }
+                  catch { $null = $errs.Add("$($q.label): $($_.Exception.Message)") }
+              }
+              $r.questionErrors = @($errs)
+              $r.action = $(if ($errs.Count) { 'partial' } else { 'created' })
+              $null = $results.Add($r)
+          }
+
+          $acts = @($results | ForEach-Object { $_.action })
+          $status = if (-not $confirm) { 'preview' } elseif ($acts -contains 'failed' -or $acts -contains 'partial') { 'partial' } elseif ($acts -contains 'created') { 'created' } else { 'unchanged' }
+          $lines = @($results | ForEach-Object { "$($_.form): $($_.action)$(if ($_.catalogId) { " (catalog item $($_.catalogId))" }), $($_.questions.Count) questions, $($_.ticketTasks.Count) ticket tasks" })
+          $next = New-Object System.Collections.ArrayList
+          if (-not $confirm) { $null = $next.Add('Review the questions and ticket tasks below, then run again with confirm true to create the forms.') }
+          foreach ($x in $results) { if ($x.mappedTo -eq 'not mapped') { $null = $next.Add("Open '$($x.form)' in the portal and add an Action question that runs your $($x.which) workflow (for example $(if ($x.which -eq 'onboarding') { 'New Employee Onboarding (UCP form)' } else { 'Employee Offboarding (UCP form)' })).") } }
+          $null = $next.Add("Check who can see the forms (now: $groups) and their category ($category), then submit a test request.")
+          Set-NodeOutput ([ordered]@{
+              status    = $status
+              message   = "$cname (CloudRadial company $cid): " + ($lines -join '; ') + '.'
+              company   = [ordered]@{ id = $cid; name = $cname }
+              forms     = @($results)
+              summary   = (Get-Text $research 'summary')
+              psaCompany = (Get-Text $research 'psaCompany')
+              evidence  = @(Get-Strings $research 'evidence' 20)
+              gaps      = @(Get-Strings $research 'gaps' 20)
+              warnings  = @($warnings)
+              nextSteps = @($next)
+          })
+    - id: end
+      name: End
+      type: end
+      position:
+        x: 960
+        y: 120
+  connections:
+    - source: start
+      target: node-inputs
+      sourceHandle: null
+    - source: node-inputs
+      target: node-research
+      sourceHandle: null
+    - source: node-research
+      target: node-forms
+      sourceHandle: null
+    - source: node-forms
+      target: end
+      sourceHandle: null
+  startActivityId: start

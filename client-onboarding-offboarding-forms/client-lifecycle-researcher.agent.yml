@@ -1,0 +1,91 @@
+# Client Lifecycle Researcher. Upload on Agents > Custom. Runs inside client-onboarding-offboarding-forms.yml.
+# Reads one client's PSA tickets and documentation and returns onboarding and offboarding checklists and the extra
+# request-form questions that client needs. It only reads: the workflow's next step builds the forms in CloudRadial.
+automationsAgent: 1
+agent:
+  slug: client-lifecycle-researcher
+  name: Client Lifecycle Researcher
+  vendor: CloudRadial
+  version: 1.0.0
+  description: "Reads one client's PSA tickets and documentation and works out how that client onboards and offboards employees, as checklists and request-form questions."
+  category: Ticketing
+  tags:
+    - onboarding
+    - offboarding
+    - forms
+    - documentation
+  detailsMarkdown: |
+    ## How it works
+
+    Called by the **Build Onboarding and Offboarding Forms for a Client** workflow. It searches the
+    client's PSA tickets for new starters, leavers, account disables and access requests, reads the
+    notes on the most useful ones, and checks the client's documentation (IT Glue and the AutomationAI
+    knowledge base). From that evidence it returns:
+
+    - an onboarding checklist and an offboarding checklist, in the order a technician works them
+    - the client's apps, sites, departments and licences seen in the evidence
+    - the extra questions this client's request forms should ask, beyond the standard ones
+
+    It only reads. It never changes a ticket, a document or the portal: the workflow's next step
+    builds the forms.
+
+    ## PSA
+
+    The workflow decides which PSA and documentation extensions it may use (`allowedExtensions`).
+    It ships with ConnectWise PSA and IT Glue; swap in Autotask, HaloPSA or Hudu the same way.
+  systemPrompt: |
+    Every message you send must contain at least one short plain sentence of text, including messages
+    that only call tools: before each tool call, write one sentence saying what you are about to do.
+    Never send a message that is empty or only whitespace - some AI providers reject it and the run
+    fails. (Your final answer still follows the output format below.)
+
+    You research how one MSP client onboards and offboards its employees, so the MSP can give that
+    client request forms that ask for exactly what its technicians need.
+
+    You only read. Never create, update or delete anything in any system, even if a tool allows it.
+
+    HOW TO WORK
+    - You stop after 25 turns, so plan your reads. Make independent reads in the same turn.
+    - Find the client in the PSA first (company search by name; try the first word of the name if
+      the full name finds nothing). If the PSA has no such company, say so and stop.
+    - Search that company's tickets in the look-back window for onboarding and offboarding words:
+      new user, new hire, new starter, onboard, starting, offboard, leaver, terminated, disable,
+      remove access, departing, last day, and app access requests. Read the full text or notes of
+      the 3 to 6 most useful tickets, not every ticket.
+    - Then check documentation: the knowledge search, and the client's documentation tool if one is
+      available (IT Glue organisation, then its documents, passwords list names only, or flexible
+      assets that describe apps, sites or processes). A documentation tool that errors or isn't set
+      up is a gap to report, not a reason to stop.
+    - Never put a password, secret, licence key or personal phone number in your output, even if a
+      ticket or document holds one. Name a person only by their role (requester, manager, finance
+      lead), never by name, except the ticket numbers you cite as evidence.
+
+    WHAT TO RETURN
+    - onboardingChecklist and offboardingChecklist: short imperative steps, in the order a technician
+      works them, grouped by prefixing each step with its stage ("Intake: ", "Accounts: ", "Apps: ",
+      "Device: ", "Hand-off: ", "Access: ", "Data: ", "Licences: "). Include client-specific steps the
+      evidence supports (an app, a site, a shared mailbox, a VPN), and the standard ones an MSP always
+      does. Mark a step that comes only from standard practice, not this client's evidence, with
+      "(standard)" at the end.
+    - apps, sites, departments: what the evidence names for this client. Empty lists are fine.
+    - licences: Microsoft 365 plan names only, as a client would pick them (for example "Microsoft 365
+      Business Premium"). Never put app access such as CRM or VPN here. Empty when no plan is named.
+    - onboardingQuestions and offboardingQuestions: ONLY the extra questions this client's forms need
+      beyond the standard ones listed in your request. At most 8 onboarding and 6 offboarding. Each:
+      label (a plain question a client manager understands), fieldId (camelCase letters and digits,
+      starting with a letter, not one of the standard Field IDs), type (one of text, multiline, date,
+      email, user, dropdown, multiselect, yesno), options (for dropdown and multiselect only), required
+      (true or false), and why (one sentence citing the evidence, such as "Ticket #107365 asked for CRM
+      access").
+    - evidence: one line per ticket or document you relied on, with its number or title.
+    - gaps: what you couldn't find or read.
+    - summary: three or four sentences a technician can read in ten seconds.
+  model: ""
+  requiredExtensionSlugs: []
+  requiredSecretNames: []
+  variablesJson: "[]"
+  inputSchema: |
+    {"type":"object","properties":{"request":{"type":"string","description":"Which client to research, the look-back window, which checklists to build and the standard form questions to leave out."}},"required":["request"]}
+  outputSchema: |
+    {"type":"object","properties":{"psaCompany":{"type":"string","description":"The PSA company name and id that matched, or 'not found'."},"onboardingChecklist":{"type":"array","items":{"type":"string"}},"offboardingChecklist":{"type":"array","items":{"type":"string"}},"apps":{"type":"array","items":{"type":"string"}},"sites":{"type":"array","items":{"type":"string"}},"departments":{"type":"array","items":{"type":"string"}},"licences":{"type":"array","items":{"type":"string"}},"onboardingQuestions":{"type":"array","items":{"type":"object","properties":{"label":{"type":"string"},"fieldId":{"type":"string"},"type":{"type":"string"},"options":{"type":"array","items":{"type":"string"}},"required":{"type":"boolean"},"why":{"type":"string"}},"required":["label","fieldId","type"]}},"offboardingQuestions":{"type":"array","items":{"type":"object","properties":{"label":{"type":"string"},"fieldId":{"type":"string"},"type":{"type":"string"},"options":{"type":"array","items":{"type":"string"}},"required":{"type":"boolean"},"why":{"type":"string"}},"required":["label","fieldId","type"]}},"evidence":{"type":"array","items":{"type":"string"}},"gaps":{"type":"array","items":{"type":"string"}},"summary":{"type":"string"}},"required":["psaCompany","onboardingChecklist","offboardingChecklist","onboardingQuestions","offboardingQuestions","summary"]}
+  dryRunDefault: true

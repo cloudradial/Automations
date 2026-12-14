@@ -190,7 +190,7 @@ definition:
           skipped or waiting for approval, and next steps for the technician."
         systemMessage: Write plain internal PSA ticket notes. No em dashes. Never
           include passwords, temporary access passes, or one-time links.
-        maxTokens: 300
+        maxTokens: 1500
         outputKey: summary
         parameters: []
     - id: post-note

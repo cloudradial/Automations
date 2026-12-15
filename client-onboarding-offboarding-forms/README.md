@@ -52,7 +52,7 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/cli
 
 ## Technical details
 
-**Formerly:** Build Onboarding and Offboarding Forms for a Client 0.0.5 and Client Lifecycle Researcher 0.1.1 | **Marketplace ID:** Not listed yet | **Type:** Workflow plus agent | **Version:** 1.0.0 (agent 1.0.0)
+**Formerly:** Build Onboarding and Offboarding Forms for a Client 0.0.5 and Client Lifecycle Researcher 0.1.1 | **Marketplace ID:** [AAI-00105](https://automations.cloudradial.com/marketplace/AAI-00105) | **Type:** Workflow plus agent | **Version:** 1.0.0 (agent 1.0.0)
 
 ## Files
 

@@ -38,7 +38,7 @@ Extensions aren't kept here. AutomationAI ships them as default (catalog) extens
 | [`bulk-create-training-courses/`](bulk-create-training-courses/) | Add Many Training Courses at Once | Workflow (runs the CloudRadial UCP Reporting agent) | [AAI-00026](https://automations.cloudradial.com/marketplace/AAI-00026) |
 | [`certificate-expiration-report/`](certificate-expiration-report/) | Renew SSL Certificates Before Browsers Warn | Workflow | [AAI-00024](https://automations.cloudradial.com/marketplace/AAI-00024) |
 | [`client-health/`](client-health/) | Spot Unhappy Clients Before They Leave | Pulsar (custom agent per PSA, plus a goal workflow to run it by hand) | [AAI-00093](https://automations.cloudradial.com/marketplace/AAI-00093) |
-| [`client-onboarding-offboarding-forms/`](client-onboarding-offboarding-forms/) | Build a Client's Onboarding and Offboarding Forms From Their Own Tickets | Workflow plus agent | Not listed |
+| [`client-onboarding-offboarding-forms/`](client-onboarding-offboarding-forms/) | Build a Client's Onboarding and Offboarding Forms From Their Own Tickets | Workflow plus agent | [AAI-00105](https://automations.cloudradial.com/marketplace/AAI-00105) |
 | [`client-value-review/`](client-value-review/) | Client Value Review | Workflow (PowerShell, no AI) | [AAI-00071](https://automations.cloudradial.com/marketplace/AAI-00071) |
 | [`cloudradial-ucp/`](cloudradial-ucp/) | Run Portal Admin Tasks by Asking | Agent + goal workflow | [AAI-00031](https://automations.cloudradial.com/marketplace/AAI-00031) |
 | [`cloudradial-ucp-reporting/`](cloudradial-ucp-reporting/) | Report on Devices, Compliance and Training by Asking | Agent | Not listed |

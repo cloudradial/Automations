@@ -2,6 +2,12 @@
 
 Keeps each client's list of computers up to date in your UCP portal, so your forms can ask "Which computer?" and tickets arrive with the right device named.
 
+## See it in action
+
+| The client's computers in CloudRadial | The list the automation saves on the company |
+|---|---|
+| ![Endpoints list for a client](media/01-computers.png) | ![The endpoints token on the company's Tokens tab](media/02-saved-list.png) |
+
 ## What happens
 
 The automation looks at every client company in CloudRadial and collects the names of that company's computers. It sorts them, removes duplicates and saves the list on the company in your portal.

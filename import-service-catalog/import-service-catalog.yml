@@ -1,100 +1,261 @@
 automationsWorkflow: 1
-name: "Import Service Catalog Items"
-description: 'Creates service-catalog items and their questions in a CloudRadial portal from a list, via the CloudRadial UCP Assistant agent. Send {"companyName":"Acme Ltd","catalogs":[{"subject":"New Laptop Request","category":"Hardware","questions":[{"label":"Model"}]}, ...]}. Skips catalog items that already exist by subject; every create is approval-gated. Replaces the AAI-00003 export/import script.'
+name: Import Service Catalog Items
+description: Creates service-catalog items (request forms) and their questions in a CloudRadial portal from a list. Send {"companyName":"Acme Ltd","catalogs":[{"subject":"New Laptop Request","category":"Hardware","questions":[{"label":"Model"}]}, ...]} or {"companyId":42,...}. Skips items that already exist by subject, then creates the rest one at a time, so a long list never runs out of steps. Replaces the AAI-00003 export/import script.
 definition:
   schemaVersion: 1
   activities:
-    - id: start
-      name: Start
-      type: start
-      position:
-        x: 100
-        y: 120
-      properties:
-        webhookEnabled: false
-    - id: node-inputs
-      name: Read catalog items
-      type: powershell-script
-      position:
-        x: 300
-        y: 120
-      properties:
-        script: |-
-          # Run input: {"companyName":"Acme Ltd","catalogs":[{"subject":"New Laptop Request","category":"Hardware","description":"...","shortDescription":"...","questions":[{"label":"Model","placeholder":"e.g. Dell 5570","options":"A|B|C"}]}, ...]}
-          # or {"companyId":42,"catalogs":[ ... ]}. Each catalog item needs subject and category.
-          $ErrorActionPreference = 'Stop'
-          function Get-Prop { param($o,$n) if($null -eq $o){return $null}; if($o -is [System.Collections.IDictionary]){ if($o.Contains($n)){return $o[$n]}; return $null }; $p=$o.PSObject.Properties[$n]; if($p){return $p.Value}; return $null }
-          $in = Get-NodeInput
-          $t = Get-Prop $in 'trigger'; if ($null -ne $t) { $in = $t }
-          if ($in -is [string]) { $s = $in.Trim(); if ($s.StartsWith('{') -or $s.StartsWith('[')) { $in = $s | ConvertFrom-Json } }
-          $companyName = Get-Prop $in 'companyName'
-          $companyId   = Get-Prop $in 'companyId'
-          $list = Get-Prop $in 'catalogs'; if ($null -eq $list) { $list = $in }
-          $catalogs = @(@($list) | Where-Object { $_ -and (Get-Prop $_ 'subject') -and (Get-Prop $_ 'category') })
-          if ($catalogs.Count -eq 0) {
-              $m = 'No catalog items: pass {"companyName":"Acme Ltd","catalogs":[{"subject":"...","category":"...","questions":[...]}, ...]} (each needs subject and category).'
-              Set-NodeOutput @{ status = 'error'; message = $m }; throw $m
-          }
-          if (-not $companyName -and -not $companyId) {
-              $m = 'No company: pass companyName or companyId so the catalog items are created under the right company.'
-              Set-NodeOutput @{ status = 'error'; message = $m }; throw $m
-          }
-          $json = $catalogs | ConvertTo-Json -Depth 8 -Compress
-          $scope = if ($companyId) { "companyId $companyId" } else { "the company named '$companyName'" }
-          Set-NodeOutput ([ordered]@{
-              count   = $catalogs.Count
-              request = "Create these service-catalog items and their questions under $scope. Resolve the company first. For EACH catalog item, search existing catalog items by subject; if one with the same subject already exists, skip it and say so; otherwise create the catalog item (subject, category, description, shortDescription), then create each of its questions (label, type, options, placeholder, defaultValue) against the new companyCatalogId, in order (set each question's order 1,2,3...). Never invent content. Catalog items (JSON): $json"
-              message = "$($catalogs.Count) catalog item(s) to create under $scope."
-          })
-        timeoutSeconds: 60
-        retryCount: 0
-        parameters: []
-        aiExtensions: []
-        testInput: |-
-          {"companyName":"Acme Ltd","catalogs":[{"subject":"New Laptop Request","category":"Hardware","shortDescription":"Request a new laptop","questions":[{"label":"Preferred model","placeholder":"e.g. Dell 5570"},{"label":"Justification"}]}]}
-    - id: node-agent
-      name: Create catalog items
-      type: agent
-      position:
-        x: 500
-        y: 120
-      properties:
-        agentSlug: cloudradial-ucp-assistant
-        goal: >-
-          Create the service-catalog items you are given in the CloudRadial portal. Your
-          "request" input holds the target company and a JSON array of catalog items, each
-          with an optional questions array. (1) Resolve the company first; if the name is
-          ambiguous, list the candidates and stop. (2) For EACH catalog item, search existing
-          catalog items by subject; if one with the same subject already exists, do NOT
-          duplicate it, record it as "skipped (already exists)". (3) Otherwise create the
-          catalog item (subject, category, description, shortDescription), then create each of
-          its questions (label, type, options, placeholder, defaultValue) against the new
-          catalog item, giving each an increasing order. Never invent content. Every create is
-          mutating and approval-gated: state exactly what you will create before doing it.
-          Finish with a per-item result (created / skipped / error, with a question count) and
-          a one-line summary.
-        model: ""
-        allowedExtensions:
-          - cloudradial-v2-content
-        timeoutSeconds: 1200
-        autoApprove: false
-        inputBindingsJson: '{"request":"{{ nodes.node-inputs.output.request }}"}'
-        inputSchema: '{"type":"object","properties":{"request":{"type":"string"}},"required":["request"],"additionalProperties":false}'
-        outputSchema: '{"type":"object","properties":{"created":{"type":"number"},"skipped":{"type":"number"},"errors":{"type":"number"},"results":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"action":{"type":"string","enum":["created","skipped","error"]},"questions":{"type":"number"},"note":{"type":"string"}},"required":["name","action"]}},"summary":{"type":"string"}},"required":["created","skipped","errors","summary"],"additionalProperties":false}'
-    - id: end
-      name: End
-      type: end
-      position:
-        x: 700
-        y: 120
+  - id: start
+    name: Start
+    type: start
+    position:
+      x: 100
+      y: 120
+    properties:
+      webhookEnabled: false
+  - id: node-inputs
+    name: Read catalog items
+    type: powershell-script
+    position:
+      x: 300
+      y: 120
+    properties:
+      script: |-
+        # Run input: {"companyName":"Acme Ltd","catalogs":[{"subject":"New Laptop Request","category":"Hardware","shortDescription":"...","description":"...","questions":[{"label":"Model","type":"TextField","options":"A|B","placeholder":"...","defaultValue":"","isRequired":true}]}, ...]}
+        # or {"companyId":42,"catalogs":[ ... ]}. Each catalog item needs subject and category; each question needs a label.
+        function Get-Prop { param($o,$n) if($null -eq $o){return $null}; if($o -is [System.Collections.IDictionary]){ if($o.Contains($n)){return $o[$n]}; return $null }; $p=$o.PSObject.Properties[$n]; if($p){return $p.Value}; return $null }
+        $ErrorActionPreference = 'Stop'
+        $in = Get-NodeInput
+        $t = Get-Prop $in 'trigger'; if ($null -ne $t) { $in = $t }
+        if ($in -is [string]) { $s = $in.Trim(); if ($s.StartsWith('{') -or $s.StartsWith('[')) { $in = $s | ConvertFrom-Json } }
+        $companyName = [string](Get-Prop $in 'companyName')
+        $companyId   = Get-Prop $in 'companyId'
+        $list = Get-Prop $in 'catalogs'; if ($null -eq $list) { $list = $in }
+        $catalogs = @(@($list) | Where-Object { $_ -and (Get-Prop $_ 'subject') -and (Get-Prop $_ 'category') } | ForEach-Object {
+            $qs = New-Object System.Collections.Generic.List[object]; $n = 0
+            foreach ($q in @(Get-Prop $_ 'questions')) {
+                if ($null -eq $q -or -not (Get-Prop $q 'label')) { continue }
+                $n++
+                $opts = ([string](Get-Prop $q 'options')).Replace('|', ',')
+                $type = [string](Get-Prop $q 'type'); if (-not $type) { $type = if ($opts) { 'MultiChoiceDropdown' } else { 'TextField' } }
+                $qs.Add([ordered]@{ label = ([string](Get-Prop $q 'label')).Trim(); type = $type; options = $opts; placeholder = [string](Get-Prop $q 'placeholder'); defaultValue = [string](Get-Prop $q 'defaultValue'); isRequired = [bool](Get-Prop $q 'isRequired'); order = $n * 10 })
+            }
+            [ordered]@{
+                subject          = ([string](Get-Prop $_ 'subject')).Trim()
+                category         = [string](Get-Prop $_ 'category')
+                shortDescription = [string](Get-Prop $_ 'shortDescription')
+                description      = [string](Get-Prop $_ 'description')
+                catalogUsage     = $(if ((Get-Prop $_ 'catalogUsage') -eq 'Problem') { 'Problem' } else { 'Request' })
+                groups           = $(if (Get-Prop $_ 'groups') { [string](Get-Prop $_ 'groups') } else { 'Everyone' })
+                icon             = $(if (Get-Prop $_ 'icon') { [string](Get-Prop $_ 'icon') } else { 'fa fa-file-text-o' })
+                questions        = $qs.ToArray()
+            }
+        })
+        if ($catalogs.Count -eq 0) {
+            $m = 'No catalog items: pass {"companyName":"Acme Ltd","catalogs":[{"subject":"...","category":"...","questions":[...]}, ...]} (each needs subject and category).'
+            Set-NodeOutput @{ status = 'error'; message = $m }; throw $m
+        }
+        if (-not $companyName -and -not $companyId) {
+            $m = 'No company: pass companyName or companyId so everything is created under the right company.'
+            Set-NodeOutput @{ status = 'error'; message = $m }; throw $m
+        }
+        Set-NodeOutput ([ordered]@{
+            companyId   = if ($companyId) { [int]$companyId } else { 0 }
+            companyName = $companyName
+            count       = $catalogs.Count
+            catalogs    = $catalogs
+            message     = "$($catalogs.Count) catalog item(s) received."
+        })
+      timeoutSeconds: 60
+      retryCount: 0
+      parameters: []
+      aiExtensions: []
+      testInput: '{"companyName":"Acme Ltd","catalogs":[{"subject":"New Laptop Request","category":"Hardware","shortDescription":"Request a new laptop","questions":[{"label":"Preferred model","placeholder":"e.g. Dell 5570"},{"label":"Justification","type":"MemoField"}]}]}'
+  - id: node-existing
+    name: Find existing catalog items
+    type: powershell-script
+    position:
+      x: 500
+      y: 120
+    properties:
+      script: |-
+        # Resolves the company, reads its existing catalog item subjects, and splits the list
+        # into items to create and items to skip (same subject already there, or listed twice). Read-only.
+        #  Secrets (runner Key Vault): CloudRadial-BaseUrl, CloudRadial-PublicKey, CloudRadial-PrivateKey.
+        $ErrorActionPreference = 'Stop'
+        function Get-Secret { param([string]$Name) Get-AzKeyVaultSecret -VaultName $env:RUNNER_KV_NAME -Name $Name -AsPlainText -ErrorAction SilentlyContinue }
+        $BaseUrl = Get-Secret 'CloudRadial-BaseUrl'; $PublicKey = Get-Secret 'CloudRadial-PublicKey'; $PrivateKey = Get-Secret 'CloudRadial-PrivateKey'
+        $missing = @(@{ n = 'CloudRadial-BaseUrl'; v = $BaseUrl }, @{ n = 'CloudRadial-PublicKey'; v = $PublicKey }, @{ n = 'CloudRadial-PrivateKey'; v = $PrivateKey } | Where-Object { [string]::IsNullOrWhiteSpace($_.v) } | ForEach-Object { $_.n })
+        if ($missing.Count) { $m = "Please add these secrets to your runner Key Vault and run again: $($missing -join ', ')"; Set-NodeOutput @{ status = 'error'; message = $m }; throw $m }
+        $base = $BaseUrl.TrimEnd('/')
+        $headers = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("${PublicKey}:${PrivateKey}")); Accept = 'application/json' }
+
+        $companyId   = [int](Get-NodeInput -Name 'companyId')
+        $companyName = [string](Get-NodeInput -Name 'companyName')
+        if ($companyId -le 0) {
+            $safe = $companyName.Replace("'", "''")
+            $q = [uri]::EscapeDataString("name eq '$safe'")
+            $found = @((Invoke-RestMethod -Method Get -Uri "$base/v2/odata/company?`$filter=$q&`$select=companyId,name" -Headers $headers).value)
+            if ($found.Count -ne 1) {
+                $m = if ($found.Count -eq 0) { "No company is named '$companyName'. Check the name, or pass companyId." } else { "$($found.Count) companies are named '$companyName'. Pass companyId instead." }
+                Set-NodeOutput @{ status = 'error'; message = $m }; throw $m
+            }
+            $companyId = [int]$found[0].companyId
+        }
+        $catalogs = @(Get-NodeInput -Name 'catalogs')
+        $existing = @{}
+        $skip = 0
+        do {
+            $url = "$base/v2/odata/catalog?`$filter=companyId eq $companyId&`$select=companyCatalogId,subject&`$top=200&`$skip=$skip"
+            $page = @((Invoke-RestMethod -Method Get -Uri $url -Headers $headers).value)
+            foreach ($a in $page) { $k = ([string]$a.subject).Trim().ToLowerInvariant(); if ($k) { $existing[$k] = $a.companyCatalogId } }
+            $skip += 200
+        } while ($page.Count -eq 200)
+        $toCreate = New-Object System.Collections.Generic.List[object]
+        $skipped  = New-Object System.Collections.Generic.List[object]
+        $seen = @{}
+        foreach ($c in $catalogs) {
+            $k = ([string]$c.subject).Trim().ToLowerInvariant()
+            if ($existing.ContainsKey($k)) { $skipped.Add([ordered]@{ name = $c.subject; action = 'skipped'; note = "Already exists (catalog item $($existing[$k]))." }); continue }
+            if ($seen.ContainsKey($k))     { $skipped.Add([ordered]@{ name = $c.subject; action = 'skipped'; note = 'Listed twice; created once.' }); continue }
+            $seen[$k] = $true
+            $toCreate.Add([ordered]@{ companyId = $companyId; subject = $c.subject; category = $c.category; shortDescription = $c.shortDescription; description = $c.description; catalogUsage = $c.catalogUsage; groups = $c.groups; icon = $c.icon; questions = $c.questions })
+        }
+        Set-NodeOutput ([ordered]@{
+            companyId = $companyId
+            toCreate  = $toCreate.ToArray()
+            skipped   = $skipped.ToArray()
+            message   = "$($toCreate.Count) to create, $($skipped.Count) skipped, under company $companyId."
+        })
+      timeoutSeconds: 120
+      retryCount: 0
+      parameters:
+      - name: companyId
+        expression: '{{ nodes.node-inputs.output.companyId }}'
+      - name: companyName
+        expression: '{{ nodes.node-inputs.output.companyName }}'
+      - name: catalogs
+        expression: '{{ nodes.node-inputs.output.catalogs }}'
+      aiExtensions: []
+  - id: node-create
+    name: Create catalog item
+    type: foreach
+    position:
+      x: 700
+      y: 120
+    properties:
+      collectionExpression: '{{ nodes.node-existing.output.toCreate }}'
+      itemVariableName: item
+      bodyLanguage: powershell
+      script: |-
+        # Creates ONE catalog item per item, then its questions in order. A failure is recorded and the loop moves on.
+        $ErrorActionPreference = 'Stop'
+        $it = Get-NodeInput -Name item; if ($null -eq $it) { $it = Get-NodeInput }
+        try {
+            function Get-Secret { param([string]$Name) Get-AzKeyVaultSecret -VaultName $env:RUNNER_KV_NAME -Name $Name -AsPlainText -ErrorAction SilentlyContinue }
+            $base = (Get-Secret 'CloudRadial-BaseUrl').TrimEnd('/')
+            $headers = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("$(Get-Secret 'CloudRadial-PublicKey'):$(Get-Secret 'CloudRadial-PrivateKey')")); Accept = 'application/json'; 'Content-Type' = 'application/json' }
+            $companyId = [int]$it.companyId
+            $usage = if ([string]$it.catalogUsage -eq 'Problem') { 'Problem' } else { 'Request' }
+            $cat = [ordered]@{ companyId = $companyId; subject = [string]$it.subject; category = [string]$it.category; catalogUsage = $usage
+                groups = @(@($(if ($it.groups) { ([string]$it.groups) -split ',' } else { 'Everyone' })) | ForEach-Object { $_.Trim() } | Where-Object { $_ } | ForEach-Object { [ordered]@{ groupName = $_ } }); icon = $(if ($it.icon) { [string]$it.icon } else { 'fa fa-file-text-o' })
+                selectText = $(if ($usage -eq 'Problem') { 'REPORT' } else { 'REQUEST' }) }
+            if ($it.shortDescription) { $cat.shortDescription = [string]$it.shortDescription }
+            if ($it.description)      { $cat.description      = [string]$it.description }
+            $json = $cat | ConvertTo-Json -Depth 5
+            $created = Invoke-RestMethod -Method Post -Uri "$base/v2/catalog" -Headers $headers -Body ([Text.Encoding]::UTF8.GetBytes($json))
+            $catId = $null
+            if ($created) { foreach ($k in 'companyCatalogId','id') { $p = $created.PSObject.Properties[$k]; if ($p -and $p.Value) { $catId = $p.Value; break } } }
+            if (-not $catId) {
+                # Some deployments return no id on create; look the new item up by subject.
+                $safe = ([string]$it.subject).Replace("'", "''")
+                $q = [uri]::EscapeDataString("companyId eq $companyId and subject eq '$safe'")
+                $hit = @((Invoke-RestMethod -Method Get -Uri "$base/v2/odata/catalog?`$filter=$q&`$select=companyCatalogId&`$orderby=companyCatalogId desc&`$top=1" -Headers $headers).value)
+                if ($hit.Count) { $catId = $hit[0].companyCatalogId }
+            }
+            if (-not $catId) { throw 'Catalog item was created but its id could not be read, so no questions were added.' }
+            $made = 0; $failed = New-Object System.Collections.Generic.List[string]
+            foreach ($qn in @($it.questions)) {
+                if ($null -eq $qn) { continue }
+                try {
+                    $qb = [ordered]@{ companyId = $companyId; companyCatalogId = [int]$catId; label = [string]$qn.label; type = [string]$qn.type; order = [int]$qn.order; isRequired = [bool]$qn.isRequired; isIncludeInTicket = $true }
+                    if ($qn.options)      { $qb.options      = [string]$qn.options }
+                    if ($qn.placeholder)  { $qb.placeholder  = [string]$qn.placeholder }
+                    if ($qn.defaultValue) { $qb.defaultValue = [string]$qn.defaultValue }
+                    $qj = $qb | ConvertTo-Json -Depth 5
+                    Invoke-RestMethod -Method Post -Uri "$base/v2/catalogquestion" -Headers $headers -Body ([Text.Encoding]::UTF8.GetBytes($qj)) | Out-Null
+                    $made++
+                } catch { $failed.Add("$($qn.label): $($_.Exception.Message)") }
+            }
+            $note = "Catalog item $catId with $made question(s)."
+            if ($failed.Count) { $note += " Questions not added: $($failed -join '; ')" }
+            Set-NodeOutput ([ordered]@{ name = [string]$it.subject; action = 'created'; note = $note })
+        } catch {
+            Set-NodeOutput ([ordered]@{ name = [string]$it.subject; action = 'error'; note = $_.Exception.Message })
+        }
+      mode: sequential
+      maxItems: 200
+      failurePolicy: continue
+      timeoutSeconds: 900
+      parameters: []
+      aiExtensions: []
+  - id: node-summary
+    name: Summarize
+    type: powershell-script
+    position:
+      x: 900
+      y: 120
+    properties:
+      script: |-
+        function Get-Prop { param($o,$n) if($null -eq $o){return $null}; if($o -is [System.Collections.IDictionary]){ if($o.Contains($n)){return $o[$n]}; return $null }; $p=$o.PSObject.Properties[$n]; if($p){return $p.Value}; return $null }
+        function Get-Row { param($r)
+            foreach ($k in 'output','result','value') { $v = Get-Prop $r $k; if ($null -ne $v -and $null -ne (Get-Prop $v 'action')) { $r = $v; break } }
+            if ($null -eq (Get-Prop $r 'action')) { return [ordered]@{ name = [string](Get-Prop $r 'name'); action = 'error'; note = [string](Get-Prop $r 'error') } }
+            [ordered]@{ name = [string](Get-Prop $r 'name'); action = [string](Get-Prop $r 'action'); note = [string](Get-Prop $r 'note') }
+        }
+        $all = New-Object System.Collections.Generic.List[object]
+        foreach ($r in @(Get-NodeInput -Name 'results')) { if ($null -ne $r) { $all.Add((Get-Row $r)) } }
+        foreach ($r in @(Get-NodeInput -Name 'skipped')) { if ($null -ne $r) { $all.Add((Get-Row $r)) } }
+        $c = @($all | Where-Object { $_.action -eq 'created' }).Count
+        $s = @($all | Where-Object { $_.action -eq 'skipped' }).Count
+        $e = @($all | Where-Object { $_.action -eq 'error' }).Count
+        Set-NodeOutput ([ordered]@{
+            created = $c
+            skipped = $s
+            errors  = $e
+            results = $all.ToArray()
+            summary = "Company $(Get-NodeInput -Name 'companyId'): $c catalog item(s) created, $s skipped (already there), $e error(s)."
+        })
+        if ($e -gt 0 -and $c -eq 0) { throw "Nothing was created: $e error(s). See results." }
+      timeoutSeconds: 60
+      retryCount: 0
+      parameters:
+      - name: results
+        expression: '{{ nodes.node-create.output.items }}'
+      - name: skipped
+        expression: '{{ nodes.node-existing.output.skipped }}'
+      - name: companyId
+        expression: '{{ nodes.node-existing.output.companyId }}'
+      aiExtensions: []
+  - id: end
+    name: End
+    type: end
+    position:
+      x: 1100
+      y: 120
   connections:
-    - source: start
-      target: node-inputs
-      sourceHandle: null
-    - source: node-inputs
-      target: node-agent
-      sourceHandle: null
-    - source: node-agent
-      target: end
-      sourceHandle: null
+  - source: start
+    target: node-inputs
+    sourceHandle: null
+  - source: node-inputs
+    target: node-existing
+    sourceHandle: null
+  - source: node-existing
+    target: node-create
+    sourceHandle: null
+  - source: node-create
+    target: node-summary
+    sourceHandle: null
+  - source: node-summary
+    target: end
+    sourceHandle: null
   startActivityId: start

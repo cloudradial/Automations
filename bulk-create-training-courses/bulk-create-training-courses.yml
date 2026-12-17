@@ -1,6 +1,6 @@
 automationsWorkflow: 1
 name: "Bulk-Create Training Courses"
-description: 'Creates training courses and their lessons in a CloudRadial portal from a list, via the CloudRadial UCP Reporting agent. Send {"companyName":"Acme Ltd","courses":[{"name":"Security Basics","category":"Security","lessons":[{"title":"Phishing","text":"..."}]}, ...]}. Skips courses that already exist by name; every create is approval-gated. Replaces the AAI-00026 CSV import script.'
+description: 'Creates training courses and their lessons in a CloudRadial portal from a list. Send {"companyName":"Acme Ltd","courses":[{"name":"Security Basics","category":"Security","lessons":[{"title":"Phishing","text":"..."}]}, ...]} or {"companyId":42,...}. Skips courses that already exist by name, then creates the rest one course at a time (course first, then its lessons in order), so a long list never runs out of steps. Replaces the AAI-00026 CSV import script.'
 definition:
   schemaVersion: 1
   activities:
@@ -27,10 +27,28 @@ definition:
           $in = Get-NodeInput
           $t = Get-Prop $in 'trigger'; if ($null -ne $t) { $in = $t }
           if ($in -is [string]) { $s = $in.Trim(); if ($s.StartsWith('{') -or $s.StartsWith('[')) { $in = $s | ConvertFrom-Json } }
-          $companyName = Get-Prop $in 'companyName'
+          $companyName = [string](Get-Prop $in 'companyName')
           $companyId   = Get-Prop $in 'companyId'
           $list = Get-Prop $in 'courses'; if ($null -eq $list) { $list = $in }
-          $courses = @(@($list) | Where-Object { $_ -and (Get-Prop $_ 'name') })
+          $courses = New-Object System.Collections.Generic.List[object]
+          foreach ($c in @($list)) {
+              if ($null -eq $c -or -not (Get-Prop $c 'name')) { continue }
+              $name  = ([string](Get-Prop $c 'name')).Trim()
+              $short = [string](Get-Prop $c 'shortDescription'); if (-not $short) { $short = $name }
+              $desc  = [string](Get-Prop $c 'description');      if (-not $desc)  { $desc = $short }
+              $cat   = [string](Get-Prop $c 'category');         if (-not $cat)   { $cat = 'General' }
+              $mins  = Get-Prop $c 'estimatedTime';              if (-not $mins)  { $mins = 15 }
+              $lessons = New-Object System.Collections.Generic.List[object]
+              $n = 0
+              foreach ($l in @(Get-Prop $c 'lessons')) {
+                  if ($null -eq $l -or -not (Get-Prop $l 'title') -or -not (Get-Prop $l 'text')) { continue }
+                  $n++
+                  $ov = [string](Get-Prop $l 'overview'); if (-not $ov) { $ov = [string](Get-Prop $l 'title') }
+                  $ord = Get-Prop $l 'order'; if (-not $ord) { $ord = $n }
+                  $lessons.Add([ordered]@{ title = [string](Get-Prop $l 'title'); overview = $ov; text = [string](Get-Prop $l 'text'); order = [int]$ord })
+              }
+              $courses.Add([ordered]@{ name = $name; shortDescription = $short; description = $desc; category = $cat; estimatedTime = [int]$mins; lessons = $lessons.ToArray() })
+          }
           if ($courses.Count -eq 0) {
               $m = 'No courses: pass {"companyName":"Acme Ltd","courses":[{"name":"...","lessons":[...]}, ...]} (each course needs a name).'
               Set-NodeOutput @{ status = 'error'; message = $m }; throw $m
@@ -39,12 +57,12 @@ definition:
               $m = 'No company: pass companyName or companyId so the courses are created under the right company.'
               Set-NodeOutput @{ status = 'error'; message = $m }; throw $m
           }
-          $json = $courses | ConvertTo-Json -Depth 8 -Compress
-          $scope = if ($companyId) { "companyId $companyId" } else { "the company named '$companyName'" }
           Set-NodeOutput ([ordered]@{
-              count   = $courses.Count
-              request = "Create these training courses and their lessons under $scope. Resolve the company first. For EACH course, search existing courses by name; if one with the same name already exists, skip it and say so; otherwise create the course (name, shortDescription, description, category, estimatedTime), then create each of its lessons (title, overview, text, order) against the new courseId, in order. Never invent content. Courses (JSON): $json"
-              message = "$($courses.Count) course(s) to create under $scope."
+              companyId   = if ($companyId) { [int]$companyId } else { 0 }
+              companyName = $companyName
+              count       = $courses.Count
+              courses     = $courses.ToArray()
+              message     = "$($courses.Count) course(s) received."
           })
         timeoutSeconds: 60
         retryCount: 0
@@ -52,48 +70,200 @@ definition:
         aiExtensions: []
         testInput: |-
           {"companyName":"Acme Ltd","courses":[{"name":"Security Basics","shortDescription":"Core security habits","description":"Intro to security","category":"Security","estimatedTime":15,"lessons":[{"title":"Spotting phishing","overview":"Recognise phishing","text":"<p>Check the sender.</p>","order":1}]}]}
-    - id: node-agent
-      name: Create courses
-      type: agent
+    - id: node-existing
+      name: Find existing courses
+      type: powershell-script
       position:
         x: 500
         y: 120
       properties:
-        agentSlug: cloudradial-ucp-reporting
-        goal: >-
-          Create the training courses you are given in the CloudRadial portal. Your "request"
-          input holds the target company and a JSON array of courses, each with an optional
-          lessons array. (1) Resolve the company first; if the name is ambiguous, list the
-          candidates and stop. (2) For EACH course, search existing courses by name; if one
-          with the same name already exists, do NOT duplicate it, record it as "skipped
-          (already exists)". (3) Otherwise create the course (name, shortDescription,
-          description, category, estimatedTime), then create each of its lessons (title,
-          overview, text, order) against the new course, in order. Never invent content.
-          Every create is mutating and approval-gated: state exactly what you will create
-          before doing it. Finish with a per-course result (created / skipped / error, with a
-          lesson count) and a one-line summary.
-        model: ""
-        allowedExtensions:
-          - cloudradial-v2-training
-        timeoutSeconds: 1200
-        autoApprove: false
-        inputBindingsJson: '{"request":"{{ nodes.node-inputs.output.request }}"}'
-        inputSchema: '{"type":"object","properties":{"request":{"type":"string"}},"required":["request"],"additionalProperties":false}'
-        outputSchema: '{"type":"object","properties":{"created":{"type":"number"},"skipped":{"type":"number"},"errors":{"type":"number"},"results":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"action":{"type":"string","enum":["created","skipped","error"]},"lessons":{"type":"number"},"note":{"type":"string"}},"required":["name","action"]}},"summary":{"type":"string"}},"required":["created","skipped","errors","summary"],"additionalProperties":false}'
+        script: |-
+          # Resolves the company, reads its existing course names, and splits the list into
+          # courses to create and courses to skip (same name already there, or a repeat
+          # within the list). Read-only.
+          #  Secrets (runner Key Vault): CloudRadial-BaseUrl, CloudRadial-PublicKey, CloudRadial-PrivateKey.
+          $ErrorActionPreference = 'Stop'
+          function Get-Secret { param([string]$Name) Get-AzKeyVaultSecret -VaultName $env:RUNNER_KV_NAME -Name $Name -AsPlainText -ErrorAction SilentlyContinue }
+          $BaseUrl = Get-Secret 'CloudRadial-BaseUrl'; $PublicKey = Get-Secret 'CloudRadial-PublicKey'; $PrivateKey = Get-Secret 'CloudRadial-PrivateKey'
+          $missing = @(@{ n = 'CloudRadial-BaseUrl'; v = $BaseUrl }, @{ n = 'CloudRadial-PublicKey'; v = $PublicKey }, @{ n = 'CloudRadial-PrivateKey'; v = $PrivateKey } | Where-Object { [string]::IsNullOrWhiteSpace($_.v) } | ForEach-Object { $_.n })
+          if ($missing.Count) { $m = "Please add these secrets to your runner Key Vault and run again: $($missing -join ', ')"; Set-NodeOutput @{ status = 'error'; message = $m }; throw $m }
+          $base = $BaseUrl.TrimEnd('/')
+          $headers = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("${PublicKey}:${PrivateKey}")); Accept = 'application/json' }
+
+          $companyId   = [int](Get-NodeInput -Name 'companyId')
+          $companyName = [string](Get-NodeInput -Name 'companyName')
+          $courses     = @(Get-NodeInput -Name 'courses')
+
+          if ($companyId -le 0) {
+              $safe = $companyName.Replace("'", "''")
+              $q = [uri]::EscapeDataString("name eq '$safe'")
+              $found = @((Invoke-RestMethod -Method Get -Uri "$base/v2/odata/company?`$filter=$q&`$select=companyId,name" -Headers $headers).value)
+              if ($found.Count -ne 1) {
+                  $m = if ($found.Count -eq 0) { "No company is named '$companyName'. Check the name, or pass companyId." } else { "$($found.Count) companies are named '$companyName'. Pass companyId instead." }
+                  Set-NodeOutput @{ status = 'error'; message = $m }; throw $m
+              }
+              $companyId = [int]$found[0].companyId
+          }
+
+          $existing = @{}
+          $skip = 0
+          do {
+              $url = "$base/v2/odata/course?`$filter=companyId eq $companyId&`$select=courseId,name&`$top=200&`$skip=$skip"
+              $page = @((Invoke-RestMethod -Method Get -Uri $url -Headers $headers).value)
+              foreach ($c in $page) { $k = ([string]$c.name).Trim().ToLowerInvariant(); if ($k) { $existing[$k] = $c.courseId } }
+              $skip += 200
+          } while ($page.Count -eq 200)
+
+          $toCreate = New-Object System.Collections.Generic.List[object]
+          $skipped  = New-Object System.Collections.Generic.List[object]
+          $seen = @{}
+          foreach ($c in $courses) {
+              $k = ([string]$c.name).Trim().ToLowerInvariant()
+              if ($existing.ContainsKey($k)) { $skipped.Add([ordered]@{ name = $c.name; action = 'skipped'; note = "Already exists (course $($existing[$k]))." }); continue }
+              if ($seen.ContainsKey($k))     { $skipped.Add([ordered]@{ name = $c.name; action = 'skipped'; note = 'Listed twice; created once.' }); continue }
+              $seen[$k] = $true
+              $toCreate.Add([ordered]@{ companyId = $companyId; name = $c.name; shortDescription = $c.shortDescription; description = $c.description; category = $c.category; estimatedTime = $c.estimatedTime; lessons = $c.lessons })
+          }
+          Set-NodeOutput ([ordered]@{
+              companyId = $companyId
+              toCreate  = $toCreate.ToArray()
+              skipped   = $skipped.ToArray()
+              message   = "$($toCreate.Count) to create, $($skipped.Count) skipped, under company $companyId."
+          })
+        timeoutSeconds: 120
+        retryCount: 0
+        parameters:
+          - name: companyId
+            expression: "{{ nodes.node-inputs.output.companyId }}"
+          - name: companyName
+            expression: "{{ nodes.node-inputs.output.companyName }}"
+          - name: courses
+            expression: "{{ nodes.node-inputs.output.courses }}"
+        aiExtensions: []
+    - id: node-create
+      name: Create course
+      type: foreach
+      position:
+        x: 700
+        y: 120
+      properties:
+        collectionExpression: "{{ nodes.node-existing.output.toCreate }}"
+        itemVariableName: item
+        bodyLanguage: powershell
+        script: |-
+          # Creates ONE course per item, then its lessons in order. A failure is recorded and the loop moves on.
+          $ErrorActionPreference = 'Stop'
+          $it = Get-NodeInput -Name item; if ($null -eq $it) { $it = Get-NodeInput }
+          try {
+              function Get-Secret { param([string]$Name) Get-AzKeyVaultSecret -VaultName $env:RUNNER_KV_NAME -Name $Name -AsPlainText -ErrorAction SilentlyContinue }
+              $base = (Get-Secret 'CloudRadial-BaseUrl').TrimEnd('/')
+              $headers = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("$(Get-Secret 'CloudRadial-PublicKey'):$(Get-Secret 'CloudRadial-PrivateKey')")); Accept = 'application/json'; 'Content-Type' = 'application/json' }
+              $companyId = [int]$it.companyId
+              $course = [ordered]@{
+                  companyId        = $companyId
+                  name             = [string]$it.name
+                  shortDescription = [string]$it.shortDescription
+                  description      = [string]$it.description
+                  category         = [string]$it.category
+                  estimatedTime    = [int]$it.estimatedTime
+                  isRequired       = $false
+                  validMonths      = 12
+                  isFrontPage      = $false
+                  passScore        = 70
+              }
+              $json = $course | ConvertTo-Json -Depth 5
+              $created = Invoke-RestMethod -Method Post -Uri "$base/v2/course" -Headers $headers -Body ([Text.Encoding]::UTF8.GetBytes($json))
+              $courseId = $null
+              if ($created) { foreach ($k in 'courseId','id') { $p = $created.PSObject.Properties[$k]; if ($p -and $p.Value) { $courseId = $p.Value; break } } }
+              if (-not $courseId) {
+                  # Some deployments return no body on create; look the new course up by name.
+                  $safe = ([string]$it.name).Replace("'", "''")
+                  $q = [uri]::EscapeDataString("companyId eq $companyId and name eq '$safe'")
+                  $hit = @((Invoke-RestMethod -Method Get -Uri "$base/v2/odata/course?`$filter=$q&`$select=courseId&`$orderby=courseId desc&`$top=1" -Headers $headers).value)
+                  if ($hit.Count) { $courseId = $hit[0].courseId }
+              }
+              if (-not $courseId) { throw 'Course was created but its id could not be read, so no lessons were added.' }
+              $made = 0; $failed = New-Object System.Collections.Generic.List[string]
+              foreach ($l in @($it.lessons)) {
+                  if ($null -eq $l) { continue }
+                  try {
+                      $lesson = [ordered]@{ companyId = $companyId; courseId = [int]$courseId; title = [string]$l.title; overview = [string]$l.overview; category = [string]$it.category; text = [string]$l.text; order = [int]$l.order }
+                      $lj = $lesson | ConvertTo-Json -Depth 5
+                      Invoke-RestMethod -Method Post -Uri "$base/v2/courselesson" -Headers $headers -Body ([Text.Encoding]::UTF8.GetBytes($lj)) | Out-Null
+                      $made++
+                  } catch { $failed.Add("$($l.title): $($_.Exception.Message)") }
+              }
+              $note = "Course $courseId with $made lesson(s)."
+              if ($failed.Count) { $note += " Lessons not added: $($failed -join '; ')" }
+              Set-NodeOutput ([ordered]@{ name = [string]$it.name; action = 'created'; note = $note })
+          } catch {
+              Set-NodeOutput ([ordered]@{ name = [string]$it.name; action = 'error'; note = $_.Exception.Message })
+          }
+        mode: sequential
+        maxItems: 200
+        failurePolicy: continue
+        timeoutSeconds: 900
+        parameters: []
+        aiExtensions: []
+    - id: node-summary
+      name: Summarize
+      type: powershell-script
+      position:
+        x: 900
+        y: 120
+      properties:
+        script: |-
+          # Loop results may arrive as the step's own output or wrapped (e.g. under 'output').
+          function Get-Prop { param($o,$n) if($null -eq $o){return $null}; if($o -is [System.Collections.IDictionary]){ if($o.Contains($n)){return $o[$n]}; return $null }; $p=$o.PSObject.Properties[$n]; if($p){return $p.Value}; return $null }
+          function Get-Row { param($r)
+              foreach ($k in 'output','result','value') { $v = Get-Prop $r $k; if ($null -ne $v -and $null -ne (Get-Prop $v 'action')) { $r = $v; break } }
+              if ($null -eq (Get-Prop $r 'action')) { return [ordered]@{ name = [string](Get-Prop $r 'name'); action = 'error'; note = [string](Get-Prop $r 'error') } }
+              [ordered]@{ name = [string](Get-Prop $r 'name'); action = [string](Get-Prop $r 'action'); note = [string](Get-Prop $r 'note') }
+          }
+          $all = New-Object System.Collections.Generic.List[object]
+          foreach ($r in @(Get-NodeInput -Name 'results')) { if ($null -ne $r) { $all.Add((Get-Row $r)) } }
+          foreach ($r in @(Get-NodeInput -Name 'skipped')) { if ($null -ne $r) { $all.Add((Get-Row $r)) } }
+          $c = @($all | Where-Object { $_.action -eq 'created' }).Count
+          $s = @($all | Where-Object { $_.action -eq 'skipped' }).Count
+          $e = @($all | Where-Object { $_.action -eq 'error' }).Count
+          Set-NodeOutput ([ordered]@{
+              created = $c
+              skipped = $s
+              errors  = $e
+              results = $all.ToArray()
+              summary = "Company $(Get-NodeInput -Name 'companyId'): $c course(s) created, $s skipped (already there), $e error(s)."
+          })
+          if ($e -gt 0 -and $c -eq 0) { throw "No courses were created: $e error(s). See results." }
+        timeoutSeconds: 60
+        retryCount: 0
+        parameters:
+          - name: results
+            expression: "{{ nodes.node-create.output.items }}"
+          - name: skipped
+            expression: "{{ nodes.node-existing.output.skipped }}"
+          - name: companyId
+            expression: "{{ nodes.node-existing.output.companyId }}"
+        aiExtensions: []
     - id: end
       name: End
       type: end
       position:
-        x: 700
+        x: 1100
         y: 120
   connections:
     - source: start
       target: node-inputs
       sourceHandle: null
     - source: node-inputs
-      target: node-agent
+      target: node-existing
       sourceHandle: null
-    - source: node-agent
+    - source: node-existing
+      target: node-create
+      sourceHandle: null
+    - source: node-create
+      target: node-summary
+      sourceHandle: null
+    - source: node-summary
       target: end
       sourceHandle: null
   startActivityId: start

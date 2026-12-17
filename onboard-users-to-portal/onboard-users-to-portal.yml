@@ -1,98 +1,226 @@
 automationsWorkflow: 1
-name: "Onboard Users into the Portal"
-description: 'Bulk-creates portal users under a company from a list, via the CloudRadial UCP Assistant agent. Send {"companyName":"Acme Ltd","users":[{"email":"a@acme.com","firstName":"Ann","lastName":"Lee"}, ...]}. Skips users that already exist by email; every create is approval-gated. Replaces the AAI-00006 CSV import script.'
+name: Onboard Users into the Portal
+description: Creates portal users under a company from a list. Send {"companyName":"Acme Ltd","users":[{"email":"a@acme.com","firstName":"Ann","lastName":"Lee"}, ...]} or {"companyId":42,...}. Skips users whose email is already in that company, then creates the rest one at a time, so a long list never runs out of steps. Replaces the AAI-00006 CSV import script.
 definition:
   schemaVersion: 1
   activities:
-    - id: start
-      name: Start
-      type: start
-      position:
-        x: 100
-        y: 120
-      properties:
-        webhookEnabled: false
-    - id: node-inputs
-      name: Read users
-      type: powershell-script
-      position:
-        x: 300
-        y: 120
-      properties:
-        script: |-
-          # Run input: {"companyName":"Acme Ltd","users":[{"email":"a@acme.com","firstName":"Ann","lastName":"Lee","title":"Ops"}, ...]}
-          # or {"companyId":42,"users":[ ... ]}. Each user needs email, firstName, lastName.
-          $ErrorActionPreference = 'Stop'
-          function Get-Prop { param($o,$n) if($null -eq $o){return $null}; if($o -is [System.Collections.IDictionary]){ if($o.Contains($n)){return $o[$n]}; return $null }; $p=$o.PSObject.Properties[$n]; if($p){return $p.Value}; return $null }
-          $in = Get-NodeInput
-          $t = Get-Prop $in 'trigger'; if ($null -ne $t) { $in = $t }
-          if ($in -is [string]) { $s = $in.Trim(); if ($s.StartsWith('{') -or $s.StartsWith('[')) { $in = $s | ConvertFrom-Json } }
-          $companyName = Get-Prop $in 'companyName'
-          $companyId   = Get-Prop $in 'companyId'
-          $list = Get-Prop $in 'users'; if ($null -eq $list) { $list = $in }
-          $users = @(@($list) | Where-Object { $_ -and (Get-Prop $_ 'email') -and (Get-Prop $_ 'firstName') -and (Get-Prop $_ 'lastName') })
-          if ($users.Count -eq 0) {
-              $m = 'No users to add: pass {"companyName":"Acme Ltd","users":[{"email":"a@acme.com","firstName":"Ann","lastName":"Lee"}, ...]} (each user needs email, firstName, lastName).'
-              Set-NodeOutput @{ status = 'error'; message = $m }; throw $m
-          }
-          if (-not $companyName -and -not $companyId) {
-              $m = 'No company: pass companyName or companyId in the run input so the users are created under the right company.'
-              Set-NodeOutput @{ status = 'error'; message = $m }; throw $m
-          }
-          $usersJson = $users | ConvertTo-Json -Depth 6 -Compress
-          $scope = if ($companyId) { "companyId $companyId" } else { "the company named '$companyName'" }
-          Set-NodeOutput ([ordered]@{
-              count   = $users.Count
-              request = "Create these portal users under $scope. Resolve the company first, then for each user search by email; if a user with that email already exists in the company skip it and say so; otherwise create the user with the provided fields (email, firstName, lastName, and any title/department/phone). Never invent values. Users (JSON): $usersJson"
-              message = "$($users.Count) user(s) to onboard under $scope."
-          })
-        timeoutSeconds: 60
-        retryCount: 0
-        parameters: []
-        aiExtensions: []
-        testInput: |-
-          {"companyName":"Acme Ltd","users":[{"email":"ann.lee@acme.com","firstName":"Ann","lastName":"Lee","title":"Operations"},{"email":"bo.ng@acme.com","firstName":"Bo","lastName":"Ng"}]}
-    - id: node-agent
-      name: Onboard users
-      type: agent
-      position:
-        x: 500
-        y: 120
-      properties:
-        agentSlug: cloudradial-ucp-assistant
-        goal: >-
-          Onboard the users you are given into the CloudRadial portal. Your "request" input
-          holds the target company and a JSON array of users. (1) Resolve the company first
-          (by companyId, or by name with cr_list_company); if the name is ambiguous, list the
-          candidates and stop - do not guess. (2) For EACH user, search that company's users by
-          email first; if a user with that email already exists, do NOT create a duplicate,
-          record it as "skipped (already exists)". (3) Otherwise create the user with the
-          provided fields (email, firstName, lastName required; set title/department/phone when
-          given). Never invent values; never guess an id. Every create is mutating and
-          approval-gated: state exactly what you will create before doing it. Finish with a
-          per-user result (created / skipped / error) and a one-line summary.
-        model: ""
-        allowedExtensions:
-          - cloudradial-v2-companies
-        timeoutSeconds: 900
-        autoApprove: false
-        inputBindingsJson: '{"request":"{{ nodes.node-inputs.output.request }}"}'
-        inputSchema: '{"type":"object","properties":{"request":{"type":"string"}},"required":["request"],"additionalProperties":false}'
-        outputSchema: '{"type":"object","properties":{"created":{"type":"number"},"skipped":{"type":"number"},"errors":{"type":"number"},"results":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"action":{"type":"string","enum":["created","skipped","error"]},"note":{"type":"string"}},"required":["name","action"]}},"summary":{"type":"string"}},"required":["created","skipped","errors","summary"],"additionalProperties":false}'
-    - id: end
-      name: End
-      type: end
-      position:
-        x: 700
-        y: 120
+  - id: start
+    name: Start
+    type: start
+    position:
+      x: 100
+      y: 120
+    properties:
+      webhookEnabled: false
+  - id: node-inputs
+    name: Read users
+    type: powershell-script
+    position:
+      x: 300
+      y: 120
+    properties:
+      script: |-
+        # Run input: {"companyName":"Acme Ltd","users":[{"email":"a@acme.com","firstName":"Ann","lastName":"Lee","title":"Ops","department":"","phoneNumber":""}, ...]}
+        # or {"companyId":42,"users":[ ... ]}. Each user needs email, firstName, lastName.
+        function Get-Prop { param($o,$n) if($null -eq $o){return $null}; if($o -is [System.Collections.IDictionary]){ if($o.Contains($n)){return $o[$n]}; return $null }; $p=$o.PSObject.Properties[$n]; if($p){return $p.Value}; return $null }
+        $ErrorActionPreference = 'Stop'
+        $in = Get-NodeInput
+        $t = Get-Prop $in 'trigger'; if ($null -ne $t) { $in = $t }
+        if ($in -is [string]) { $s = $in.Trim(); if ($s.StartsWith('{') -or $s.StartsWith('[')) { $in = $s | ConvertFrom-Json } }
+        $companyName = [string](Get-Prop $in 'companyName')
+        $companyId   = Get-Prop $in 'companyId'
+        $list = Get-Prop $in 'users'; if ($null -eq $list) { $list = $in }
+        $users = @(@($list) | Where-Object { $_ -and (Get-Prop $_ 'email') -and (Get-Prop $_ 'firstName') -and (Get-Prop $_ 'lastName') } | ForEach-Object {
+            [ordered]@{
+                email       = ([string](Get-Prop $_ 'email')).Trim()
+                firstName   = ([string](Get-Prop $_ 'firstName')).Trim()
+                lastName    = ([string](Get-Prop $_ 'lastName')).Trim()
+                title       = [string](Get-Prop $_ 'title')
+                department  = [string](Get-Prop $_ 'department')
+                phoneNumber = [string](Get-Prop $_ 'phoneNumber')
+            }
+        })
+        if ($users.Count -eq 0) {
+            $m = 'No users: pass {"companyName":"Acme Ltd","users":[{"email":"...","firstName":"...","lastName":"..."}, ...]} (each needs email, firstName and lastName).'
+            Set-NodeOutput @{ status = 'error'; message = $m }; throw $m
+        }
+        if (-not $companyName -and -not $companyId) {
+            $m = 'No company: pass companyName or companyId so everything is created under the right company.'
+            Set-NodeOutput @{ status = 'error'; message = $m }; throw $m
+        }
+        Set-NodeOutput ([ordered]@{
+            companyId   = if ($companyId) { [int]$companyId } else { 0 }
+            companyName = $companyName
+            count       = $users.Count
+            users       = $users
+            message     = "$($users.Count) user(s) received."
+        })
+      timeoutSeconds: 60
+      retryCount: 0
+      parameters: []
+      aiExtensions: []
+      testInput: '{"companyName":"Acme Ltd","users":[{"email":"ann.lee@acme.com","firstName":"Ann","lastName":"Lee","title":"Operations"},{"email":"bo.ng@acme.com","firstName":"Bo","lastName":"Ng"}]}'
+  - id: node-existing
+    name: Find existing users
+    type: powershell-script
+    position:
+      x: 500
+      y: 120
+    properties:
+      script: |-
+        # Resolves the company, reads its existing users' email addresses, and splits the list
+        # into users to create and users to skip (email already there, or listed twice). Read-only.
+        #  Secrets (runner Key Vault): CloudRadial-BaseUrl, CloudRadial-PublicKey, CloudRadial-PrivateKey.
+        $ErrorActionPreference = 'Stop'
+        function Get-Secret { param([string]$Name) Get-AzKeyVaultSecret -VaultName $env:RUNNER_KV_NAME -Name $Name -AsPlainText -ErrorAction SilentlyContinue }
+        $BaseUrl = Get-Secret 'CloudRadial-BaseUrl'; $PublicKey = Get-Secret 'CloudRadial-PublicKey'; $PrivateKey = Get-Secret 'CloudRadial-PrivateKey'
+        $missing = @(@{ n = 'CloudRadial-BaseUrl'; v = $BaseUrl }, @{ n = 'CloudRadial-PublicKey'; v = $PublicKey }, @{ n = 'CloudRadial-PrivateKey'; v = $PrivateKey } | Where-Object { [string]::IsNullOrWhiteSpace($_.v) } | ForEach-Object { $_.n })
+        if ($missing.Count) { $m = "Please add these secrets to your runner Key Vault and run again: $($missing -join ', ')"; Set-NodeOutput @{ status = 'error'; message = $m }; throw $m }
+        $base = $BaseUrl.TrimEnd('/')
+        $headers = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("${PublicKey}:${PrivateKey}")); Accept = 'application/json' }
+
+        $companyId   = [int](Get-NodeInput -Name 'companyId')
+        $companyName = [string](Get-NodeInput -Name 'companyName')
+        if ($companyId -le 0) {
+            $safe = $companyName.Replace("'", "''")
+            $q = [uri]::EscapeDataString("name eq '$safe'")
+            $found = @((Invoke-RestMethod -Method Get -Uri "$base/v2/odata/company?`$filter=$q&`$select=companyId,name" -Headers $headers).value)
+            if ($found.Count -ne 1) {
+                $m = if ($found.Count -eq 0) { "No company is named '$companyName'. Check the name, or pass companyId." } else { "$($found.Count) companies are named '$companyName'. Pass companyId instead." }
+                Set-NodeOutput @{ status = 'error'; message = $m }; throw $m
+            }
+            $companyId = [int]$found[0].companyId
+        }
+        $users = @(Get-NodeInput -Name 'users')
+        $existing = @{}
+        $skip = 0
+        do {
+            $url = "$base/v2/odata/user?`$filter=companyId eq $companyId&`$select=userId,email&`$top=200&`$skip=$skip"
+            $page = @((Invoke-RestMethod -Method Get -Uri $url -Headers $headers).value)
+            foreach ($a in $page) { $k = ([string]$a.email).Trim().ToLowerInvariant(); if ($k) { $existing[$k] = $a.userId } }
+            $skip += 200
+        } while ($page.Count -eq 200)
+        $toCreate = New-Object System.Collections.Generic.List[object]
+        $skipped  = New-Object System.Collections.Generic.List[object]
+        $seen = @{}
+        foreach ($u in $users) {
+            $k = ([string]$u.email).Trim().ToLowerInvariant()
+            $label = "$($u.firstName) $($u.lastName) <$($u.email)>"
+            if ($existing.ContainsKey($k)) { $skipped.Add([ordered]@{ name = $label; action = 'skipped'; note = "Already a portal user (user $($existing[$k]))." }); continue }
+            if ($seen.ContainsKey($k))     { $skipped.Add([ordered]@{ name = $label; action = 'skipped'; note = 'Listed twice; created once.' }); continue }
+            $seen[$k] = $true
+            $toCreate.Add([ordered]@{ companyId = $companyId; email = $u.email; firstName = $u.firstName; lastName = $u.lastName; title = $u.title; department = $u.department; phoneNumber = $u.phoneNumber })
+        }
+        Set-NodeOutput ([ordered]@{
+            companyId = $companyId
+            toCreate  = $toCreate.ToArray()
+            skipped   = $skipped.ToArray()
+            message   = "$($toCreate.Count) to create, $($skipped.Count) skipped, under company $companyId."
+        })
+      timeoutSeconds: 120
+      retryCount: 0
+      parameters:
+      - name: companyId
+        expression: '{{ nodes.node-inputs.output.companyId }}'
+      - name: companyName
+        expression: '{{ nodes.node-inputs.output.companyName }}'
+      - name: users
+        expression: '{{ nodes.node-inputs.output.users }}'
+      aiExtensions: []
+  - id: node-create
+    name: Create user
+    type: foreach
+    position:
+      x: 700
+      y: 120
+    properties:
+      collectionExpression: '{{ nodes.node-existing.output.toCreate }}'
+      itemVariableName: item
+      bodyLanguage: powershell
+      script: |-
+        # Creates ONE portal user per item. A failure is recorded and the loop moves on.
+        $ErrorActionPreference = 'Stop'
+        $it = Get-NodeInput -Name item; if ($null -eq $it) { $it = Get-NodeInput }
+        try {
+            function Get-Secret { param([string]$Name) Get-AzKeyVaultSecret -VaultName $env:RUNNER_KV_NAME -Name $Name -AsPlainText -ErrorAction SilentlyContinue }
+            $base = (Get-Secret 'CloudRadial-BaseUrl').TrimEnd('/')
+            $headers = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("$(Get-Secret 'CloudRadial-PublicKey'):$(Get-Secret 'CloudRadial-PrivateKey')")); Accept = 'application/json'; 'Content-Type' = 'application/json' }
+            $label = "$($it.firstName) $($it.lastName) <$($it.email)>"
+            $u = [ordered]@{ companyId = [int]$it.companyId; email = [string]$it.email; firstName = [string]$it.firstName; lastName = [string]$it.lastName }
+            if ($it.title)       { $u.title       = [string]$it.title }
+            if ($it.department)  { $u.department  = [string]$it.department }
+            if ($it.phoneNumber) { $u.phoneNumber = [string]$it.phoneNumber }
+            $json = $u | ConvertTo-Json -Depth 5
+            $created = Invoke-RestMethod -Method Post -Uri "$base/v2/user" -Headers $headers -Body ([Text.Encoding]::UTF8.GetBytes($json))
+            $id = $null; if ($created) { foreach ($k in 'userId','id') { $p = $created.PSObject.Properties[$k]; if ($p -and $p.Value) { $id = $p.Value; break } } }
+            Set-NodeOutput ([ordered]@{ name = $label; action = 'created'; note = if ($id) { "User $id." } else { 'Created.' } })
+        } catch {
+            Set-NodeOutput ([ordered]@{ name = "$($it.firstName) $($it.lastName) <$($it.email)>"; action = 'error'; note = $_.Exception.Message })
+        }
+      mode: sequential
+      maxItems: 500
+      failurePolicy: continue
+      timeoutSeconds: 900
+      parameters: []
+      aiExtensions: []
+  - id: node-summary
+    name: Summarize
+    type: powershell-script
+    position:
+      x: 900
+      y: 120
+    properties:
+      script: |-
+        function Get-Prop { param($o,$n) if($null -eq $o){return $null}; if($o -is [System.Collections.IDictionary]){ if($o.Contains($n)){return $o[$n]}; return $null }; $p=$o.PSObject.Properties[$n]; if($p){return $p.Value}; return $null }
+        function Get-Row { param($r)
+            foreach ($k in 'output','result','value') { $v = Get-Prop $r $k; if ($null -ne $v -and $null -ne (Get-Prop $v 'action')) { $r = $v; break } }
+            if ($null -eq (Get-Prop $r 'action')) { return [ordered]@{ name = [string](Get-Prop $r 'name'); action = 'error'; note = [string](Get-Prop $r 'error') } }
+            [ordered]@{ name = [string](Get-Prop $r 'name'); action = [string](Get-Prop $r 'action'); note = [string](Get-Prop $r 'note') }
+        }
+        $all = New-Object System.Collections.Generic.List[object]
+        foreach ($r in @(Get-NodeInput -Name 'results')) { if ($null -ne $r) { $all.Add((Get-Row $r)) } }
+        foreach ($r in @(Get-NodeInput -Name 'skipped')) { if ($null -ne $r) { $all.Add((Get-Row $r)) } }
+        $c = @($all | Where-Object { $_.action -eq 'created' }).Count
+        $s = @($all | Where-Object { $_.action -eq 'skipped' }).Count
+        $e = @($all | Where-Object { $_.action -eq 'error' }).Count
+        Set-NodeOutput ([ordered]@{
+            created = $c
+            skipped = $s
+            errors  = $e
+            results = $all.ToArray()
+            summary = "Company $(Get-NodeInput -Name 'companyId'): $c user(s) created, $s skipped (already there), $e error(s)."
+        })
+        if ($e -gt 0 -and $c -eq 0) { throw "Nothing was created: $e error(s). See results." }
+      timeoutSeconds: 60
+      retryCount: 0
+      parameters:
+      - name: results
+        expression: '{{ nodes.node-create.output.items }}'
+      - name: skipped
+        expression: '{{ nodes.node-existing.output.skipped }}'
+      - name: companyId
+        expression: '{{ nodes.node-existing.output.companyId }}'
+      aiExtensions: []
+  - id: end
+    name: End
+    type: end
+    position:
+      x: 1100
+      y: 120
   connections:
-    - source: start
-      target: node-inputs
-      sourceHandle: null
-    - source: node-inputs
-      target: node-agent
-      sourceHandle: null
-    - source: node-agent
-      target: end
-      sourceHandle: null
+  - source: start
+    target: node-inputs
+    sourceHandle: null
+  - source: node-inputs
+    target: node-existing
+    sourceHandle: null
+  - source: node-existing
+    target: node-create
+    sourceHandle: null
+  - source: node-create
+    target: node-summary
+    sourceHandle: null
+  - source: node-summary
+    target: end
+    sourceHandle: null
   startActivityId: start

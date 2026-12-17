@@ -2,6 +2,12 @@
 
 Turn the feedback your clients leave in the portal into a satisfaction (CSAT) score and short summary, on one Planner card per client, refreshed every time it runs.
 
+## See it in action
+
+![Opening a client's Planner and the Feedback & CSAT Report card the automation wrote, with the score and recent comments](media/demo.gif)
+
+![Feedback & CSAT Report Planner card showing the share of positive responses, the average rating and the latest comments](media/01-planner-card.png)
+
 ## What happens
 
 On each run, every client that has left feedback gets a **Feedback & CSAT Report** card in their Planner. It's a handy thing to have ready before a quarterly review.

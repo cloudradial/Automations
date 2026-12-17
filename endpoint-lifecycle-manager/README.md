@@ -2,6 +2,14 @@
 
 Every computer in your CloudRadial portal is checked for age, warranty and Windows 11 readiness. Each client gets a refresh plan in Planner, sorted by priority, that stays current every time it runs.
 
+## See it in action
+
+![A client's Endpoints list, then the Endpoint Hardware Refresh cards the automation keeps on that client's Planner](media/demo.gif)
+
+| The client's computers | One card per refresh category | A card in detail |
+|---|---|---|
+| ![Endpoints page listing each computer with its operating system, maker and model](media/01-endpoints.png) | ![Planner list showing Endpoint Hardware Refresh cards for Replace, Plan replacement, Needs data and Human review](media/02-planner-cards.png) | ![Plan replacement card explaining what to do and listing each computer with its age, warranty and operating system](media/03-card-detail.png) |
+
 ## What happens
 
 You run it on a schedule, for example once a month. For each client, it reviews every workstation and server and keeps one Planner card per refresh category: **Replace**, **Plan replacement**, **Upgrade in place**, **Retain**, **Needs data**, **Human review** and **Virtual machines**.

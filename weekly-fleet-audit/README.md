@@ -2,6 +2,16 @@
 
 Every week your team gets one email that grades every managed computer against hardware refresh standards, lists warranty gaps, and flags clients with no account manager. Refresh and ownership conversations stop slipping through the cracks.
 
+## See it in action
+
+![A test run finishes and the weekly audit email shows the headline numbers, a Start here list, a by-company table and the most urgent computers](media/demo.gif)
+
+| The weekly audit email | The audit step's results |
+|---|---|
+| ![Audit email for a demo company: 1 critical, 1 to replace, 4 to plan, 7 with no warranty date, no account manager](media/01-audit-email.png) | ![Test run results: 7 computers audited, 7 flagged, 1 critical, with the refresh standards used](media/02-run-result.png) |
+
+*Shown for a single demo company. A real run covers every client in your portal.*
+
 ## What happens
 
 Once a week, the automation looks at every client and every computer in CloudRadial and sorts each computer into a plain category:

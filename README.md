@@ -107,6 +107,7 @@ Extensions aren't kept here. AutomationAI ships them as default (catalog) extens
 | [`secure-score-assessment/`](secure-score-assessment/) | Turn Microsoft Secure Score into a Client Assessment | Workflow | [AAI-00001](https://automations.cloudradial.com/marketplace/AAI-00001) |
 | [`secure-score-reviewer/`](secure-score-reviewer/) | Keep a Client's Microsoft Secure Score Climbing | Pulsar (custom agent plus a goal workflow) | [AAI-00097](https://automations.cloudradial.com/marketplace/AAI-00097) |
 | [`security-posture-review/`](security-posture-review/) | See Every Client's Security Risks Across Your Whole Stack, Every Week | Workflow (run weekly by a Routine) plus agent | [AAI-00103](https://automations.cloudradial.com/marketplace/AAI-00103) |
+| [`service-desk-metrics/`](service-desk-metrics/) | See Every Client's Service Desk Numbers, and the Tickets Behind Them | Workflow (one PowerShell step, no AI) that builds its own dashboard | Not listed |
 | [`shared-mailbox-dl/`](shared-mailbox-dl/) | Create Shared Mailboxes and Distribution Lists on Request | Workflow | Not listed |
 | [`sla-breach-report/`](sla-breach-report/) | See Every SLA Breach Before Your Clients Do | Workflow (PowerShell steps, no AI), run weekly by a Routine | [AAI-00049](https://automations.cloudradial.com/marketplace/AAI-00049) |
 | [`smart-acknowledgement/`](smart-acknowledgement/) | Acknowledge Every New Ticket Personally | Workflow (PowerShell steps plus one AI Prompt step) | [AAI-00059](https://automations.cloudradial.com/marketplace/AAI-00059) |

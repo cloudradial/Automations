@@ -1,6 +1,6 @@
 automationsWorkflow: 1
 name: "Bulk-Create KB Articles"
-description: 'Creates many knowledge-base articles in a CloudRadial portal from a list, via the CloudRadial UCP Assistant agent. Send {"companyName":"Acme Ltd","articles":[{"subject":"VPN setup","category":"Networking","body":"..."}, ...]}. Skips articles that already exist by subject; every create is approval-gated. Replaces the AAI-00025 CSV import script.'
+description: 'Creates many knowledge-base articles in a CloudRadial portal from a list. Send {"companyName":"Acme Ltd","articles":[{"subject":"VPN setup","category":"Networking","body":"..."}, ...]} or {"companyId":42,...}. Skips articles that already exist by subject, then creates the rest one at a time, so a long list never runs out of steps. Replaces the AAI-00025 CSV import script.'
 definition:
   schemaVersion: 1
   activities:
@@ -27,10 +27,17 @@ definition:
           $in = Get-NodeInput
           $t = Get-Prop $in 'trigger'; if ($null -ne $t) { $in = $t }
           if ($in -is [string]) { $s = $in.Trim(); if ($s.StartsWith('{') -or $s.StartsWith('[')) { $in = $s | ConvertFrom-Json } }
-          $companyName = Get-Prop $in 'companyName'
+          $companyName = [string](Get-Prop $in 'companyName')
           $companyId   = Get-Prop $in 'companyId'
           $list = Get-Prop $in 'articles'; if ($null -eq $list) { $list = $in }
-          $articles = @(@($list) | Where-Object { $_ -and (Get-Prop $_ 'subject') -and (Get-Prop $_ 'body') })
+          $articles = @(@($list) | Where-Object { $_ -and (Get-Prop $_ 'subject') -and (Get-Prop $_ 'body') } | ForEach-Object {
+              [ordered]@{
+                  subject  = ([string](Get-Prop $_ 'subject')).Trim()
+                  category = [string](Get-Prop $_ 'category')
+                  author   = [string](Get-Prop $_ 'author')
+                  body     = [string](Get-Prop $_ 'body')
+              }
+          })
           if ($articles.Count -eq 0) {
               $m = 'No articles: pass {"companyName":"Acme Ltd","articles":[{"subject":"...","body":"..."}, ...]} (each needs subject and body).'
               Set-NodeOutput @{ status = 'error'; message = $m }; throw $m
@@ -39,12 +46,12 @@ definition:
               $m = 'No company: pass companyName or companyId so the articles are created under the right company.'
               Set-NodeOutput @{ status = 'error'; message = $m }; throw $m
           }
-          $json = $articles | ConvertTo-Json -Depth 6 -Compress
-          $scope = if ($companyId) { "companyId $companyId" } else { "the company named '$companyName'" }
           Set-NodeOutput ([ordered]@{
-              count   = $articles.Count
-              request = "Create these knowledge-base articles under $scope. Resolve the company first. For EACH article, search existing articles by subject; if one with the same subject already exists, skip it and say so; otherwise create it with the provided subject, body, and any category/author. Never invent content. Articles (JSON): $json"
-              message = "$($articles.Count) article(s) to create under $scope."
+              companyId   = if ($companyId) { [int]$companyId } else { 0 }
+              companyName = $companyName
+              count       = $articles.Count
+              articles    = $articles
+              message     = "$($articles.Count) article(s) received."
           })
         timeoutSeconds: 60
         retryCount: 0
@@ -52,46 +59,176 @@ definition:
         aiExtensions: []
         testInput: |-
           {"companyName":"Acme Ltd","articles":[{"subject":"How to connect to the VPN","category":"Networking","body":"<p>Open the client and sign in.</p>"}]}
-    - id: node-agent
-      name: Create articles
-      type: agent
+    - id: node-existing
+      name: Find existing articles
+      type: powershell-script
       position:
         x: 500
         y: 120
       properties:
-        agentSlug: cloudradial-ucp-assistant
-        goal: >-
-          Create the knowledge-base articles you are given in the CloudRadial portal. Your
-          "request" input holds the target company and a JSON array of articles. (1) Resolve
-          the company first; if the name is ambiguous, list the candidates and stop. (2) For
-          EACH article, search existing articles by subject; if one with the same subject
-          already exists, do NOT duplicate it, record it as "skipped (already exists)".
-          (3) Otherwise create the article with the provided subject and body (and category,
-          author when given). Never invent content. Every create is mutating and
-          approval-gated: state exactly what you will create before doing it. Finish with a
-          per-article result (created / skipped / error) and a one-line summary.
-        model: ""
-        allowedExtensions:
-          - cloudradial-v2-content
+        script: |-
+          # Resolves the company, reads its existing article subjects, and splits the list
+          # into articles to create and articles to skip (same subject already there, or a
+          # repeat within the list). Read-only.
+          #  Secrets (runner Key Vault): CloudRadial-BaseUrl, CloudRadial-PublicKey, CloudRadial-PrivateKey.
+          $ErrorActionPreference = 'Stop'
+          function Get-Secret { param([string]$Name) Get-AzKeyVaultSecret -VaultName $env:RUNNER_KV_NAME -Name $Name -AsPlainText -ErrorAction SilentlyContinue }
+          $BaseUrl = Get-Secret 'CloudRadial-BaseUrl'; $PublicKey = Get-Secret 'CloudRadial-PublicKey'; $PrivateKey = Get-Secret 'CloudRadial-PrivateKey'
+          $missing = @(@{ n = 'CloudRadial-BaseUrl'; v = $BaseUrl }, @{ n = 'CloudRadial-PublicKey'; v = $PublicKey }, @{ n = 'CloudRadial-PrivateKey'; v = $PrivateKey } | Where-Object { [string]::IsNullOrWhiteSpace($_.v) } | ForEach-Object { $_.n })
+          if ($missing.Count) { $m = "Please add these secrets to your runner Key Vault and run again: $($missing -join ', ')"; Set-NodeOutput @{ status = 'error'; message = $m }; throw $m }
+          $base = $BaseUrl.TrimEnd('/')
+          $headers = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("${PublicKey}:${PrivateKey}")); Accept = 'application/json' }
+
+          $companyId   = [int](Get-NodeInput -Name 'companyId')
+          $companyName = [string](Get-NodeInput -Name 'companyName')
+          $articles    = @(Get-NodeInput -Name 'articles')
+
+          if ($companyId -le 0) {
+              $safe = $companyName.Replace("'", "''")
+              $q = [uri]::EscapeDataString("name eq '$safe'")
+              $found = @((Invoke-RestMethod -Method Get -Uri "$base/v2/odata/company?`$filter=$q&`$select=companyId,name" -Headers $headers).value)
+              if ($found.Count -ne 1) {
+                  $m = if ($found.Count -eq 0) { "No company is named '$companyName'. Check the name, or pass companyId." } else { "$($found.Count) companies are named '$companyName'. Pass companyId instead." }
+                  Set-NodeOutput @{ status = 'error'; message = $m }; throw $m
+              }
+              $companyId = [int]$found[0].companyId
+          }
+
+          $existing = @{}
+          $skip = 0
+          do {
+              $url = "$base/v2/odata/article?`$filter=companyId eq $companyId&`$select=articleId,subject&`$top=200&`$skip=$skip"
+              $page = @((Invoke-RestMethod -Method Get -Uri $url -Headers $headers).value)
+              foreach ($a in $page) { $k = ([string]$a.subject).Trim().ToLowerInvariant(); if ($k) { $existing[$k] = $a.articleId } }
+              $skip += 200
+          } while ($page.Count -eq 200)
+
+          $toCreate = New-Object System.Collections.Generic.List[object]
+          $skipped  = New-Object System.Collections.Generic.List[object]
+          $seen = @{}
+          foreach ($a in $articles) {
+              $k = ([string]$a.subject).Trim().ToLowerInvariant()
+              if ($existing.ContainsKey($k)) { $skipped.Add([ordered]@{ name = $a.subject; action = 'skipped'; note = "Already exists (article $($existing[$k]))." }); continue }
+              if ($seen.ContainsKey($k))     { $skipped.Add([ordered]@{ name = $a.subject; action = 'skipped'; note = 'Listed twice; created once.' }); continue }
+              $seen[$k] = $true
+              $toCreate.Add([ordered]@{ companyId = $companyId; subject = $a.subject; category = $a.category; author = $a.author; body = $a.body })
+          }
+          Set-NodeOutput ([ordered]@{
+              companyId = $companyId
+              toCreate  = $toCreate.ToArray()
+              skipped   = $skipped.ToArray()
+              message   = "$($toCreate.Count) to create, $($skipped.Count) skipped, under company $companyId."
+          })
+        timeoutSeconds: 120
+        retryCount: 0
+        parameters:
+          - name: companyId
+            expression: "{{ nodes.node-inputs.output.companyId }}"
+          - name: companyName
+            expression: "{{ nodes.node-inputs.output.companyName }}"
+          - name: articles
+            expression: "{{ nodes.node-inputs.output.articles }}"
+        aiExtensions: []
+    - id: node-create
+      name: Create article
+      type: foreach
+      position:
+        x: 700
+        y: 120
+      properties:
+        collectionExpression: "{{ nodes.node-existing.output.toCreate }}"
+        itemVariableName: item
+        bodyLanguage: powershell
+        script: |-
+          # Creates ONE article per item. A failure is recorded and the loop moves on.
+          $ErrorActionPreference = 'Stop'
+          $it = Get-NodeInput -Name item; if ($null -eq $it) { $it = Get-NodeInput }
+          try {
+              function Get-Secret { param([string]$Name) Get-AzKeyVaultSecret -VaultName $env:RUNNER_KV_NAME -Name $Name -AsPlainText -ErrorAction SilentlyContinue }
+              $base = (Get-Secret 'CloudRadial-BaseUrl').TrimEnd('/')
+              $headers = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("$(Get-Secret 'CloudRadial-PublicKey'):$(Get-Secret 'CloudRadial-PrivateKey')")); Accept = 'application/json'; 'Content-Type' = 'application/json' }
+              $body = [ordered]@{
+                  companyId     = [int]$it.companyId
+                  subject       = [string]$it.subject
+                  body          = [string]$it.body
+                  datePublished = (Get-Date).ToUniversalTime().ToString('o')
+                  isFavorite    = $false
+                  isFrontPage   = $false
+              }
+              if ($it.category) { $body.category = [string]$it.category }
+              if ($it.author)   { $body.author   = [string]$it.author }
+              $json = $body | ConvertTo-Json -Depth 5
+              $created = Invoke-RestMethod -Method Post -Uri "$base/v2/article" -Headers $headers -Body ([Text.Encoding]::UTF8.GetBytes($json))
+              $id = $null; if ($created) { foreach ($k in 'articleId','id') { $p = $created.PSObject.Properties[$k]; if ($p -and $p.Value) { $id = $p.Value; break } } }
+              Set-NodeOutput ([ordered]@{ name = [string]$it.subject; action = 'created'; note = if ($id) { "Article $id." } else { 'Created.' } })
+          } catch {
+              Set-NodeOutput ([ordered]@{ name = [string]$it.subject; action = 'error'; note = $_.Exception.Message })
+          }
+        mode: sequential
+        maxItems: 500
+        failurePolicy: continue
         timeoutSeconds: 900
-        autoApprove: false
-        inputBindingsJson: '{"request":"{{ nodes.node-inputs.output.request }}"}'
-        inputSchema: '{"type":"object","properties":{"request":{"type":"string"}},"required":["request"],"additionalProperties":false}'
-        outputSchema: '{"type":"object","properties":{"created":{"type":"number"},"skipped":{"type":"number"},"errors":{"type":"number"},"results":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"action":{"type":"string","enum":["created","skipped","error"]},"note":{"type":"string"}},"required":["name","action"]}},"summary":{"type":"string"}},"required":["created","skipped","errors","summary"],"additionalProperties":false}'
+        parameters: []
+        aiExtensions: []
+    - id: node-summary
+      name: Summarize
+      type: powershell-script
+      position:
+        x: 900
+        y: 120
+      properties:
+        script: |-
+          # Loop results may arrive as the step's own output or wrapped (e.g. under 'output').
+          function Get-Prop { param($o,$n) if($null -eq $o){return $null}; if($o -is [System.Collections.IDictionary]){ if($o.Contains($n)){return $o[$n]}; return $null }; $p=$o.PSObject.Properties[$n]; if($p){return $p.Value}; return $null }
+          function Get-Row { param($r)
+              foreach ($k in 'output','result','value') { $v = Get-Prop $r $k; if ($null -ne $v -and $null -ne (Get-Prop $v 'action')) { $r = $v; break } }
+              if ($null -eq (Get-Prop $r 'action')) { return [ordered]@{ name = [string](Get-Prop $r 'name'); action = 'error'; note = [string](Get-Prop $r 'error') } }
+              [ordered]@{ name = [string](Get-Prop $r 'name'); action = [string](Get-Prop $r 'action'); note = [string](Get-Prop $r 'note') }
+          }
+          $all = New-Object System.Collections.Generic.List[object]
+          foreach ($r in @(Get-NodeInput -Name 'results')) { if ($null -ne $r) { $all.Add((Get-Row $r)) } }
+          foreach ($r in @(Get-NodeInput -Name 'skipped')) { if ($null -ne $r) { $all.Add((Get-Row $r)) } }
+          $c = @($all | Where-Object { $_.action -eq 'created' }).Count
+          $s = @($all | Where-Object { $_.action -eq 'skipped' }).Count
+          $e = @($all | Where-Object { $_.action -eq 'error' }).Count
+          Set-NodeOutput ([ordered]@{
+              created = $c
+              skipped = $s
+              errors  = $e
+              results = $all.ToArray()
+              summary = "Company $(Get-NodeInput -Name 'companyId'): $c created, $s skipped (already there), $e error(s)."
+          })
+          if ($e -gt 0 -and $c -eq 0) { throw "No articles were created: $e error(s). See results." }
+        timeoutSeconds: 60
+        retryCount: 0
+        parameters:
+          - name: results
+            expression: "{{ nodes.node-create.output.items }}"
+          - name: skipped
+            expression: "{{ nodes.node-existing.output.skipped }}"
+          - name: companyId
+            expression: "{{ nodes.node-existing.output.companyId }}"
+        aiExtensions: []
     - id: end
       name: End
       type: end
       position:
-        x: 700
+        x: 1100
         y: 120
   connections:
     - source: start
       target: node-inputs
       sourceHandle: null
     - source: node-inputs
-      target: node-agent
+      target: node-existing
       sourceHandle: null
-    - source: node-agent
+    - source: node-existing
+      target: node-create
+      sourceHandle: null
+    - source: node-create
+      target: node-summary
+      sourceHandle: null
+    - source: node-summary
       target: end
       sourceHandle: null
   startActivityId: start

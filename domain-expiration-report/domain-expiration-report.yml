@@ -183,7 +183,7 @@ definition:
                 [void]$sb.Append("<p>As of $($runDate.ToString('yyyy-MM-dd')), $cname has $summary Renew these before they lapse to avoid losing the domain or breaking email and websites.</p><ul>")
                 foreach ($it in $items) {
                     $when = if ($it.status -eq 'expired') { "expired on $($it.expires)" } else { "expires $($it.expires) ($($it.daysLeft) days away)" }
-                    $reg = if ([string]::IsNullOrWhiteSpace($it.registrar)) { '' } else { " at $(ConvertTo-HtmlText $it.registrar)" }
+                    $reg = if ([string]::IsNullOrWhiteSpace($it.registrar)) { '' } else { " at $(ConvertTo-HtmlText ([string]$it.registrar).Trim().TrimEnd('.'))" }
                     [void]$sb.Append("<li>$(ConvertTo-HtmlText $it.domain) $when$reg.</li>")
                 }
                 [void]$sb.Append("</ul>")

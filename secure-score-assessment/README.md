@@ -2,6 +2,14 @@
 
 Turn a client's Microsoft Secure Score into a CloudRadial assessment in one run. Every security control becomes a question with its current status, so the gaps are ready to walk through with the client.
 
+## See it in action
+
+![Opening a client's Secure Score assessment: the run, the summary by category, and the flagged controls](media/demo.gif)
+
+| The assessment in the client's list | Summary by category | Each control as a question |
+|---|---|---|
+| ![Assessments list](media/01-assessments-list.png) | ![Assessment summary charts](media/02-summary.png) | ![Questions with status and score impact](media/03-questions.png) |
+
 ## What happens
 
 Your team runs it for one client at a time. When it finishes, the client's **Microsoft Secure Score** assessment in CloudRadial is up to date, with a dated run that shows today's score in the Assessments list. The first run creates the assessment; later runs refresh the same one, so the client's history builds up as runs.

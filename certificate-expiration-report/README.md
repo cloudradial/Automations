@@ -2,6 +2,14 @@
 
 Any client SSL certificate that expires in the next 30 days shows up on that client's Planner, so your team renews it before visitors see a security warning.
 
+## See it in action
+
+![A client's Certificates page, then the Certificate Expiration Report card the automation put on that client's Planner](media/demo.gif)
+
+| The client's certificates | The card on the client's Planner |
+|---|---|
+| ![Certificates page listing each site, whether it is valid and when it expires](media/01-certificates.png) | ![Certificate Expiration Report Planner card listing each expired or expiring certificate, its date and issuer](media/02-planner-card.png) |
+
 ## What happens
 
 On the schedule you choose (for example, weekly), the automation looks at the SSL certificates you track for every client in your UCP portal.

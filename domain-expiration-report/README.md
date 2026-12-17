@@ -2,6 +2,14 @@
 
 Any client domain that expires in the next 60 days shows up on that client's Planner, so your team renews it before websites and email go down.
 
+## See it in action
+
+![A client's Domains page with expiring domains in red, then the Domain Expiration Report card the automation put on that client's Planner](media/demo.gif)
+
+| Expiring domains on the client's Domains page | The card on the client's Planner |
+|---|---|
+| ![Domains page with three expiring domains highlighted](media/01-domains.png) | ![Domain Expiration Report Planner card listing each domain, its expiry date and registrar](media/02-planner-card.png) |
+
 ## What happens
 
 On the schedule you choose (for example, weekly), the automation looks at the domains you track for every client in your UCP portal.

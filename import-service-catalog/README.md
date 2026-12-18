@@ -1,18 +1,30 @@
 # Load Your Request Forms into Any Portal
 
-Give AutomationAI a list of service request forms and their questions, and it builds them in a client's portal for you. Forms that already exist are skipped, and nothing is created until you approve it.
+Give it a list of service request forms and their questions, and it builds them in a client's portal for you. Any form that already exists is skipped, so nothing is duplicated.
+
+## See it in action
+
+![A new Request Software Access form appears in the client's Request Service page and opens with its questions](media/demo.gif)
+
+| The new form in the client's portal | The run result |
+|---|---|
+| ![The Request Software Access form, with a dropdown, a text box and a manager field](media/01-request-form.png) | ![Run result: 2 catalog items created, 1 skipped (already there), 0 errors](media/02-run-result.png) |
 
 ## What happens
 
-Someone on your team runs the workflow with the client company's name and the forms you want, for example "New Laptop Request" under Hardware, with questions like "Preferred model" and "Justification". The CloudRadial UCP Assistant checks each form by name. If the client's portal already has it, it's skipped. If not, the assistant asks for your approval, creates the form, then adds its questions in order.
+A technician runs it in AutomationAI with a company name and a list of forms. Each form needs a name and a category, for example "New Laptop Request" under Hardware. It can also have a description and questions like "Preferred model" or "Justification".
 
-Once it's done, your clients see the new request forms in their portal's service catalog, ready to use.
+The workflow finds the company and reads the names of the forms already there. Then it creates the new forms one at a time, adding each form's questions in order, so a long list never stalls partway through. When it's done, you get a result for each form (created, skipped or error) and a one-line summary, such as "2 created, 1 skipped (already there), 0 errors".
+
+New forms show on the client's **Request Service** page for everyone, ready to use. You can mark a form as a problem report instead, or limit it to certain groups.
+
+It replaces the old export/import script.
 
 ## What it protects
 
-- **No duplicates.** Each form is looked up by name first, so running the same list twice is safe.
-- **You approve every change.** Each form and each question waits in your AutomationAI **Inbox** until you say yes, so a form with many questions means several approvals.
-- **Nothing made up.** Only the forms and questions in your list are created.
+- **No duplicates.** Each form name is checked first, and a name listed twice is created once. Running the same list again won't create a form twice.
+- **One bad form doesn't stop the rest.** If one form fails, it's reported as an error and the others are still created.
+- **Nothing made up.** Only the forms and questions in your list are created. If the company name matches more than one company, it stops and asks for the company ID instead.
 
 ## Works with
 
@@ -22,78 +34,65 @@ You can also use it to **copy** forms from one portal to another: read the forms
 
 ## What you need
 
-- AutomationAI
-- The **CloudRadial UCP Assistant** agent, imported into AutomationAI
-- The CloudRadial content extension, installed and connected
+- AutomationAI, with a runner
+- Your CloudRadial API keys saved on the runner as `CloudRadial-BaseUrl`, `CloudRadial-PublicKey` and `CloudRadial-PrivateKey` (the same keys other CloudRadial workflows use)
 
 ## Set it up
 
-**Once, in AutomationAI:**
-
-1. If you don't have it yet, import the [CloudRadial UCP Assistant agent](https://github.com/cloudradial/Automations/tree/main/cloudradial-ucp) on **Agents > Custom > Import**.
-2. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/import-service-catalog/v1.0.0).
-3. Go to **Workflows > Import** and upload it.
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/blob/main/import-service-catalog/import-service-catalog.yml).
+2. Go to **Workflows > Import** and upload it.
+3. Open the **Find existing catalog items** and **Create catalog item** steps. Under **Company**, pick the company whose runner keys should be used, then save.
 4. Click **Publish**, then **Deploy**.
+5. Open the workflow and run it from **Test** with the company name and your list of forms. The technical details show the exact format.
 
-**Each time you want to load forms:**
-
-1. Open the workflow and click **Test**.
-2. Enter the client company, then each form with its name, category and questions. Descriptions, answer choices and placeholder text are optional (the technical details show the format).
-3. Approve each form and question in your **Inbox**.
-
-**Test it.** Load one simple form into a test company such as Contoso, approve it, and check it shows up in that portal's service catalog.
+**Test it.** Run it for a test company with one new form and one whose name already exists, and check that only the new one appears on its Request Service page.
 
 ## Need more detail?
 
-The [technical details](https://github.com/cloudradial/Automations/tree/main/import-service-catalog#technical-details) show the full list format and how the workflow and agent fit together.
+See the [technical details](https://github.com/cloudradial/Automations/tree/main/import-service-catalog#technical-details) for the input format and how the workflow is built.
 
 ---
 
 ## Technical details
 
-**Formerly:** Service Catalog export/import script | **Marketplace ID:** AAI-00003 | **Type:** Workflow (runs the CloudRadial UCP Assistant agent) | **Version:** 1.0.0
+**Formerly:** Service Catalog export/import script | **Marketplace ID:** AAI-00003 | **Type:** Workflow | **Version:** 2.0.0
 
 ## Files
-
-Each version is published as a release, with this automation's `.yml` file(s) attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/import-service-catalog/v1.0.0).
-
-**Import in this order.** A workflow can't find its agent until the agent is imported.
-
-1. Import the **CloudRadial UCP Assistant** agent, [`cloudradial-ucp.agent.yml`](https://github.com/cloudradial/Automations/blob/main/cloudradial-ucp/cloudradial-ucp.agent.yml) from [Run Portal Admin Tasks by Asking](https://github.com/cloudradial/Automations/tree/main/cloudradial-ucp), on **Agents → Custom → Import** (skip this if it's already installed).
-2. Import [`import-service-catalog.yml`](https://github.com/cloudradial/Automations/blob/main/import-service-catalog/import-service-catalog.yml) on **Workflows → Import**.
 
 | What | Link |
 |---|---|
 | View `import-service-catalog.yml` | [GitHub](https://github.com/cloudradial/Automations/blob/main/import-service-catalog/import-service-catalog.yml) |
-| Download `import-service-catalog.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/import-service-catalog/v1.0.0) |
-| Needs the agent | [CloudRadial UCP Assistant](https://github.com/cloudradial/Automations/tree/main/cloudradial-ucp) |
 | All files in this automation | [import-service-catalog](https://github.com/cloudradial/Automations/tree/main/import-service-catalog) |
 | Change history | [Commits](https://github.com/cloudradial/Automations/commits/main/import-service-catalog) |
 | Marketplace listing | [AAI-00003](https://automations.cloudradial.com/marketplace/AAI-00003) |
 
 ## How it works
 
-Create service-catalog items and their questions in a CloudRadial portal from a list, without the old export/import script. A thin **workflow** hands the list to the **CloudRadial UCP Assistant** agent, which skips catalog items that already exist by subject and creates the rest (and their questions) approval-gated.
+`Start → Read catalog items → Find existing catalog items → Create catalog item (For Each) → Summarize → End`
 
-`Start → Read catalog items (validate the run input) → Create catalog items (Agent node running cloudradial-ucp-assistant) → End`. The agent creates each catalog item, then its questions against the new catalog id; it searches by subject first, so re-runs don't duplicate.
+| Step | Type | What it does |
+|---|---|---|
+| Read catalog items | PowerShell | Validates the run input and normalises each item and its questions (default question type, `order` in steps of 10, pipe-separated options turned into a comma list). |
+| Find existing catalog items | PowerShell | Resolves `companyName` to a company ID (if needed), pages through the company's catalog items (`/v2/odata/catalog`, 200 at a time), and splits the list into `toCreate` and `skipped`. Read-only. |
+| Create catalog item | For Each (PowerShell body) | One `POST /v2/catalog` per item (with `catalogUsage`, `groups`, `icon` and `selectText`), then one `POST /v2/catalogquestion` per question. A failed item is recorded as an error and the loop continues. |
+| Summarize | PowerShell | Combines the loop results with the skipped list into counts and a one-line summary. |
 
-## Install / run
-
-1. Import the agent first: [`cloudradial-ucp/`](https://github.com/cloudradial/Automations/tree/main/cloudradial-ucp) on **Agents → Custom → Import** (slug `cloudradial-ucp-assistant`).
-2. Make sure the **`cloudradial-v2-content`** extension is installed and connected.
-3. On **Workflows → Import**, upload `import-service-catalog.yml`, then **Publish** and **deploy** it to your runner.
-4. Run it from **Test** with the input below.
+Version 1 handed the whole list to an agent in a single node, with an approval for every form and question. Long lists could hit the agent's turn limit before finishing, so version 2 splits the work into separate steps and does each create in its own loop iteration.
 
 ## Input
 
 ```json
-{"companyName":"Acme Ltd","catalogs":[{"subject":"New Laptop Request","category":"Hardware","shortDescription":"Request a new laptop","questions":[{"label":"Preferred model","placeholder":"e.g. Dell 5570"},{"label":"Justification"}]}]}
+{"companyName":"Acme Ltd","catalogs":[{"subject":"New Laptop Request","category":"Hardware","shortDescription":"Request a new laptop","questions":[{"label":"Preferred model","placeholder":"e.g. Dell 5570"},{"label":"Justification","type":"MemoField"}]}]}
 ```
 
-Pass `companyName` **or** `companyId`. Each catalog item needs `subject` and `category`; `description`, `shortDescription`, and a `questions` array are optional. Each question needs a `label`; `options` (pipe-separated), `placeholder`, `defaultValue` are optional.
+Pass `companyName` **or** `companyId`. Each catalog item needs `subject` and `category`. Optional per item:
+
+- `shortDescription`, `description`, `icon` (Font Awesome class, default `fa fa-file-text-o`)
+- `catalogUsage`: `Request` (default, shows on **Request Service**) or `Problem` (shows on **Report a Problem**)
+- `groups`: comma-separated portal groups that can see the form (default `Everyone`)
+- `questions`: each needs a `label`. `type` is one of `TextField`, `MemoField`, `DateField`, `MultiChoiceDropdown`, `MultiChoiceField`, `MultiSelectField` (default `MultiChoiceDropdown` when `options` are given, otherwise `TextField`). `options` (pipe- or comma-separated), `placeholder`, `defaultValue` and `isRequired` are optional.
 
 ## Notes
 
-- Every create is **approval-gated** (`autoApprove: false`). An item with many questions means several approvals.
-- To **copy** a catalog between portals, read it from the source with the content extension first, then feed that JSON here.
-- **Requires:** AutomationAI + the CloudRadial UCP Assistant agent + the `cloudradial-v2-content` extension.
+- Forms are created as soon as the run reaches them; there is no approval step. Test with a small list first.
+- **Requires:** AutomationAI + runner secrets `CloudRadial-BaseUrl`, `CloudRadial-PublicKey`, `CloudRadial-PrivateKey`.

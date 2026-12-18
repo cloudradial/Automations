@@ -2,6 +2,14 @@
 
 Outages, security incidents and tickets that block many people are raised to the right priority as soon as they arrive, with the reasoning on the ticket. A possible P1 goes to a dispatcher to decide.
 
+## See it in action
+
+![A confirmed run scores a demo ConnectWise ticket 45 (high), sets it to Priority 2 and adds the score as an internal note](media/demo.gif)
+
+| The run result | The ticket in ConnectWise | The internal note |
+|---|---|---|
+| ![Run result: score 45, high, priority set from Priority 3 - Normal Response to Priority 2 - Quick Response, one internal note written](media/01-run-result.png) | ![ConnectWise ticket for Meridian Consulting on the Test Board, now at Priority 2 - Quick Response](media/02-ticket-priority.png) | ![The internal note with the score breakdown and the priority-scoring marker](media/03-internal-note.png) |
+
 ## What happens
 
 When a new ticket comes in, the automation scores it using fixed rules, with no AI. It looks for words that mean something is down or compromised, that someone can't work, or that it's urgent. It counts how many people are affected, and checks whether the company or contact is on your VIP list and which service tier the company is on. Simple requests and questions score lower.
@@ -25,7 +33,8 @@ ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk. It uses each
 - **ConnectWise PSA:** if your PSA account can't list priorities, it sets impact and urgency instead and lets your board's priority matrix choose.
 - **HaloPSA:** expects the standard Critical to Low priorities.
 - **Syncro and Zendesk:** have only high, normal and low.
-- **ConnectWise, HaloPSA, Kaseya BMS and Syncro:** setting the priority hasn't been proven on a live PSA yet. Watch one run on your PSA before letting it make changes on its own.
+- **ConnectWise PSA:** setting the priority was proven live on a ConnectWise sandbox on 2026-12-18 (preview, then a confirmed run on a demo ticket).
+- **HaloPSA, Kaseya BMS and Syncro:** setting the priority hasn't been proven on a live PSA yet. Watch one run on your PSA before letting it make changes on its own.
 
 ## What you need
 
@@ -211,8 +220,8 @@ It accepts a flat JSON body, the CloudRadial `{Ticket: {...}, Company: {...}}` s
 
 - **Already proven by the shared library:** reading the ticket and the internal note.
 - **Shared with `New-PsaTicket`:** the priority matching (`$PsaState.PriorityPatterns`), including the ConnectWise impact and urgency fallback.
+- **Proven live on a ConnectWise sandbox (2026-12-18):** patching priority on an existing ConnectWise ticket, and the internal note. ConnectWise answered the note with a redirect; the step read the ticket back, saw the note and did not send it twice. Set `CW-ApiUrl` to your API host (for example `api-na.myconnectwise.net`) so ConnectWise doesn't redirect every call.
 - **Marked `Unverified` in `src/psa-priority.ps1`:**
-  - patching priority on an existing ConnectWise ticket
   - HaloPSA `priority_id` on update
   - the Kaseya BMS priority lookup
   - the Syncro priority label

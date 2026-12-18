@@ -121,7 +121,7 @@ definition:
         if (-not $found) { Set-NodeOutput ([ordered]@{ empty = $false; rows = 0; fields = 0; byCompany = @(); message = 'Skipped: no single type to check.' }); return }
         $f = [uri]::EscapeDataString("flexibleAssetTypeId eq $typeId")
         $rows = Get-All '/v2/odata/flexibleasset' "`$filter=$f&`$select=id,companyId"
-        $fields = @(Get-All '/v2/odata/flexibleassetfield' "`$filter=$f&`$select=id").Count
+        $fields = (Get-All '/v2/odata/flexibleassetfield' "`$filter=$f&`$select=id").Count
         $by = @($rows | Group-Object companyId | Sort-Object Count -Descending | ForEach-Object {
             $name = ''
             try { $name = [string]@((Invoke-RestMethod -Method Get -Uri "$base/v2/odata/company?`$filter=$([uri]::EscapeDataString("companyId eq $($_.Name)"))&`$select=name" -Headers $headers).value)[0].name } catch { }

@@ -2,6 +2,12 @@
 
 Every time a ticket moves to a status your client should know about, the requester gets a short, friendly update in plain words. Internal-only statuses stay quiet.
 
+## See it in action
+
+| What the run was given | The run result |
+|---|---|
+| ![Run input: a demo ConnectWise ticket moving from New to Waiting on Client](media/01-run-request.png) | ![Run result: the AI-written update for the requester, posted as a public note on the ticket](media/02-run-result.png) |
+
 ## What happens
 
 **A ticket changes status.** AI writes two to four plain sentences for the requester: what the new status means for them and what happens next. It's posted to the ticket as a public note, so your PSA emails it to the requester as usual.
@@ -173,6 +179,8 @@ The caller POSTs to the workflow's webhook URL with the secret in the **`X-Craut
 > Webhook secrets are stripped from this export, so the portal issues a new URL and secret on import. The step logic lives in `src/`: edit `detect.ps1`, `post.ps1`, `step.ps1` or the `write.*.txt` prompts, run `node src/build.js` (it pastes in `_shared/psa.ps1`), then `pwsh -NoProfile -File src/test.ps1` (strict mode, mocked PSAs, simulated AI answers). Never edit the `.yml` by hand.
 
 ### Not yet proven live
+
+**Proven on a ConnectWise sandbox (2026-12-18):** reading the ticket and its public notes, the AI update, and the public note on the Discussion tab. The demo ticket had no contact, so whether ConnectWise then emails the requester is still unchecked.
 
 - **The AI Prompt step's property names** (`promptTemplate`, `systemMessage`, `maxTokens`, `outputKey`, `model`) follow the Phishing Report Triage workflow and aren't confirmed by an export yet. The post step binds the **whole** AI output (`{{ nodes.write.output }}`) and finds the text in it, so a different output key still works.
 - **Whether the PSA emails the requester** for an API-added public note depends on each PSA's notification settings (for example ConnectWise's board email settings, Autotask notification templates, HaloPSA's outcome settings). Syncro public comments are sent with `do_not_email` off.

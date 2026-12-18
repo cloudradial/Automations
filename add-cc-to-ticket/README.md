@@ -2,6 +2,12 @@
 
 In your UCP portal, clients can copy a coworker on a ticket's email updates themselves. No call, no email to the help desk, no technician needed.
 
+## See it in action
+
+| What the run was given | The run result |
+|---|---|
+| ![Run input: a demo ConnectWise ticket, a demo address to add, technician_run and notify_cc set to false](media/01-run-request.png) | ![Run result: the address added to the ticket's CC list, the internal note written and no email sent](media/02-run-result.png) |
+
 ## What your clients see in the portal
 
 **When they open a ticket.** Any request form can ask for "Email of a coworker to keep updated". The client types a coworker's address, and that person is copied on the new ticket from the start.
@@ -260,7 +266,7 @@ Don't use `@TicketId` for the target ticket: it's the **new** ticket the form it
 
 ## Tested
 
-Mocked PSAs, Postmark and Graph, in strict mode (`src/test.ps1`, 163 checks), plus live runs on ConnectWise from a CloudRadial form Action on DV (2026-10-19, the form's own ticket).
+Mocked PSAs, Postmark and Graph, in strict mode (`src/test.ps1`, 163 checks), plus live runs on ConnectWise from a CloudRadial form Action on DV (2026-10-19, the form's own ticket) and a technician run on a ConnectWise sandbox with a demo client (2026-12-18, preview then one real run).
 
 - Adding a CC on ConnectWise, Autotask, HaloPSA, Kaseya BMS and Zendesk, including each PSA's request shape, keeping the CCs already on the ticket, the read-back, the internal note and the public note to the new CC (on the Discussion tab in ConnectWise, a public comment in Zendesk), and `notify_cc: false`.
 - Syncro refused with a plain sentence and no calls.

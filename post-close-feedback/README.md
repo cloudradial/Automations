@@ -2,6 +2,12 @@
 
 When a ticket closes, the requester gets a one-click satisfaction survey right on the ticket. Low scores reach your service manager by email the same day, with the comment and a link to the ticket. Top scores can be shared with the team as a kudos card in Microsoft Teams.
 
+## See it in action
+
+| What the run was given | The result |
+|---|---|
+| ![Run input: survey mode for a completed demo Autotask ticket, the demo requester and a placeholder survey page](media/01-run-request.png) | ![Result: the five one-click score links posted on the demo ticket as a public note, with survey_sent true](media/02-run-result.png) |
+
 ## What happens
 
 **A ticket closes.** The requester gets an email from your PSA asking "How did we do?", with one link per score from Excellent to Very poor. One click is all it takes.
@@ -217,6 +223,8 @@ The caller POSTs to the workflow's webhook URL with the secret in the **`X-Craut
 > Webhook secrets are stripped from this export, so the portal issues a new URL and secret on import. The step logic lives in `src/`: edit `parse.ps1`, `survey.ps1`, `route.ps1` or `step.ps1`, run `node src/build.js` (it pastes in `_shared/psa.ps1`, `_shared/cloudradial.ps1` and `_shared/postmark.ps1`), then `pwsh -NoProfile -File src/test.ps1` (strict mode, mocked PSAs, Postmark and CloudRadial). Never edit the `.yml` by hand.
 
 ### Not yet proven live
+
+**Proven on an Autotask sandbox (2026-12-18):** reading a completed ticket, a survey preview, posting the survey as a public note, and score mode (a 4 out of 5 written as an internal note, with no email and no kudos). Not tried on Autotask: a second survey run ("already sent"), the low-score email, kudos and whether Autotask emails the requester for the note. Autotask ticket numbers such as `T20261218.0013` are refused: pass the ticket's internal id.
 
 - `POST /v2/feedback`: the request shape is from the public v2 spec, but the meaning of `sentiment` and how the portal shows an API-created record aren't confirmed.
 - **Whether the PSA emails the requester** for an API-added public note, and whether a note on a closed ticket reopens it, depend on each PSA's settings (ConnectWise board email settings, Autotask notification templates, HaloPSA outcomes).

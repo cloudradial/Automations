@@ -2,6 +2,12 @@
 
 Once a week, your service manager gets one email listing every open ticket that has missed its SLA or is about to. Your team can catch up on late work before a client has to chase it.
 
+## See it in action
+
+| What the run was given | The result |
+|---|---|
+| ![Run input: one demo client, the report address, and short default SLA hours so the demo tickets count as late](media/01-run-request.png) | ![Result: 6 of 7 open demo tickets breached, the report emailed, with the counts and the ticket list](media/02-run-result.png) |
+
 ## What happens
 
 **Every week, one email.** It lists the late and nearly late tickets, grouped by client and then by technician, with the late ones first.
@@ -153,3 +159,7 @@ There's no `confirm` input because the workflow never changes anything.
 4. **Schedule it.** Add the `ServiceManager-Email` secret to the runner (a Routine sends no input, so this is where the address comes from), then add a **Routine** that runs the deployed version weekly, for example Monday 07:00. Every other setting uses its default.
 
 > Routines aren't part of an export, so attach the Routine after every import. The step logic lives in `src/`: edit `find.ps1` or `send.ps1`, run `node src/build.js` (it pastes `_shared/psa.ps1`, `_shared/psa-tickets.ps1` and `_shared/postmark.ps1` into the steps), then `pwsh -NoProfile -File src/test.ps1` (strict mode, mocked PSAs and Postmark). Never edit the `.yml` by hand. The ticket list, SLA and name lookups come from [`_shared/psa-tickets.ps1`](../_shared/), and the email from `_shared/postmark.ps1`.
+
+### Proven live
+
+**Proven on an Autotask sandbox (2026-12-18):** reading one demo client's open tickets, measuring them against short default SLA hours (`use_psa_sla: false`), and emailing the report through Postmark. The sandbox tickets have no Autotask SLA dates, so measuring by the PSA's own SLA hasn't been tried on Autotask. The stills show a placeholder address in place of the real recipient.

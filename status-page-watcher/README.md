@@ -2,6 +2,14 @@
 
 When Zoom, Microsoft, Google, Slack or another service your clients rely on has an outage, your clients hear it from you before they open a ticket. One automation checks the vendors' status pages every 10 minutes. A new incident alerts your technicians and tells the client in their portal and on their desktop. When it's fixed, the all-clear goes out the same way.
 
+## See it in action
+
+![A simulated Zoom outage posts a Service Status article in the client portal, then the all-clear marks it resolved](media/demo.gif)
+
+| The alert in the client portal | The all-clear | The run result |
+|---|---|---|
+| ![Service Status: Zoom article in the client Knowledge Base: Zoom is reporting a problem](media/01-service-alert-article.png) | ![Service Status: Zoom (resolved) article: Zoom has fixed the problem](media/02-resolved-article.png) | ![Run result: 3 new incidents announced, with banner, article and Signal sent for the client company](media/03-run-result.png) |
+
 ## What your clients see in the portal
 
 - **A banner** on the portal home page: "Zoom: Zoom is reporting a problem...".
@@ -56,7 +64,7 @@ Microsoft 365 | <client tenant id>
 
 The type is worked out from the URL: Atlassian Statuspage pages, Google Workspace, Slack, or any RSS or Atom feed.
 
-**Test it.** Run it with `"simulate": "Zoom"` and `"confirm": true`, then with `"simulateResolved": "Zoom"`. Simulated incidents are never remembered, so the test can be repeated.
+**Test it.** Run it with `"simulate": "Zoom"` and `"confirm": true`, then with `"simulateResolved": "Zoom"`. Simulated incidents are never remembered, so the test can be repeated. Real open incidents on the pages you check are announced in the same run, so point the test at a demo client (`broadcastCompanyIds`, `clientUserIds`) and at yourself (`notifyUserIds`).
 
 ## Need more detail?
 
@@ -105,4 +113,6 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/sta
 ## Notes
 
 - The webhook ships disabled. Run it from a Routine.
+- Each service has one banner and one Service Status article per client. When one incident for a service clears while another for the same service is still open, the banner is cleared and the article is marked resolved. The next run doesn't set them again, because the other incident was already announced.
+- Tested live on 2026-12-18 (media run, demo client only, technician Signal to one user): with only the Zoom page checked, a simulated Zoom outage plus two real open Zoom incidents were each announced (banner set, article published then updated, client and technician Signals sent). The simulated all-clear cleared the banner and marked the article resolved.
 - Tested live in the AutomationAI test tenant on 2026-11-19: all eight feeds read, a simulated Zoom outage set the banner, article and Signals, the all-clear cleared them, and the 10-minute Routine runs cleanly. Build with `node src/build.js`.

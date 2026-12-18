@@ -276,19 +276,39 @@ function Send-SwBroadcast { param($Payload)
     $null = Invoke-RestMethod -Method POST -Uri $url -Headers @{ 'X-Crauto-Webhook-Secret' = $sec } -ContentType 'application/json' -Body (ConvertTo-Json -InputObject $Payload -Depth 10 -Compress)
     return 'sent to Outage Broadcast'
 }
+# Another remembered incident for the same service that is still open (not this one, not being resolved this run,
+# not simulated). Used on resolve so the banner and article keep showing it instead of being cleared.
+function Get-SwStillOpen { param($i)
+    $svc = [string]$i.service
+    foreach ($k in @($state.Keys)) {
+        if ($k -eq [string]$i.key -or $k -match ':simulated-' -or $resolved -contains $k) { continue }
+        $s = $state[$k]; if ([string](Get-SwProp $s 's') -ine $svc) { continue }
+        $live = @($open | Where-Object { $_.key -eq $k }) | Select-Object -First 1
+        return [ordered]@{ key = $k; feed = [string](Get-SwProp $s 'f'); title = $(if ($live) { [string]$live.title } else { [string](Get-SwProp $s 't') }); update = $(if ($live) { [string]$live.update } else { '' }) }
+    }
+    return $null
+}
 function Send-SwClients { param($i, [string]$Kind, [string]$Message)
     $svc = [string]$i.service; $subject = "Service Status: $svc"; $out = @()
+    $still = if ($Kind -ne 'new') { Get-SwStillOpen $i } else { $null }
+    $state0 = if ($Kind -eq 'new') { 'new' } elseif ($still) { 'still' } else { 'resolved' }
+    $pageMsg = $Message; $sigMsg = $Message
+    if ($still) {
+        $pageMsg = "$($still.feed) is still reporting a problem: $($still.title). $(if ($still.update) { $still.update + ' ' })We're watching it and will update you when it's fixed. You don't need to report it."
+        $sigMsg = "One $svc problem is fixed: $($i.title). Still open: $($still.title). We'll update you when that's fixed too."
+    }
     foreach ($cid in $broadcastCompanyIds) {
-        $null = Invoke-Sw '/v2/token' 'POST' ([ordered]@{ companyId = $cid; token = $bannerToken; value = $(if ($Kind -eq 'new') { "$($svc): $Message" } else { '' }); type = 'String' })
+        $null = Invoke-Sw '/v2/token' 'POST' ([ordered]@{ companyId = $cid; token = $bannerToken; value = $(if ($state0 -ne 'resolved') { "$($svc): $pageMsg" } else { '' }); type = 'String' })
         $aid = $null
         try { $ar = Invoke-Sw "/v2/odata/article?$('$')filter=$([uri]::EscapeDataString("companyId eq $cid and startswith(subject,'$($subject.Replace("'", "''"))')"))"; $aid = (@(Get-SwProp $ar 'value') | Select-Object -First 1).articleId } catch { }
         $when = (Get-Date).ToUniversalTime().ToString('MMM d, h:mm tt') + ' UTC'
-        $art = [ordered]@{ companyId = $cid; subject = $(if ($Kind -eq 'new') { $subject } else { "$subject (resolved)" }); category = 'Service Status'; body = "<p>$([System.Net.WebUtility]::HtmlEncode($Message))</p><p>$(if ($Kind -eq 'new') { 'Posted' } else { 'Resolved' }) $when.</p>"; author = 'Service desk'; datePublished = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'); isFrontPage = ($Kind -eq 'new'); isFavorite = ($Kind -eq 'new') }
-        if ($aid) { $null = Invoke-Sw "/v2/article/$aid" 'PUT' $art } elseif ($Kind -eq 'new') { $null = Invoke-Sw '/v2/article' 'POST' $art }
-        $sb = [ordered]@{ companyIds = @($cid); priority = $(if ($Kind -eq 'new') { 1 } else { 0 }); title = $(if ($Kind -eq 'new') { "Service alert: $svc" } else { "Resolved: $svc" }); body = $Message.Substring(0, [Math]::Min(2000, $Message.Length)); expiresAt = (Get-Date).ToUniversalTime().AddDays(1).ToString('o'); dedupeKey = "statuswatcher-client-$cid-$($i.key)-$Kind-$((Get-Date).ToString('HHmmss'))" }
+        $live = ($state0 -ne 'resolved')
+        $art = [ordered]@{ companyId = $cid; subject = $(if ($live) { $subject } else { "$subject (resolved)" }); category = 'Service Status'; body = "<p>$([System.Net.WebUtility]::HtmlEncode($pageMsg))</p><p>$(@{ new = 'Posted'; still = 'Updated'; resolved = 'Resolved' }[$state0]) $when.</p>"; author = 'Service desk'; datePublished = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'); isFrontPage = $live; isFavorite = $live }
+        if ($aid) { $null = Invoke-Sw "/v2/article/$aid" 'PUT' $art } elseif ($live) { $null = Invoke-Sw '/v2/article' 'POST' $art }
+        $sb = [ordered]@{ companyIds = @($cid); priority = $(if ($Kind -eq 'new') { 1 } else { 0 }); title = $(@{ new = "Service alert: $svc"; still = "Update: $svc"; resolved = "Resolved: $svc" }[$state0]); body = $sigMsg.Substring(0, [Math]::Min(2000, $sigMsg.Length)); expiresAt = (Get-Date).ToUniversalTime().AddDays(1).ToString('o'); dedupeKey = "statuswatcher-client-$cid-$($i.key)-$Kind-$((Get-Date).ToString('HHmmss'))" }
         if ($clientUserIds.Count) { $sb.users = @($clientUserIds) }
         $null = Invoke-Sw '/v2/signalmessage' 'POST' $sb
-        $out += "company $($cid): banner $(if ($Kind -eq 'new') { 'set' } else { 'cleared' }), article $(if ($aid) { 'updated' } elseif ($Kind -eq 'new') { 'published' } else { 'none' }), Signal sent"
+        $out += "company $($cid): banner $(@{ new = 'set'; still = "kept for $($still.title)"; resolved = 'cleared' }[$state0]), article $(if ($aid) { 'updated' } elseif ($live) { 'published' } else { 'none' }), Signal sent"
     }
     return ($out -join '; ')
 }

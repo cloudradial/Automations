@@ -13,8 +13,8 @@ When Zoom, Microsoft, Google, Slack or another service your clients rely on has 
 ## What your clients see in the portal
 
 - **A banner** on the portal home page: "Zoom: Zoom is reporting a problem...".
-- **A pinned Service Status article** with the details, marked resolved when it's over.
-- **A Signal desktop notice:** "Service alert: Zoom", then "Resolved: Zoom".
+- **A pinned Service Status article** with the details, marked resolved when it's over. If one problem clears while another for the same service is still open, the banner and article switch to the open one.
+- **A Signal desktop notice:** "Service alert: Zoom", then "Resolved: Zoom" (or "Update: Zoom" while another Zoom problem is still open).
 
 ## What happens behind the scenes
 
@@ -39,7 +39,7 @@ Any portal. Signal needs to be turned on in your portal for the desktop notices.
 
 **Once, in AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/status-page-watcher/v1.0.0).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/status-page-watcher/v1.0.1).
 2. Go to **Workflows > Import** and upload it.
 3. Click **Publish**, then **Deploy**.
 4. Add a **Routine**: every 10 minutes, with this input (your partner company id, the user ids of the technicians to alert, and the client companies to tell):
@@ -74,14 +74,14 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/sta
 
 ## Technical details
 
-**Marketplace ID:** AAI-00083 | **Type:** Workflow (one PowerShell step, no AI), run every 10 minutes by a Routine | **Version:** 1.0.0
+**Marketplace ID:** AAI-00083 | **Type:** Workflow (one PowerShell step, no AI), run every 10 minutes by a Routine | **Version:** 1.0.1
 
 ## Files
 
 | What | Link |
 |---|---|
 | View `status-page-watcher.yml` | [GitHub](https://github.com/cloudradial/Automations/blob/main/status-page-watcher/status-page-watcher.yml) |
-| Download `status-page-watcher.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/status-page-watcher/v1.0.0) |
+| Download `status-page-watcher.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/status-page-watcher/v1.0.1) |
 | Step source and build script | [src/](https://github.com/cloudradial/Automations/tree/main/status-page-watcher/src) |
 
 ## Inputs
@@ -113,6 +113,6 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/sta
 ## Notes
 
 - The webhook ships disabled. Run it from a Routine.
-- Each service has one banner and one Service Status article per client. When one incident for a service clears while another for the same service is still open, the banner is cleared and the article is marked resolved. The next run doesn't set them again, because the other incident was already announced.
-- Tested live on 2026-12-18 (media run, demo client only, technician Signal to one user): with only the Zoom page checked, a simulated Zoom outage plus two real open Zoom incidents were each announced (banner set, article published then updated, client and technician Signals sent). The simulated all-clear cleared the banner and marked the article resolved.
+- Tested live on 2026-12-18 (media run, demo client only, technician Signal to one user): with only the Zoom page checked, a simulated Zoom outage plus two real open Zoom incidents were each announced (banner set, article published then updated, client and technician Signals sent). The simulated all-clear cleared the banner and marked the article resolved, even though the two real incidents were still open (fixed in 1.0.1).
+- Tested live on 2026-12-18 with 1.0.1 (demo client only, same inputs): with the two real Zoom incidents still open, a simulated Zoom outage set the banner and updated the article, then the simulated all-clear kept the banner and article on one of the real incidents and sent the client an "Update: Zoom" Signal instead of "Resolved". `src/test.ps1` covers the same cases offline.
 - Tested live in the AutomationAI test tenant on 2026-11-19: all eight feeds read, a simulated Zoom outage set the banner, article and Signals, the all-clear cleared them, and the 10-minute Routine runs cleanly. Build with `node src/build.js`.

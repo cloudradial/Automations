@@ -2,6 +2,12 @@
 
 The moment a new ticket arrives, your client gets a short, personal reply: their ticket number, when to expect a response and, when one fits, a help article to try while they wait.
 
+## See it in action
+
+| What the run was given | The run result |
+|---|---|
+| ![Run input: a new demo ConnectWise ticket with confirm set to true](media/01-run-request.png) | ![Run result: the acknowledgement posted as a public note, with the ticket number, a short personal paragraph and ConnectWise's own response target, plus the internal note](media/02-run-result.png) |
+
 ## What happens
 
 When a new ticket is created in your PSA, the client right away gets an email that:
@@ -195,6 +201,8 @@ It accepts a flat JSON body, the CloudRadial `{Ticket: {...}, Company: {...}}` s
 > Webhook secrets are stripped from this export, so the portal issues a new URL and secret on import. The step logic lives in `src/`: edit `gather.ps1`, `send.ps1` or the `judge.*.txt` prompts, then run `node src/build.js` (it pastes `_shared/psa.ps1`, `psa-tickets.ps1` and `cloudradial.ps1`) and `pwsh -NoProfile -File src/test.ps1`. Never edit the `.yml` by hand.
 
 ### Not yet proven live
+
+**Proven on a ConnectWise sandbox (2026-12-18):** reading the ticket and its contact email, the response target from the ticket's ConnectWise SLA, the AI paragraph, and both notes. A ticket with no contact email was refused with nothing sent, as designed. Articles were turned off for the run.
 
 - **Already proven by the shared library:** reading the ticket and notes, and the public and internal notes.
 - **SLA response targets:** they come from `Get-PsaTicketSla` in `_shared/psa-tickets.ps1`. Several of its fields carry `Unverified` comments there.

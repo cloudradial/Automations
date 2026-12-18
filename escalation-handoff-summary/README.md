@@ -2,6 +2,12 @@
 
 When a technician escalates or hands off a ticket, one click adds an internal note that sums it up for whoever picks it up: the problem, what was already tried and what happened, what's been ruled out, where it stands, and the next steps. Nobody has to reread forty notes, and the client doesn't have to explain it all again.
 
+## See it in action
+
+| What the technician sent | The run result |
+|---|---|
+| ![Run input: a demo ConnectWise ticket, the reason Outlook still crashing after repair, escalated to Tier 2](media/01-run-request.png) | ![Run result: the handoff summary with the problem, impact, what was tried, where it stands and next steps, added as an internal note](media/02-run-result.png) |
+
 ## What happens
 
 **A technician asks for it.** From ServiceAI, they run the **Escalation Handoff Summary** Action, or click a Quick Action labelled **Handoff summary**, optionally saying why it's being escalated and to whom.
@@ -147,6 +153,10 @@ By name only. The PSA names are the same as the catalog extensions, so one set s
 **ServiceAI Secrets manager:** `aai_escalation_handoff`, the workflow's webhook secret.
 
 **PSA permissions:** read tickets, notes and time entries, and add notes.
+
+## Tested
+
+Live on 2026-12-18 against a ConnectWise sandbox with a demo client: a preview (`addNote: false`), then one run that added the handoff note to the demo ticket. The redirect warnings in the result come from the sandbox's API address.
 
 ## Developing
 

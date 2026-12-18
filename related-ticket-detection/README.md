@@ -2,6 +2,12 @@
 
 When a new ticket comes in, your technician sees a note listing the same client's open tickets that describe the same issue. Duplicates get worked once, and outages get spotted early.
 
+## See it in action
+
+| What the technician sent | The run result |
+|---|---|
+| ![Run input: a new demo ConnectWise ticket, with ServiceAI's suggested related ticket and confirm set to true](media/01-run-request.png) | ![Run result: one related ticket found at 94% confidence, an internal note on the new ticket and a cross-reference note on the older one](media/02-run-result.png) |
+
 ## What happens
 
 **A new ticket arrives.** ServiceAI calls the automation as part of triage, or a technician asks for it in ServiceAI.
@@ -197,5 +203,7 @@ ServiceAI's Action Runs **Retry** (or a Routine running again) replays the reque
 > Webhook secrets are stripped from this export, so the portal issues a new URL and secret on import. The step logic lives in `src/`: edit `gather.ps1`, `write.ps1` or the `judge.*.txt` prompts, run `node src/build.js` (it pastes `_shared/psa.ps1`, `_shared/psa-tickets.ps1` and `_shared/plan.ps1` into the steps), then `pwsh -NoProfile -File src/test.ps1` (strict mode, mocked PSAs). Never edit the `.yml` by hand.
 
 ### Not yet proven live
+
+**Proven on a ConnectWise sandbox (2026-12-18):** reading the ticket, listing the company's open tickets, the AI match, the note on the new ticket and the cross-reference note on the older one. With no `relatedTicketIds`, the word-match shortlist missed the look-alike ticket ("Outlook keeps crashing..." against "Outlook closes when opening..."), so nothing was found.
 
 The ticket lists, ticket-number lookup, ticket links, devices and relations come from the shared `_shared/psa-tickets.ps1` and `_shared/psa.ps1`. Calls not yet in `reference/build-kit/PSA.md` carry an `Unverified` comment there saying what to check. The AI Prompt step's property names (`promptTemplate`, `systemMessage`, `maxTokens`, `outputKey`) follow the Phishing Report Triage workflow and are also unverified.

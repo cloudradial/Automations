@@ -2,6 +2,12 @@
 
 When a client questions an invoice, your account manager opens the ticket and finds the billing picture already there: what was billed, the time logged, and the agreements that covered it.
 
+## See it in action
+
+| What the technician sent | The run result |
+|---|---|
+| ![Run input: a demo ConnectWise ticket and the billing period December 2026](media/01-run-request.png) | ![Run result: the invoice context note for the demo client, with tickets opened, time logged, agreements and the AI summary](media/02-run-result.png) |
+
 ## What happens
 
 **A client asks about a bill.** ServiceAI triage spots that the ticket is about an invoice or a charge, and runs this automation. Your technicians can also run it themselves from a ServiceAI Quick Action called **Invoice context**.
@@ -194,5 +200,7 @@ ServiceAI's Action Runs **Retry** (or a Routine running again) replays the reque
 > Webhook secrets are stripped from this export, so the portal issues a new URL and secret on import. The step logic lives in `src/`: edit `gather.ps1`, `note.ps1` or the `summarize.*.txt` prompts, run `node src/build.js` (it pastes `_shared/psa.ps1` and `_shared/psa-tickets.ps1` into the steps), then `pwsh -NoProfile -File src/test.ps1` (strict mode, mocked PSAs). Never edit the `.yml` by hand.
 
 ### Not yet proven live
+
+**Proven on a ConnectWise sandbox (2026-12-18):** reading the ticket, the company's tickets, time entries and agreements for a period, and adding the note. The demo client had no time or agreements, so the `billableOption` values and invoice lookup are still unchecked.
 
 The ticket lists, time entries, agreements and invoices come from the shared `_shared/psa-tickets.ps1`. Calls not yet in `reference/build-kit/PSA.md` carry an `Unverified` or `Vendor docs` comment there saying what to check, notably the ConnectWise `billableOption` values, Autotask `TimeEntries` by ticket, the HaloPSA action time fields and invoice search, and every Kaseya BMS and Syncro time and contract call. The AI Prompt step's property names (`promptTemplate`, `systemMessage`, `maxTokens`, `outputKey`) follow the Phishing Report Triage workflow and are also unverified.

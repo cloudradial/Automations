@@ -2,6 +2,14 @@
 
 Before a prospect signs, give them their own CloudRadial portal company with a short, branded set of recommendations waiting in their Planner. It shows them what working with you looks like, and it needs nothing from them: no PSA record and no Microsoft 365 access.
 
+## See it in action
+
+![A run creates the prospect's company, adds their domain and puts four recommended cards on their Planner](media/demo.gif)
+
+| What the prospect sees in their Planner | The run result |
+|---|---|
+| ![Four recommended cards on the prospect's Planner board: Portal access, Microsoft 365 security baseline, Email security review and Managed Services proposal](media/01-prospect-planner.png) | ![Run result: success, the company was found and the four prospect Planner cards were added](media/02-run-result.png) |
+
 ## What your prospect sees in the portal
 
 Four recommended cards on their **Planner**, ready to walk through on the sales call:
@@ -29,15 +37,19 @@ Any UCP portal. No PSA or Microsoft 365 connection is needed.
 ## Set it up
 
 1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/prospect-portal-setup/v1.0.0).
-2. In AutomationAI, go to **Workflows > Import** and upload it. Click **Publish**, then **Deploy**.
-3. **Preview.** Open the workflow, click **Run** with the prospect's name and domain. Nothing changes: the result lists what it would create.
+2. In AutomationAI, go to **Workflows > Import** and upload it.
+3. Open the **Check CloudRadial and the PSA** and **Create the company and open the ticket** steps. Under **Company**, pick the company whose runner keys should be used, then save. (The step names are shared with New Client Onboarding; in this workflow neither step touches the PSA or opens a ticket.)
+4. Click **Publish**, then **Deploy**.
+5. **Preview.** Open the workflow, click **Run** with the prospect's name and domain. Nothing changes: the result lists what it would create.
 
    ```json
-   {"company_name": "Contoso Ltd", "primary_domain": "contoso.com", "company_group": "Prospects"}
+   {"company_name": "Contoso Ltd", "primary_domain": "contoso.com", "company_group": "Prospects", "include_m365": false}
    ```
 
-4. **Run it for real** with the same input plus `"confirm": true`.
-5. Open the prospect's Planner in the portal and check the four cards before the call.
+   Keep `"include_m365": false`. If you leave it out, the run also tries the Microsoft 365 baseline and adds a "skipped" warning, because a prospect hasn't connected Microsoft 365 yet. `company_group` must be a group that already exists in your portal; leave it out if you don't use one.
+
+6. **Run it for real** with the same input plus `"confirm": true`.
+7. Open the prospect's Planner in the portal and check the four cards before the call.
 
 ## Need more detail?
 
@@ -90,7 +102,7 @@ To set up the prospect in a different portal, store that portal's keys under an 
 | `account_manager`, `territory` | none | Set on the new CloudRadial company |
 | `company_id` | none | Use this existing CloudRadial company instead of finding or creating one |
 | `cloudradial_company` | empty (the shared CloudRadial secrets) | See the secrets section |
-| `include_m365` | `false` in the Test Input | `true` also previews the Microsoft 365 baseline (needs the `M365-*` secrets) |
+| `include_m365` | `true` when left out (`false` in the Test Input) | `true` also previews the Microsoft 365 baseline (needs the `M365-*` secrets). Pass `false` for a prospect. |
 | `steps` | `portal,landcards` | Add `planner`, `ticket` or `psa` to do more of New Client Onboarding in the same run |
 | `confirm` | `false` | `false`: preview only. `true`: make the changes. |
 
@@ -114,3 +126,4 @@ pwsh -NoProfile -File src/test.ps1    # strict-mode harness; the "prospect" chec
   - **Confirm:** created the test company with no PSA link, added the domain as its default, and added the four client-visible cards.
   - **Same confirm again:** found the company by its exact name, updated the same four cards, and created nothing new.
   - The first run's message read "linked to  company ." when there was no PSA; that is fixed here.
+- **Live, 2026-12-18 (media run, demo portal):** a confirm run for a demo prospect created the company with its domain as default and the four client-visible cards. A second confirm run with the same name found that company and kept exactly four cards (no duplicates). Leaving out `include_m365` made the first run try the Microsoft 365 baseline and add a "skipped" warning; passing `false` skipped it cleanly.

@@ -1,113 +1,242 @@
 automationsWorkflow: 1
 name: Remove Empty Flexible Asset Type
+description: Deletes one flexible asset type, only when no company has anything stored in it. Previews until confirm is true. PowerShell only, no AI.
 definition:
   schemaVersion: 1
   activities:
-    - id: start
-      name: Start
-      type: start
-      position:
-        x: 100
-        y: 100
-      properties:
-        webhookEnabled: false
-    - id: node-inputs
-      name: Run inputs
-      type: powershell-script
-      position:
-        x: 300
-        y: 100
-      properties:
-        script: |
-          # === NODE: Run inputs ===
-          # Reads the run input and writes the agent's request. The CloudRadial portal has no way to
-          # delete a flexible asset type, so this workflow asks the CloudRadial UCP Reporting agent to do it
-          # through the API - only when no company has a row in the type.
-          #   typeName - the flexible asset type to remove (default "ScalePad Assets", the single type
-          #              older ScalePad to CloudRadial Sync versions wrote to)
-          $ErrorActionPreference = 'Stop'
-          Set-StrictMode -Version Latest
-          function Get-Prop { param($o, $n) if ($null -eq $o) { return $null }; if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($n)) { return $o[$n] }; return $null }; $p = $o.PSObject.Properties[$n]; if ($p) { return $p.Value }; return $null }
-          $in = $null
-          try { $in = Get-NodeInput } catch { }
-          $t = Get-Prop $in 'trigger'; if ($null -ne $t) { $in = $t }
-          if ($in -is [string]) { $in = $(if ($in.Trim().StartsWith('{')) { $in | ConvertFrom-Json } else { $null }) }
+  - id: start
+    name: Start
+    type: start
+    position:
+      x: 100
+      y: 120
+    properties:
+      webhookEnabled: false
+  - id: node-inputs
+    name: Run inputs
+    type: powershell-script
+    position:
+      x: 300
+      y: 120
+    properties:
+      script: |-
+        # === Run inputs ===
+        # Removes ONE flexible asset type, and only when no company has anything stored in it.
+        # The portal has no button for this. Inputs:
+        #   typeName - exact name of the type to remove (default "ScalePad Assets")
+        #   confirm  - false (default): preview only. true: delete the type if it is empty.
+        $ErrorActionPreference = 'Stop'
+        function Get-Prop { param($o,$n) if($null -eq $o){return $null}; if($o -is [System.Collections.IDictionary]){ if($o.Contains($n)){return $o[$n]}; return $null }; $p=$o.PSObject.Properties[$n]; if($p){return $p.Value}; return $null }
+        $in = $null; try { $in = Get-NodeInput } catch { }
+        $t = Get-Prop $in 'trigger'; if ($null -ne $t) { $in = $t }
+        if ($in -is [string]) { $in = $(if ($in.Trim().StartsWith('{')) { $in | ConvertFrom-Json } else { $null }) }
+        $typeName = ([string](Get-Prop $in 'typeName')).Trim()
+        if (-not $typeName) { $typeName = 'ScalePad Assets' }
+        if ($typeName.Length -gt 200 -or $typeName -match "[`r`n]") { throw "typeName must be one flexible asset type name (200 characters or fewer)." }
+        $c = Get-Prop $in 'confirm'
+        $confirm = ($c -eq $true) -or ([string]$c -eq 'true')
+        Set-NodeOutput ([ordered]@{
+            typeName = $typeName; confirm = $confirm
+            message  = $(if ($confirm) { "Remove '$typeName' if it is empty." } else { "Preview: check whether '$typeName' could be removed. Nothing will change." })
+        })
+      timeoutSeconds: 60
+      retryCount: 0
+      parameters: []
+      aiExtensions: []
+      testInput: '{"typeName": "ScalePad Assets", "confirm": false}'
+  - id: node-find
+    name: Find the type
+    type: powershell-script
+    position:
+      x: 500
+      y: 120
+    properties:
+      script: |-
+        #  Secrets (runner Key Vault): CloudRadial-BaseUrl, CloudRadial-PublicKey, CloudRadial-PrivateKey.
+        $ErrorActionPreference = 'Stop'
+        function Get-Secret { param([string]$Name) Get-AzKeyVaultSecret -VaultName $env:RUNNER_KV_NAME -Name $Name -AsPlainText -ErrorAction SilentlyContinue }
+        $BaseUrl = Get-Secret 'CloudRadial-BaseUrl'; $PublicKey = Get-Secret 'CloudRadial-PublicKey'; $PrivateKey = Get-Secret 'CloudRadial-PrivateKey'
+        $missing = @(@{ n = 'CloudRadial-BaseUrl'; v = $BaseUrl }, @{ n = 'CloudRadial-PublicKey'; v = $PublicKey }, @{ n = 'CloudRadial-PrivateKey'; v = $PrivateKey } | Where-Object { [string]::IsNullOrWhiteSpace($_.v) } | ForEach-Object { $_.n })
+        if ($missing.Count) { $m = "Please add these secrets to your runner Key Vault and run again: $($missing -join ', ')"; Set-NodeOutput @{ status = 'error'; message = $m }; throw $m }
+        $base = $BaseUrl.TrimEnd('/')
+        $headers = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("${PublicKey}:${PrivateKey}")); Accept = 'application/json' }
+        function Get-All { param([string]$Path, [string]$Query)
+            $rows = New-Object System.Collections.Generic.List[object]; $skip = 0
+            while ($true) {
+                $r = Invoke-RestMethod -Method Get -Uri "$base$Path`?$Query&`$top=200&`$skip=$skip" -Headers $headers
+                $page = @($r.value); foreach ($x in $page) { $rows.Add($x) }
+                if ($page.Count -lt 200) { break }; $skip += 200
+                if ($skip -ge 20000) { throw "More than 20,000 rows; stopping to be safe." }
+            }
+            return ,$rows.ToArray()
+        }
 
-          $typeName = ([string](Get-Prop $in 'typeName')).Trim()
-          if (-not $typeName) { $typeName = 'ScalePad Assets' }
-          if ($typeName.Length -gt 200 -or $typeName -match "[`r`n]") { throw "typeName must be a single flexible asset type name (200 characters or fewer)." }
-          $quoted = $typeName.Replace("'", "''")
+        # === Find the type ===
+        $typeName = [string](Get-NodeInput -Name 'typeName')
+        $q = 'filter=' + [uri]::EscapeDataString("name eq '$($typeName.Replace("'", "''"))'")
+        $found = @((Invoke-RestMethod -Method Get -Uri "$base/v2/odata/flexibleassettype?`$$q" -Headers $headers).value)
+        if ($found.Count -eq 0) {
+            Set-NodeOutput ([ordered]@{ found = $false; typeId = 0; message = "No flexible asset type is named exactly '$typeName'. Nothing to remove." }); return
+        }
+        if ($found.Count -gt 1) {
+            Set-NodeOutput ([ordered]@{ found = $false; typeId = 0; message = "$($found.Count) types are named '$typeName' (ids $((@($found | ForEach-Object { $_.id })) -join ', ')). Nothing was removed; rename one and run again." }); return
+        }
+        Set-NodeOutput ([ordered]@{ found = $true; typeId = [int]$found[0].id; message = "Found '$typeName' (id $($found[0].id))." })
+      timeoutSeconds: 120
+      retryCount: 0
+      parameters:
+      - name: typeName
+        expression: '{{ nodes.node-inputs.output.typeName }}'
+      aiExtensions: []
+  - id: node-check
+    name: Check it is empty
+    type: powershell-script
+    position:
+      x: 700
+      y: 120
+    properties:
+      script: |-
+        #  Secrets (runner Key Vault): CloudRadial-BaseUrl, CloudRadial-PublicKey, CloudRadial-PrivateKey.
+        $ErrorActionPreference = 'Stop'
+        function Get-Secret { param([string]$Name) Get-AzKeyVaultSecret -VaultName $env:RUNNER_KV_NAME -Name $Name -AsPlainText -ErrorAction SilentlyContinue }
+        $BaseUrl = Get-Secret 'CloudRadial-BaseUrl'; $PublicKey = Get-Secret 'CloudRadial-PublicKey'; $PrivateKey = Get-Secret 'CloudRadial-PrivateKey'
+        $missing = @(@{ n = 'CloudRadial-BaseUrl'; v = $BaseUrl }, @{ n = 'CloudRadial-PublicKey'; v = $PublicKey }, @{ n = 'CloudRadial-PrivateKey'; v = $PrivateKey } | Where-Object { [string]::IsNullOrWhiteSpace($_.v) } | ForEach-Object { $_.n })
+        if ($missing.Count) { $m = "Please add these secrets to your runner Key Vault and run again: $($missing -join ', ')"; Set-NodeOutput @{ status = 'error'; message = $m }; throw $m }
+        $base = $BaseUrl.TrimEnd('/')
+        $headers = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("${PublicKey}:${PrivateKey}")); Accept = 'application/json' }
+        function Get-All { param([string]$Path, [string]$Query)
+            $rows = New-Object System.Collections.Generic.List[object]; $skip = 0
+            while ($true) {
+                $r = Invoke-RestMethod -Method Get -Uri "$base$Path`?$Query&`$top=200&`$skip=$skip" -Headers $headers
+                $page = @($r.value); foreach ($x in $page) { $rows.Add($x) }
+                if ($page.Count -lt 200) { break }; $skip += 200
+                if ($skip -ge 20000) { throw "More than 20,000 rows; stopping to be safe." }
+            }
+            return ,$rows.ToArray()
+        }
 
-          $request = "Remove the CloudRadial flexible asset type named exactly '$typeName' (OData filter: name eq '$quoted'), but only if no company has any flexible asset in it. Follow the steps in your goal."
-          Set-NodeOutput ([ordered]@{
-              request = $request; typeName = $typeName
-              message = "Run inputs: remove the flexible asset type '$typeName' if it is empty."
-          })
-        timeoutSeconds: 60
-        retryCount: 0
-        # No binding: this step receives the run's Trigger input (empty is fine - the default applies).
-        parameters: []
-        aiExtensions: []
-        testInput: |-
-          {"typeName": "ScalePad Assets"}
-    - id: node-agent
-      name: Remove the type if empty
-      type: agent
-      position:
-        x: 520
-        y: 100
-      properties:
-        # Runs the CloudRadial UCP Reporting agent (import cloudradial-ucp-reporting/ first - it needs
-        # the cloudradial-v2-compliance extension). The goal limits this run to one delete, and only
-        # of an empty type; autoApprove false makes that delete wait in the Inbox for approval.
-        agentSlug: cloudradial-ucp-reporting
-        goal: |
-          Write one short sentence before each tool call, and never send an empty message.
+        # === Check it is empty in every company ===
+        $found = [string](Get-NodeInput -Name 'found') -eq 'True'
+        $typeId = [int](Get-NodeInput -Name 'typeId')
+        if (-not $found) { Set-NodeOutput ([ordered]@{ empty = $false; rows = 0; fields = 0; byCompany = @(); message = 'Skipped: no single type to check.' }); return }
+        $f = [uri]::EscapeDataString("flexibleAssetTypeId eq $typeId")
+        $rows = Get-All '/v2/odata/flexibleasset' "`$filter=$f&`$select=id,companyId"
+        $fields = (Get-All '/v2/odata/flexibleassetfield' "`$filter=$f&`$select=id").Count
+        $by = @($rows | Group-Object companyId | Sort-Object Count -Descending | ForEach-Object {
+            $name = ''
+            try { $name = [string]@((Invoke-RestMethod -Method Get -Uri "$base/v2/odata/company?`$filter=$([uri]::EscapeDataString("companyId eq $($_.Name)"))&`$select=name" -Headers $headers).value)[0].name } catch { }
+            [ordered]@{ companyId = [int]$_.Name; company = $name; rows = $_.Count } })
+        $empty = ($rows.Count -eq 0)
+        $msg = if ($empty) { "The type is empty in every company ($fields field(s) defined)." } else { "$($rows.Count) row(s) still stored in $($by.Count) compan$(if ($by.Count -eq 1) {'y'} else {'ies'}). It will not be deleted." }
+        Set-NodeOutput ([ordered]@{ empty = $empty; rows = $rows.Count; fields = $fields; byCompany = $by; message = $msg })
+      timeoutSeconds: 600
+      retryCount: 0
+      parameters:
+      - name: found
+        expression: '{{ nodes.node-find.output.found }}'
+      - name: typeId
+        expression: '{{ nodes.node-find.output.typeId }}'
+      aiExtensions: []
+  - id: node-delete
+    name: Delete if empty
+    type: powershell-script
+    position:
+      x: 900
+      y: 120
+    properties:
+      script: |-
+        #  Secrets (runner Key Vault): CloudRadial-BaseUrl, CloudRadial-PublicKey, CloudRadial-PrivateKey.
+        $ErrorActionPreference = 'Stop'
+        function Get-Secret { param([string]$Name) Get-AzKeyVaultSecret -VaultName $env:RUNNER_KV_NAME -Name $Name -AsPlainText -ErrorAction SilentlyContinue }
+        $BaseUrl = Get-Secret 'CloudRadial-BaseUrl'; $PublicKey = Get-Secret 'CloudRadial-PublicKey'; $PrivateKey = Get-Secret 'CloudRadial-PrivateKey'
+        $missing = @(@{ n = 'CloudRadial-BaseUrl'; v = $BaseUrl }, @{ n = 'CloudRadial-PublicKey'; v = $PublicKey }, @{ n = 'CloudRadial-PrivateKey'; v = $PrivateKey } | Where-Object { [string]::IsNullOrWhiteSpace($_.v) } | ForEach-Object { $_.n })
+        if ($missing.Count) { $m = "Please add these secrets to your runner Key Vault and run again: $($missing -join ', ')"; Set-NodeOutput @{ status = 'error'; message = $m }; throw $m }
+        $base = $BaseUrl.TrimEnd('/')
+        $headers = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("${PublicKey}:${PrivateKey}")); Accept = 'application/json' }
+        function Get-All { param([string]$Path, [string]$Query)
+            $rows = New-Object System.Collections.Generic.List[object]; $skip = 0
+            while ($true) {
+                $r = Invoke-RestMethod -Method Get -Uri "$base$Path`?$Query&`$top=200&`$skip=$skip" -Headers $headers
+                $page = @($r.value); foreach ($x in $page) { $rows.Add($x) }
+                if ($page.Count -lt 200) { break }; $skip += 200
+                if ($skip -ge 20000) { throw "More than 20,000 rows; stopping to be safe." }
+            }
+            return ,$rows.ToArray()
+        }
 
-          Remove ONE CloudRadial flexible asset type, named exactly as in the request, and only if it
-          is empty. Use only the flexible asset tools (cr_list_flexible_asset_type,
-          cr_list_flexible_asset, cr_list_flexible_asset_field, cr_delete_flexible_asset_type). Never
-          call any other create, update, patch or delete tool, and never delete a flexible asset,
-          a field, or a different type.
-
-          1. Find the type: cr_list_flexible_asset_type with the OData filter from the request
-             (name eq '...'). If there is no match, stop and say there is nothing to remove. If
-             there is more than one match, stop and list their ids - do not choose one.
-          2. Check it is empty in EVERY company: cr_list_flexible_asset with filter
-             flexibleAssetTypeId eq <id> and select id,companyId. If it returns any row, stop: do
-             not delete. Report how many rows each companyId still has, and say to run the ScalePad
-             to CloudRadial Sync for those companies first (it moves rows to a type per kind of
-             device), then run this workflow again.
-          3. Only when step 2 returned no rows: call cr_delete_flexible_asset_type with that id.
-             If the delete is refused, report the exact error and stop - do not try another way.
-          4. After a delete, call cr_list_flexible_asset_type with the same filter once more to
-             confirm the type is gone.
-
-          Finish with a plain answer: the type name and id, the rows found, and whether it was
-          deleted, would be deleted (dry run), was left in place, or the delete failed and why.
-          Put the delete (done or proposed) in actions.
-        allowedExtensions:
-          - cloudradial-v2-compliance
-        model: ""
-        timeoutSeconds: 600
-        # false = the delete waits in the Inbox until you approve it.
-        autoApprove: false
-        # Pre-bound to the Run inputs step - nothing to map after import.
-        inputBindingsJson: '{"request":"{{ nodes.node-inputs.output.request }}"}'
-    - id: end
-      name: End
-      type: end
-      position:
-        x: 740
-        y: 100
+        # === Delete the type (only if empty and confirm is true) ===
+        $typeName = [string](Get-NodeInput -Name 'typeName')
+        $confirm  = [string](Get-NodeInput -Name 'confirm') -eq 'True'
+        $found    = [string](Get-NodeInput -Name 'found') -eq 'True'
+        $typeId   = [int](Get-NodeInput -Name 'typeId')
+        $empty    = [string](Get-NodeInput -Name 'empty') -eq 'True'
+        $rows     = [int](Get-NodeInput -Name 'rows')
+        $by       = Get-NodeInput -Name 'byCompany'
+        if ($by -is [string]) { $by = $(if ($by.Trim().StartsWith('[')) { $by | ConvertFrom-Json } else { @() }) }
+        $by = @($by | Where-Object { $null -ne $_ })
+        $out = [ordered]@{ type = $typeName; typeId = $typeId; rows = $rows; byCompany = $by }
+        if (-not $found) {
+            $out.status = 'nothing_to_remove'; $out.message = [string](Get-NodeInput -Name 'findMessage')
+        } elseif (-not $empty) {
+            $list = ($by | ForEach-Object { "$(if ($_.company) { $_.company } else { "company $($_.companyId)" }): $($_.rows)" }) -join '; '
+            $out.status = 'left_in_place'
+            $out.message = "'$typeName' was left in place: $rows row(s) still use it ($list). Move or remove those rows first, for example by running the ScalePad to CloudRadial Sync again, then run this again."
+        } elseif (-not $confirm) {
+            $out.status = 'pending_confirmation'
+            $out.message = "Preview: '$typeName' (id $typeId) is empty and would be deleted. Run again with `"confirm`": true to delete it."
+        } else {
+            try {
+                Invoke-RestMethod -Method Delete -Uri "$base/v2/flexible-asset-type/$typeId" -Headers $headers | Out-Null
+            } catch {
+                $out.status = 'error'; $out.message = "CloudRadial refused to delete '$typeName' (id $typeId): $($_.Exception.Message)"
+                Set-NodeOutput $out; throw $out.message
+            }
+            $q = 'filter=' + [uri]::EscapeDataString("id eq $typeId")
+            $still = @((Invoke-RestMethod -Method Get -Uri "$base/v2/odata/flexibleassettype?`$$q" -Headers $headers).value).Count
+            if ($still -gt 0) { $out.status = 'error'; $out.message = "The delete returned OK but '$typeName' is still listed."; Set-NodeOutput $out; throw $out.message }
+            $out.status = 'deleted'; $out.message = "Deleted '$typeName' (id $typeId). It no longer appears under Infrastructure."
+        }
+        Set-NodeOutput $out
+      timeoutSeconds: 120
+      retryCount: 0
+      parameters:
+      - name: typeName
+        expression: '{{ nodes.node-inputs.output.typeName }}'
+      - name: confirm
+        expression: '{{ nodes.node-inputs.output.confirm }}'
+      - name: found
+        expression: '{{ nodes.node-find.output.found }}'
+      - name: typeId
+        expression: '{{ nodes.node-find.output.typeId }}'
+      - name: findMessage
+        expression: '{{ nodes.node-find.output.message }}'
+      - name: empty
+        expression: '{{ nodes.node-check.output.empty }}'
+      - name: rows
+        expression: '{{ nodes.node-check.output.rows }}'
+      - name: byCompany
+        expression: '{{ nodes.node-check.output.byCompany }}'
+      aiExtensions: []
+  - id: end
+    name: End
+    type: end
+    position:
+      x: 1100
+      y: 120
   connections:
-    - source: start
-      target: node-inputs
-      sourceHandle: null
-    - source: node-inputs
-      target: node-agent
-      sourceHandle: null
-    - source: node-agent
-      target: end
-      sourceHandle: null
+  - source: start
+    target: node-inputs
+    sourceHandle: null
+  - source: node-inputs
+    target: node-find
+    sourceHandle: null
+  - source: node-find
+    target: node-check
+    sourceHandle: null
+  - source: node-check
+    target: node-delete
+    sourceHandle: null
+  - source: node-delete
+    target: end
+    sourceHandle: null
   startActivityId: start

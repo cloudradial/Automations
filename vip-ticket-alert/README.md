@@ -205,7 +205,7 @@ The triage AI decides when to call the Action, so it may call it for a company t
 
 ### Not yet proven live
 
-**Previewed on an Autotask sandbox (2026-12-18):** reading the ticket, matching the company id against the `vip_list` input, and building the alert with an Autotask ticket link. Only a preview ran, so the email, the internal note and the check for an earlier alert are still unproven on Autotask. Autotask ticket numbers such as `T20261218.0012` are refused: pass the ticket's internal id.
+**Proven on an Autotask sandbox (2026-12-18):** reading the ticket, matching the company id against the `vip_list` input, building the alert with an Autotask ticket link, sending it through Postmark and writing the internal note. A preview first, then one real run. A second alert for the same ticket, which the note check should stop, hasn't been tried on Autotask. Autotask ticket numbers such as `T20261218.0012` are refused: pass the ticket's internal id.
 
 - The ticket notes read (`Get-PsaTicketNotes` in `_shared/psa.ps1`) for Autotask and HaloPSA, and the built-in ticket links for ConnectWise, Autotask, HaloPSA and Syncro. Each one is marked `Unverified` in the shared source. Set the `PSA-TicketUrlTemplate` secret if the link is wrong.
 - The ServiceAI Triage body: the Action's `{{variable}}` placeholders are filled by the triage AI. Check the first call in **Action Runs**.

@@ -1,7 +1,7 @@
 # === NODE: Read the setup ===
-# Checks the run input and turns it into one request for the CloudRadial UCP Assistant. Fails closed:
+# Checks the run input and turns it into one setup plan for the steps after it. Fails closed:
 # a missing company name, a bad email or domain, or more than the per-run limits stops the run before
-# the agent starts, so nothing is half created. Run input (companyName or company_id is required):
+# anything is read or created, so nothing is half created. Run input (companyName or company_id is required):
 #   companyName, domain, companyGroup, accountManager, territory, psaIdentifier, psaKey,
 #   company_id   an existing CloudRadial company to add the rest to (for example one New Client
 #                Onboarding just created). The company itself is then never created or changed,
@@ -10,11 +10,12 @@
 #   tokens       [{"token","value"}] or {"Token":"value"}   up to 5
 #   requestForms [{"subject","category","description"}]     up to 3
 #   menuTiles    [{"name","url","category"}]                 up to 3
+#   confirm      false (default): preview only, nothing is created. true: create what the plan lists.
 $ErrorActionPreference = 'Stop'
 function Get-Prop { param($o, $n) if ($null -eq $o) { return $null }; if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($n)) { return $o[$n] }; return $null }; $p = $o.PSObject.Properties[$n]; if ($p) { return $p.Value }; return $null }
 function Get-Text { param($o, $n) $v = Get-Prop $o $n; if ($null -eq $v) { return '' }; return ([string]$v).Trim() }
 function Get-Pairs { param($o) if ($o -is [System.Collections.IDictionary]) { return @($o.Keys | ForEach-Object { @{ Name = [string]$_; Value = $o[$_] } }) }; return @($o.PSObject.Properties | ForEach-Object { @{ Name = $_.Name; Value = $_.Value } }) }
-function Stop-Setup { param([string]$Msg) Set-NodeOutput ([ordered]@{ status = 'rejected'; message = $Msg; request = ''; companyName = '' }); throw $Msg }
+function Stop-Setup { param([string]$Msg) Set-NodeOutput ([ordered]@{ status = 'rejected'; message = $Msg; planJson = ''; companyName = ''; confirm = $false }); throw $Msg }
 
 $in = Get-NodeInput
 $t = Get-Prop $in 'trigger'; if ($null -ne $t) { $in = $t }
@@ -74,21 +75,18 @@ if ($problems.Count) { Stop-Setup ("The setup wasn't started: " + ($problems -jo
 
 $plan = [ordered]@{ company = $company; existingCompanyId = $existingId; domain = $domain; companyGroup = $group; users = @($users); tokens = @($tokens); requestForms = @($forms); menuTiles = @($menus) }
 $planJson = ConvertTo-Json -InputObject $plan -Depth 6 -Compress
+$c = Get-Prop $in 'confirm'
+$confirm = ($c -eq $true) -or ([string]$c -eq 'true')
 $label = if ($existingId) { "existing company $existingId" + $(if ($company.name) { " ('$($company.name)')" } else { '' }) } else { "the company '$($company.name)'" }
 $parts = @()
 if (-not $existingId) { $parts += $label }
 if ($domain) { $parts += "default domain $domain" }
 if ($group) { $parts += "membership of the company group '$group'" }
 foreach ($k in @('users', 'tokens', 'requestForms', 'menuTiles')) { if ($counts[$k]) { $parts += "$($counts[$k]) $k" } }
-if ($existingId) {
-    if (-not $parts.Count) { Stop-Setup "Nothing to add to company $existingId. Send at least one of domain, companyGroup, users, tokens, requestForms or menuTiles." }
-    $request = "Add to the existing CloudRadial company $existingId from this plan. Follow SETTING UP A NEW COMPANY in your instructions with existingCompanyId: never create or change the company itself, create only what the plan lists, and leave out any empty field. Plan (JSON): $planJson"
-    $message = "Ready to add to $label" + ': ' + ($parts -join ', ') + '.'
-} else {
-    $request = "Set up a new CloudRadial company from this plan. Follow SETTING UP A NEW COMPANY in your instructions, create only what the plan lists, and leave out any empty field. Plan (JSON): $planJson"
-    $message = "Ready to set up " + ($parts -join ', ') + '.'
-}
+if ($existingId -and -not $parts.Count) { Stop-Setup "Nothing to add to company $existingId. Send at least one of domain, companyGroup, users, tokens, requestForms or menuTiles." }
+$verb = if ($existingId) { "add to $label" + ': ' } else { 'set up ' }
+$message = $(if ($confirm) { 'Ready to ' } else { 'Preview (nothing will be created): would ' }) + $verb + ($parts -join ', ') + '.'
 Set-NodeOutput ([ordered]@{
-    status = 'ok'; companyName = $company.name; companyId = $existingId; request = $request; plan = $plan; counts = $counts
+    status = 'ok'; companyName = $company.name; companyId = $existingId; confirm = $confirm; planJson = $planJson; plan = $plan; counts = $counts
     message = $message
 })

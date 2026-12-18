@@ -1,109 +1,296 @@
+# CloudRadial AutomationAI - Walk Into Every Client Call Prepared (Portal Lookup) v2.0.0. PowerShell only, no AI.
+# Import on Workflows -> Import, then Publish and Deploy. See README.md.
 automationsWorkflow: 1
-name: Portal Lookup
+name: Walk Into Every Client Call Prepared
+description: 'A read-only briefing for a client call: users, devices, warranties and portal setup gaps for one company, or a portal-wide snapshot when no company is named. PowerShell only, no AI. Send {"companyName":"Contoso Ltd"} or {"cloudradialCompanyId":23}.'
 definition:
   schemaVersion: 1
   activities:
-    - id: start
-      name: Start
-      type: start
-      position:
-        x: 100
-        y: 100
-      properties:
-        webhookEnabled: false
-    - id: node-inputs
-      name: Run inputs
-      type: powershell-script
-      position:
-        x: 300
-        y: 100
-      properties:
-        script: |
-          # === NODE: Run inputs ===
-          # Reads the run input (Run dialog, Routine or webhook body) and fills in the defaults, so the
-          # agent's inputs are always bound. Send any of these fields to change a run; leave them all out
-          # for a portal-wide snapshot.
-          #   companyName          - brief on one company by name
-          #   cloudradialCompanyId - brief on one company by CloudRadial companyId
-          #   warrantyWindowDays   - days ahead that count as "expiring soon" (default 90)
-          $ErrorActionPreference = 'Stop'
-          function Get-Prop { param($o, $n) if ($null -eq $o) { return $null }; if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($n)) { return $o[$n] }; return $null }; $p = $o.PSObject.Properties[$n]; if ($p) { return $p.Value }; return $null }
-          $in = Get-NodeInput
-          $t = Get-Prop $in 'trigger'; if ($null -ne $t) { $in = $t }
-          if ($in -is [string]) { $in = $(if ($in.Trim().StartsWith('{')) { $in | ConvertFrom-Json } else { $null }) }
-
-          $companyName = ([string](Get-Prop $in 'companyName')).Trim()
-          $companyId = 0; [int]::TryParse([string](Get-Prop $in 'cloudradialCompanyId'), [ref]$companyId) | Out-Null
-          $window = 90; if (-not [int]::TryParse([string](Get-Prop $in 'warrantyWindowDays'), [ref]$window) -or $window -lt 1) { $window = 90 }
-
-          $scope = if ($companyName) { "the company named '$companyName'" } elseif ($companyId -gt 0) { "the company with CloudRadial companyId $companyId" } else { 'the whole portal' }
-          $request = "Produce a read-only portal briefing for $scope. Count a warranty as expiring soon when it ends within $window days."
-
-          Set-NodeOutput ([ordered]@{
-              request = $request; companyName = $companyName; cloudradialCompanyId = $companyId; warrantyWindowDays = $window
-              message = "Run inputs: briefing for $scope, warranty window $window days."
-          })
-        timeoutSeconds: 60
-        retryCount: 0
-        # No binding: this step receives the run's Trigger input (empty is fine - defaults apply).
-        parameters: []
-        aiExtensions: []
-        testInput: |-
-          {"companyName": "Contoso Ltd"}
-    - id: node-agent
-      name: Portal Briefing
-      type: agent
-      position:
-        x: 520
-        y: 100
-      properties:
-        # Runs the CloudRadial UCP Reporting agent (import cloudradial-ucp-reporting/ first). The goal keeps this run
-        # read-only and sets the briefing format; the run inputs arrive as `request` and `companyName`.
-        agentSlug: cloudradial-ucp-reporting
-        goal: |
-          Produce a clear, current CloudRadial portal briefing for meeting prep, as described in
-          the request you are given. This run is READ-ONLY: never call a create, update, patch or
-          delete tool. If part of the request could only be met by changing data, skip it and say so.
-
-          If a company is named (companyName, or a companyId in the request), resolve that one
-          company - exact name first, then a close match. If the match is ambiguous, list the
-          candidates instead of guessing. If no company is named, give a portal-wide snapshot:
-          total companies, then the companies that stand out (most endpoints, most expired
-          warranties, obvious setup gaps).
-
-          For each company in scope, cover:
-            1. Company - name, account manager, PSA identifier, and setup gaps (no logo, no
-               account manager).
-            2. Users - count and role breakdown.
-            3. Endpoints - device count; how many warranties have expired and how many expire
-               within the window in the request.
-            4. Health - anything that looks unconfigured, empty or stale.
-
-          Lead with a one-paragraph summary a technician could read aloud before a call, then the
-          details per section. Write plain sentences, not field dumps.
-        allowedExtensions:
-          - cloudradial-v2-companies
-          - cloudradial-v2-endpoints
-        model: ""
-        timeoutSeconds: 900
-        # false = any mutating call would pause in the Inbox. This workflow never needs one.
-        autoApprove: false
-        # Pre-bound to the Run inputs step - nothing to map after import.
-        inputBindingsJson: '{"request":"{{ nodes.node-inputs.output.request }}","companyName":"{{ nodes.node-inputs.output.companyName }}"}'
-    - id: end
-      name: End
-      type: end
-      position:
-        x: 740
-        y: 100
+  - id: start
+    name: Start
+    type: start
+    position:
+      x: 100
+      y: 120
+    properties:
+      webhookEnabled: false
+  - id: node-inputs
+    name: Run inputs
+    type: powershell-script
+    position:
+      x: 320
+      y: 120
+    properties:
+      script: |-
+        # === Run inputs ===
+        # A read-only briefing for a client call. Inputs, all optional:
+        #   companyName          brief on one company by name (exact first, then a close match)
+        #   cloudradialCompanyId brief on one company by its CloudRadial number (also company_id)
+        #   warrantyWindowDays   days ahead that count a warranty as "expiring soon" (default 90)
+        # Name no company for a portal-wide snapshot.
+        $ErrorActionPreference = 'Stop'
+        function Get-Prop { param($o,$n) if($null -eq $o){return $null}; if($o -is [System.Collections.IDictionary]){ if($o.Contains($n)){return $o[$n]}; return $null }; $p=$o.PSObject.Properties[$n]; if($p){return $p.Value}; return $null }
+        $in = $null; try { $in = Get-NodeInput } catch { }
+        $t = Get-Prop $in 'trigger'; if ($null -ne $t) { $in = $t }
+        if ($in -is [string]) { $in = $(if ($in.Trim().StartsWith('{')) { $in | ConvertFrom-Json } else { $null }) }
+        $name = ([string](Get-Prop $in 'companyName')).Trim()
+        if ($name.Length -gt 200 -or $name -match "[`r`n]") { throw 'companyName must be one company name (200 characters or fewer).' }
+        $idText = ([string](Get-Prop $in 'cloudradialCompanyId')).Trim(); if (-not $idText) { $idText = ([string](Get-Prop $in 'company_id')).Trim() }
+        $id = 0; if ($idText -and -not ([int]::TryParse($idText, [ref]$id) -and $id -gt 0)) { throw "cloudradialCompanyId must be a CloudRadial company number, such as 23 (got '$idText')." }
+        $wText = ([string](Get-Prop $in 'warrantyWindowDays')).Trim(); $w = 90
+        if ($wText -and -not ([int]::TryParse($wText, [ref]$w) -and $w -ge 1 -and $w -le 1095)) { throw "warrantyWindowDays must be a number of days from 1 to 1095 (got '$wText')." }
+        Set-NodeOutput ([ordered]@{
+            companyName = $name; companyId = $id; warrantyWindowDays = $w
+            message = $(if ($id) { "Briefing on company $id." } elseif ($name) { "Briefing on '$name'." } else { 'Portal-wide snapshot.' })
+        })
+      timeoutSeconds: 60
+      retryCount: 0
+      parameters: []
+      aiExtensions: []
+      testInput: '{"companyName": "Contoso Ltd", "warrantyWindowDays": 90}'
+  - id: node-find
+    name: Find the company
+    type: powershell-script
+    position:
+      x: 580
+      y: 120
+    properties:
+      script: |-
+        # === Find the company ===
+        # Matches the name against every company: exact (any case) first, then names that contain it.
+        # More than one close match: lists them and stops, rather than guessing.
+        #  Secrets (runner Key Vault): CloudRadial-BaseUrl, CloudRadial-PublicKey, CloudRadial-PrivateKey.
+        $ErrorActionPreference = 'Stop'
+        function Get-Secret { param([string]$Name) Get-AzKeyVaultSecret -VaultName $env:RUNNER_KV_NAME -Name $Name -AsPlainText -ErrorAction SilentlyContinue }
+        $BaseUrl = Get-Secret 'CloudRadial-BaseUrl'; $PublicKey = Get-Secret 'CloudRadial-PublicKey'; $PrivateKey = Get-Secret 'CloudRadial-PrivateKey'
+        $missing = @(@{ n = 'CloudRadial-BaseUrl'; v = $BaseUrl }, @{ n = 'CloudRadial-PublicKey'; v = $PublicKey }, @{ n = 'CloudRadial-PrivateKey'; v = $PrivateKey } | Where-Object { [string]::IsNullOrWhiteSpace($_.v) } | ForEach-Object { $_.n })
+        if ($missing.Count) { $m = "Please add these secrets to your runner Key Vault and run again: $($missing -join ', ')"; Set-NodeOutput @{ status = 'error'; message = $m }; throw $m }
+        $base = $BaseUrl.TrimEnd('/')
+        $headers = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("${PublicKey}:${PrivateKey}")); Accept = 'application/json' }
+        function Get-All { param([string]$Path, [string]$Query)
+            $rows = New-Object System.Collections.Generic.List[object]; $skip = 0
+            while ($true) {
+                $r = Invoke-RestMethod -Method Get -Uri "$base$Path`?$Query&`$top=200&`$skip=$skip" -Headers $headers
+                $page = @($r.value); foreach ($x in $page) { $rows.Add($x) }
+                if ($page.Count -lt 200) { break }; $skip += 200
+                if ($skip -ge 20000) { throw "More than 20,000 rows; stopping to be safe." }
+            }
+            return ,$rows.ToArray()
+        }
+        $name = [string](Get-NodeInput -Name 'companyName')
+        $id = [int](Get-NodeInput -Name 'companyId')
+        $all = (Get-All '/v2/odata/company' '$select=companyId,name,endpointCount,psaIdentifier&$orderby=name')
+        $out = [ordered]@{ mode = 'company'; found = $false; companyId = 0; name = ''; companies = $all.Count; candidates = @(); company = $null; message = '' }
+        if (-not $id -and -not $name) {
+            $out.mode = 'portal'; $out.found = $true; $out.message = "Portal-wide snapshot of $($all.Count) companies."
+            $out.findJson = (ConvertTo-Json -InputObject $out -Depth 6 -Compress); Set-NodeOutput $out; return
+        }
+        $hit = @()
+        if ($id) { $hit = @($all | Where-Object { [int]$_.companyId -eq $id }) }
+        else {
+            $hit = @($all | Where-Object { ([string]$_.name).Equals($name, [StringComparison]::OrdinalIgnoreCase) })
+            if (-not $hit.Count) { $hit = @($all | Where-Object { ([string]$_.name).IndexOf($name, [StringComparison]::OrdinalIgnoreCase) -ge 0 }) }
+        }
+        if ($hit.Count -eq 0) {
+            $out.message = $(if ($id) { "No company has id $id." } else { "No company name matches '$name'." })
+        } elseif ($hit.Count -gt 1) {
+            $out.candidates = @($hit | Select-Object -First 10 | ForEach-Object { "$($_.name) (id $($_.companyId))" })
+            $out.message = "$($hit.Count) companies match '$name'. Run again with one of these names or its cloudradialCompanyId: $($out.candidates -join '; ')$(if ($hit.Count -gt 10) { '; ...' })."
+        } else {
+            $c = $hit[0]; $out.found = $true; $out.companyId = [int]$c.companyId; $out.name = [string]$c.name
+            $detail = [ordered]@{ accountManager = ''; territory = ''; psaIdentifier = ([string]$c.psaIdentifier).Trim(); portalLogoUrl = ''; read = $false }
+            try {
+                $d = Invoke-RestMethod -Method Get -Uri "$base/v2/company/$($c.companyId)" -Headers $headers
+                $w = $d.PSObject.Properties['data']; if ($w -and $w.Value) { $d = $w.Value }
+                foreach ($k in 'accountManager', 'territory', 'psaIdentifier', 'portalLogoUrl') { $p = $d.PSObject.Properties[$k]; if ($p -and $p.Value) { $detail[$k] = ([string]$p.Value).Trim() } }
+                $detail.read = $true
+            } catch { }
+            $out.company = $detail
+            $out.message = "Found $($c.name) (id $($c.companyId))."
+        }
+        $out.findJson = (ConvertTo-Json -InputObject $out -Depth 6 -Compress); Set-NodeOutput $out
+      timeoutSeconds: 300
+      retryCount: 0
+      parameters:
+      - name: companyName
+        expression: '{{ nodes.node-inputs.output.companyName }}'
+      - name: companyId
+        expression: '{{ nodes.node-inputs.output.companyId }}'
+      aiExtensions: []
+  - id: node-read
+    name: Read users and devices
+    type: powershell-script
+    position:
+      x: 840
+      y: 120
+    properties:
+      script: |-
+        # === Read users and devices ===
+        # One company: its users, domains and devices. Portal-wide: devices and warranties for every company.
+        #  Secrets (runner Key Vault): CloudRadial-BaseUrl, CloudRadial-PublicKey, CloudRadial-PrivateKey.
+        $ErrorActionPreference = 'Stop'
+        function Get-Secret { param([string]$Name) Get-AzKeyVaultSecret -VaultName $env:RUNNER_KV_NAME -Name $Name -AsPlainText -ErrorAction SilentlyContinue }
+        $BaseUrl = Get-Secret 'CloudRadial-BaseUrl'; $PublicKey = Get-Secret 'CloudRadial-PublicKey'; $PrivateKey = Get-Secret 'CloudRadial-PrivateKey'
+        $missing = @(@{ n = 'CloudRadial-BaseUrl'; v = $BaseUrl }, @{ n = 'CloudRadial-PublicKey'; v = $PublicKey }, @{ n = 'CloudRadial-PrivateKey'; v = $PrivateKey } | Where-Object { [string]::IsNullOrWhiteSpace($_.v) } | ForEach-Object { $_.n })
+        if ($missing.Count) { $m = "Please add these secrets to your runner Key Vault and run again: $($missing -join ', ')"; Set-NodeOutput @{ status = 'error'; message = $m }; throw $m }
+        $base = $BaseUrl.TrimEnd('/')
+        $headers = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("${PublicKey}:${PrivateKey}")); Accept = 'application/json' }
+        function Get-All { param([string]$Path, [string]$Query)
+            $rows = New-Object System.Collections.Generic.List[object]; $skip = 0
+            while ($true) {
+                $r = Invoke-RestMethod -Method Get -Uri "$base$Path`?$Query&`$top=200&`$skip=$skip" -Headers $headers
+                $page = @($r.value); foreach ($x in $page) { $rows.Add($x) }
+                if ($page.Count -lt 200) { break }; $skip += 200
+                if ($skip -ge 20000) { throw "More than 20,000 rows; stopping to be safe." }
+            }
+            return ,$rows.ToArray()
+        }
+        $mode = [string](Get-NodeInput -Name 'mode')
+        $found = [string](Get-NodeInput -Name 'found') -eq 'True'
+        $id = [int](Get-NodeInput -Name 'companyId')
+        $w = [int](Get-NodeInput -Name 'warrantyWindowDays'); if ($w -le 0) { $w = 90 }
+        $now = (Get-Date).ToUniversalTime(); $soon = $now.AddDays($w); $stale = $now.AddDays(-30)
+        function Get-Date2 { param($v) if ($null -eq $v -or [string]$v -eq '') { return $null }; $d = [datetime]::MinValue; if ($v -is [datetime]) { $d = $v } elseif (-not [datetime]::TryParse([string]$v, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal, [ref]$d)) { return $null }; if ($d.Year -lt 2000) { return $null }; return $d.ToUniversalTime() }
+        function Get-Warranty { param($rows)
+            $x = [ordered]@{ expired = 0; soon = 0; active = 0; noDate = 0 }
+            foreach ($e in $rows) { $d = Get-Date2 $e.expirationDate
+                if ($null -eq $d) { $x.noDate++ } elseif ($d -lt $now) { $x.expired++ } elseif ($d -le $soon) { $x.soon++ } else { $x.active++ } }
+            return $x
+        }
+        $out = [ordered]@{ mode = $mode; read = $false; windowDays = $w }
+        if (-not $found) { $out.dataJson = (ConvertTo-Json -InputObject $out -Depth 6 -Compress); Set-NodeOutput $out; return }
+        if ($mode -eq 'portal') {
+            $companies = (Get-All '/v2/odata/company' '$select=companyId,name,endpointCount')
+            $eps = (Get-All '/v2/odata/endpoint' '$select=companyId,expirationDate')
+            $names = @{}; foreach ($c in $companies) { $names[[int]$c.companyId] = [string]$c.name }
+            $byExpired = @($eps | Where-Object { $d = Get-Date2 $_.expirationDate; $null -ne $d -and $d -lt $now } | Group-Object companyId | Sort-Object Count -Descending | Select-Object -First 5 | ForEach-Object { [ordered]@{ name = $names[[int]$_.Name]; count = $_.Count } })
+            $out.read = $true
+            $out.companies = $companies.Count
+            $out.devices = $eps.Count
+            $out.noDevices = @($companies | Where-Object { [int]$_.endpointCount -eq 0 }).Count
+            $out.mostDevices = @($companies | Sort-Object { [int]$_.endpointCount } -Descending | Select-Object -First 5 | Where-Object { [int]$_.endpointCount -gt 0 } | ForEach-Object { [ordered]@{ name = [string]$_.name; count = [int]$_.endpointCount } })
+            $out.mostExpired = $byExpired
+            $out.warranty = Get-Warranty $eps
+            $out.dataJson = (ConvertTo-Json -InputObject $out -Depth 6 -Compress); Set-NodeOutput $out; return
+        }
+        $f = [uri]::EscapeDataString("companyId eq $id")
+        $users = (Get-All '/v2/odata/user' "`$filter=$f&`$select=userId,psaKey")
+        $domains = (Get-All '/v2/odata/domain' "`$filter=$f&`$select=name,isDefault")
+        $eps = (Get-All '/v2/odata/endpoint' "`$filter=$f&`$select=name,isServer,isVirtual,os,expirationDate,lastCheckIn,lastSync,lastFullCheckIn")
+        $seen = [ordered]@{ recent = 0; stale = 0; never = 0 }
+        foreach ($e in $eps) {
+            $last = @((Get-Date2 $e.lastCheckIn), (Get-Date2 $e.lastSync), (Get-Date2 $e.lastFullCheckIn) | Where-Object { $_ } | Sort-Object -Descending | Select-Object -First 1)
+            if (-not $last.Count) { $seen.never++ } elseif ($last[0] -lt $stale) { $seen.stale++ } else { $seen.recent++ }
+        }
+        $out.read = $true
+        $out.users = $users.Count
+        $out.usersInPsa = @($users | Where-Object { [long]$_.psaKey -gt 0 }).Count
+        $out.domains = @($domains | ForEach-Object { [string]$_.name })
+        $out.devices = $eps.Count
+        $out.servers = @($eps | Where-Object { $_.isServer -eq $true }).Count
+        $out.virtual = @($eps | Where-Object { $_.isVirtual -eq $true }).Count
+        $out.noOs = @($eps | Where-Object { -not $_.os }).Count
+        $out.warranty = Get-Warranty $eps
+        $out.seen = $seen
+        $out.dataJson = (ConvertTo-Json -InputObject $out -Depth 6 -Compress); Set-NodeOutput $out
+      timeoutSeconds: 600
+      retryCount: 0
+      parameters:
+      - name: mode
+        expression: '{{ nodes.node-find.output.mode }}'
+      - name: found
+        expression: '{{ nodes.node-find.output.found }}'
+      - name: companyId
+        expression: '{{ nodes.node-find.output.companyId }}'
+      - name: warrantyWindowDays
+        expression: '{{ nodes.node-inputs.output.warrantyWindowDays }}'
+      aiExtensions: []
+  - id: node-write
+    name: Write the briefing
+    type: powershell-script
+    position:
+      x: 1100
+      y: 120
+    properties:
+      script: |-
+        # === Write the briefing ===
+        # Plain sentences: a summary to read aloud before the call, then the details. Nothing is changed.
+        $ErrorActionPreference = 'Stop'
+        function Get-Obj { param($v) if ($v -is [string]) { $s = $v.Trim(); if ($s.StartsWith('{') -or $s.StartsWith('[')) { return ($s | ConvertFrom-Json) }; return $null }; return $v }
+        $f = Get-Obj (Get-NodeInput -Name 'find')
+        $r = Get-Obj (Get-NodeInput -Name 'data')
+        function N { param([int]$n, [string]$one, [string]$many) if ($n -eq 1) { "1 $one" } else { "$n $many" } }
+        if (-not $f.found) {
+            Set-NodeOutput ([ordered]@{ status = 'not_found'; summary = [string]$f.message; briefing = [string]$f.message; candidates = @($f.candidates) }); return
+        }
+        $w = $r.warranty; $win = [int]$r.windowDays
+        if ($f.mode -eq 'portal') {
+            $sum = "There are $(N $r.companies 'company' 'companies') in the portal with $(N $r.devices 'device' 'devices') between them. $(N $w.expired 'device has' 'devices have') an expired warranty and $(N $w.soon 'warranty ends' 'warranties end') within $win days."
+            $lines = @('## Summary', $sum, '', '## Companies that stand out')
+            if (@($r.mostDevices).Count) { $lines += 'Most devices: ' + ((@($r.mostDevices) | ForEach-Object { "$($_.name) ($($_.count))" }) -join ', ') + '.' }
+            if (@($r.mostExpired).Count) { $lines += 'Most expired warranties: ' + ((@($r.mostExpired) | ForEach-Object { "$($_.name) ($($_.count))" }) -join ', ') + '.' }
+            if ($r.noDevices) { $lines += "$(N $r.noDevices 'company has' 'companies have') no devices in CloudRadial yet." }
+            $lines += "$(N $w.noDate 'device has' 'devices have') no warranty date on file."
+            Set-NodeOutput ([ordered]@{ status = 'ok'; summary = $sum; briefing = ($lines -join "`n") }); return
+        }
+        $c = $f.company; $gaps = @()
+        if ($c.read) {
+            if (-not $c.accountManager) { $gaps += 'no account manager' }
+            if (-not $c.portalLogoUrl) { $gaps += 'no portal logo' }
+            if (-not $c.psaIdentifier) { $gaps += 'no PSA link' }
+        }
+        if (-not @($r.domains).Count) { $gaps += 'no email domain' }
+        if (-not $r.users) { $gaps += 'no portal users' }
+        if (-not $r.devices) { $gaps += 'no devices reporting' }
+        $sum = "$($f.name) has $(N $r.users 'portal user' 'portal users') and $(N $r.devices 'device' 'devices')$(if ($r.servers) { " ($(N $r.servers 'server' 'servers'))" })."
+        if ($r.devices) { $sum += " $(N $w.expired 'warranty has' 'warranties have') expired and $(N $w.soon 'ends' 'end') within $win days; $(N $w.noDate 'device has' 'devices have') no warranty date." }
+        $sum += $(if ($gaps.Count) { " Setup gaps to raise: $($gaps -join ', ')." } else { ' No setup gaps stand out.' })
+        $lines = @('## Summary', $sum, '', '## Company')
+        if ($c.read) {
+            $lines += "Account manager: $(if ($c.accountManager) { $c.accountManager } else { 'not set' }). PSA link: $(if ($c.psaIdentifier) { $c.psaIdentifier } else { 'not set' }). Portal logo: $(if ($c.portalLogoUrl) { 'set' } else { 'not set' })."
+        } else { $lines += "The company's settings couldn't be read, so the account manager, PSA link and logo aren't checked." }
+        $lines += "Email domains: $(if (@($r.domains).Count) { @($r.domains) -join ', ' } else { 'none' })."
+        $lines += '', '## Users', "$(N $r.users 'portal user' 'portal users'), $($r.usersInPsa) of them linked to a PSA contact."
+        $lines += '', '## Devices'
+        if ($r.devices) {
+            $lines += "$(N $r.devices 'device' 'devices'): $(N ($r.devices - $r.servers) 'workstation' 'workstations') and $(N $r.servers 'server' 'servers')$(if ($r.virtual) { ", $($r.virtual) virtual" })."
+            $lines += "Warranty: $($w.expired) expired, $($w.soon) ending within $win days, $($w.active) active, $($w.noDate) with no date on file."
+            $lines += "Last seen: $($r.seen.recent) in the last 30 days, $($r.seen.stale) not for 30 days or more, $($r.seen.never) never."
+        } else { $lines += 'No devices are reporting to CloudRadial for this company.' }
+        $health = @()
+        if ($r.seen.stale + $r.seen.never) { $health += "$(N ($r.seen.stale + $r.seen.never) 'device has' 'devices have') not checked in for 30 days or more" }
+        if ($w.noDate) { $health += "$(N $w.noDate 'device is' 'devices are') missing a warranty date" }
+        if ($r.noOs) { $health += "$(N $r.noOs 'device has' 'devices have') no operating system recorded" }
+        $lines += '', '## Health', $(if ($health.Count) { ($health -join '; ') + '.' } else { 'Nothing looks unconfigured or out of date.' })
+        Set-NodeOutput ([ordered]@{ status = 'ok'; summary = $sum; briefing = ($lines -join "`n"); companyId = [int]$f.companyId })
+      timeoutSeconds: 60
+      retryCount: 0
+      parameters:
+      - name: find
+        expression: '{{ nodes.node-find.output.findJson }}'
+      - name: data
+        expression: '{{ nodes.node-read.output.dataJson }}'
+      aiExtensions: []
+  - id: end
+    name: End
+    type: end
+    position:
+      x: 1340
+      y: 120
   connections:
-    - source: start
-      target: node-inputs
-      sourceHandle: null
-    - source: node-inputs
-      target: node-agent
-      sourceHandle: null
-    - source: node-agent
-      target: end
-      sourceHandle: null
+  - source: start
+    target: node-inputs
+    sourceHandle: null
+  - source: node-inputs
+    target: node-find
+    sourceHandle: null
+  - source: node-find
+    target: node-read
+    sourceHandle: null
+  - source: node-read
+    target: node-write
+    sourceHandle: null
+  - source: node-write
+    target: end
+    sourceHandle: null
   startActivityId: start

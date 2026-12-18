@@ -2,6 +2,14 @@
 
 Before a quarterly business review, one run gathers a client's key numbers and puts them on a single internal Planner card in CloudRadial. Your vCIO walks into the meeting prepared, without pulling reports from four places.
 
+## See it in action
+
+![One run reads the client's devices, tickets, domains and certificates and posts a "QBR prep" card on their Planner board](media/demo.gif)
+
+| The QBR prep card | Device tables on the card | The run result |
+|---|---|---|
+| ![QBR prep: Q4 2026 card on the client's Planner board, opening with plain-sentence numbers for the review](media/01-qbr-card.png) | ![The card's tables: devices by age, warranty and operating system support](media/02-qbr-card-tables.png) | ![Run result: the Planner card was created, with a note that Microsoft 365 licences were left out](media/03-run-result.png) |
+
 ## What happens
 
 **One card per client, per quarter.** The card is called "QBR prep" with the quarter and year, and sits on that client's Planner board. It opens with plain sentences, then short tables:
@@ -194,3 +202,7 @@ Each has an `Unverified` comment in `src/psa-tickets.ps1`. Check them on the fir
 The five PowerShell steps are generated. Edit the files in `src/` (`inputs.ps1`, `cloudradial-data.ps1`, `psa-tickets.ps1`, `m365-licences.ps1`, `card.ps1`), then run `node qbr-data-pack/src/build.js`. It writes the `.yml` and pastes in the shared CloudRadial, PSA and Graph libraries from [`_shared`](../_shared/). Never edit the scripts inside the `.yml`.
 
 **Optional AI summary.** The card is complete without AI. If you want a three-sentence executive summary, add an AI Prompt step between **Read Microsoft 365 licences** and **Post QBR-prep card** that reads the gathered numbers, and have it pass the input through with an added field. The card step would need a small change to print that field. This isn't shipped because the AI Prompt step's properties aren't documented yet.
+
+## Tested
+
+- **Live, 2026-12-18 (media run, demo client):** a real run for a demo client created one internal "QBR prep: Q4 2026" card (not client-visible) with the device, ticket, domain and certificate sections and the 19 other open cards. The runner's Microsoft 365 tenant wasn't the client's, so licences were left out with a note, as designed.

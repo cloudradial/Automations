@@ -8,7 +8,7 @@ agent:
   slug: cloudradial-ucp-assistant
   name: CloudRadial UCP Assistant
   vendor: CloudRadial
-  version: 0.2.1
+  version: 0.2.2
   description: CloudRadial portal setup and admin assistant. Sets up new client companies (company, domain, group, users, tokens, request forms, menus) and manages companies, users, services, tokens and portal content, with every change approval-gated.
   category: Operations
   tags:
@@ -18,8 +18,8 @@ agent:
     ## What it is
     The AutomationAI version of the **CloudRadial UCP MCP plugin** (the one you
     drive from Claude Desktop or Cowork), for setting up and running client portals.
-    Ask it in the **AI Playground**, or run it from a workflow that gives it a goal,
-    such as **Set Up a New Company**.
+    Ask it in the **AI Playground**, or run it from a workflow that gives it a goal.
+    (The **Set Up a New Company** workflow does the same setup without AI.)
 
     ## What it can do
     - **Set up a new company:** the company, its default domain, company group,

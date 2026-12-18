@@ -2,6 +2,14 @@
 
 Every week, each client gets a short Signal desktop notice: how many tickets you resolved for them, how many are still open, and how many are waiting on a reply from them.
 
+## See it in action
+
+![A run counts a demo client's ConnectWise tickets for the week and sends the summary as a Signal](media/demo.gif)
+
+| The run result |
+|---|
+| ![Run result: 0 resolved, 1 new, 1 still open, 0 waiting, Signal sent](media/01-run-result.png) |
+
 ## What your clients see
 
 A Signal notice like: "Your week with IT: 12 resolved. This week we resolved 12 tickets and received 15 new requests. 3 of them are still open, and 1 is waiting on a reply from you. Open the portal to see them."
@@ -69,4 +77,5 @@ ConnectWise PSA. Signal needs to be turned on in your portal.
 ## Notes
 
 - The webhook ships disabled. Run it from a Routine or manually.
-- Tested live in the AutomationAI test tenant on 2026-11-18. Build with `node src/build.js`.
+- Tested live in the AutomationAI test tenant on 2026-11-18, and again on 2026-12-18 against a ConnectWise sandbox with a demo client (preview, then one Signal to one demo user). Build with `node src/build.js`.
+- Set the step's **Company** in the designer so the CloudRadial runner secrets resolve. With no Company set, the counts still work but the Signal fails with a 404, and the result shows `signalSent: false` with the reason in `warning`.

@@ -2,6 +2,14 @@
 
 A simple portal form for choosing how new tickets are triaged: which board they go to, their priority, whether AI picks the Type and Subtype, and whether a note is added. Set it once for every client, or differently for one client.
 
+## See it in action
+
+![A run checks the board and priority in ConnectWise, saves the settings for one demo client and notes the request ticket](media/demo.gif)
+
+| The run result |
+|---|
+| ![Run result: saved for Meridian Consulting (Demo Co.), board Test Board, priority Priority 3 - Normal Response, AI Type/Subtype on, internal note on, ticket noted](media/01-run-result.png) |
+
 ## What your clients see in the portal
 
 Nothing. This is an admin-only form for your team. It drives [Ticket Triage from Portal Forms](../ticket-triage-form/).
@@ -87,4 +95,5 @@ With no client named, the token is saved for company `0` (all clients). With a c
 ## Notes
 
 - The webhook ships disabled. The form's **Action** question runs it.
-- Exported from the AutomationAI test tenant (tenant version 0.0.2) on 2026-11-12, then split into `src/` with tenant-specific names removed. Build with `node src/build.js`. A strict-mode test harness (`src/test.ps1`) is still to be written.
+- Exported from the AutomationAI test tenant (tenant version 0.0.2) on 2026-11-12, then split into `src/` with tenant-specific names removed. Build with `node src/build.js`.
+- Tested live on 2026-12-18 against a ConnectWise sandbox with a demo client: a preview, then a save that wrote the client's `TicketTriageSettings` token and added the internal note to the request ticket. A strict-mode test harness (`src/test.ps1`) is still to be written.

@@ -2,6 +2,12 @@
 
 When one of your VIP clients opens a ticket, their account manager gets a short email right away, so your most important clients never wait unnoticed.
 
+## See it in action
+
+| What the run was given | The preview result |
+|---|---|
+| ![Run input: a demo Autotask ticket id, the demo company on a one-entry VIP list, and preview set to true](media/01-run-request.png) | ![Preview result: the company matched the VIP list, with the alert email it would send to a demo account manager, and nothing sent](media/02-run-result.png) |
+
 ## What happens
 
 ServiceAI triage spots a new ticket that looks like it's from a VIP and passes it to this automation. If the company or contact is on your VIP list:
@@ -198,6 +204,8 @@ The triage AI decides when to call the Action, so it may call it for a company t
 > Webhook secrets are stripped from this export, so the portal issues a new URL and secret on import. The step logic lives in `src/`: edit `check.ps1`, `build-alert.ps1`, `send.ps1` or `step.ps1`, run `node src/build.js` (it pastes in `_shared/psa.ps1` and `_shared/postmark.ps1`), then `pwsh -NoProfile -File src/test.ps1` (strict mode, mocked PSAs and Postmark). Never edit the `.yml` by hand.
 
 ### Not yet proven live
+
+**Previewed on an Autotask sandbox (2026-12-18):** reading the ticket, matching the company id against the `vip_list` input, and building the alert with an Autotask ticket link. Only a preview ran, so the email, the internal note and the check for an earlier alert are still unproven on Autotask. Autotask ticket numbers such as `T20261218.0012` are refused: pass the ticket's internal id.
 
 - The ticket notes read (`Get-PsaTicketNotes` in `_shared/psa.ps1`) for Autotask and HaloPSA, and the built-in ticket links for ConnectWise, Autotask, HaloPSA and Syncro. Each one is marked `Unverified` in the shared source. Set the `PSA-TicketUrlTemplate` secret if the link is wrong.
 - The ServiceAI Triage body: the Action's `{{variable}}` placeholders are filled by the triage AI. Check the first call in **Action Runs**.

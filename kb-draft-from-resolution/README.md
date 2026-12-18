@@ -2,6 +2,12 @@
 
 When a ticket is fixed, the fix becomes a clean, general knowledge base article draft in your CloudRadial portal, with every client name, person, address and password taken out, waiting for a technician to review and publish.
 
+## See it in action
+
+| What the run was given | The preview result |
+|---|---|
+| ![Run input: a completed demo Autotask ticket number, with psa set to autotask and confirm set to false](media/01-run-request.png) | ![Preview result: a general draft article about a printer printing blank pages after a toner change, with no names in it, and nothing saved](media/02-run-result.png) |
+
 ## What happens
 
 When a ticket closes, ServiceAI (or your PSA) starts the workflow with the ticket number:
@@ -191,6 +197,8 @@ It accepts a flat JSON body, the CloudRadial `{Ticket: {...}, Company: {...}}` s
 > Webhook secrets are stripped from this export, so the portal issues a new URL and secret on import. The step logic lives in `src/`: edit `gather.ps1`, `save.ps1`, `scrub.ps1` or the `judge.*.txt` prompts, then run `node src/build.js` (it pastes `src/scrub.ps1` and `_shared/psa.ps1`, `psa-tickets.ps1` and `cloudradial.ps1`) and `pwsh -NoProfile -File src/test.ps1`. Never edit the `.yml` by hand.
 
 ### Not yet proven live
+
+**Previewed on an Autotask sandbox (2026-12-18):** reading a completed ticket, taking the fix from the Autotask resolution field, reading the ticket's contact, taking out the contact's name, and the AI draft. Only a preview ran, so saving the draft in CloudRadial and the ticket note are still unproven on Autotask.
 
 - **Already proven by the shared library:** reading the ticket and notes, and the internal note.
 - **Not yet proven live:**

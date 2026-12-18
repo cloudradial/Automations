@@ -62,7 +62,6 @@ Each version is published as a release, with this automation's `.yml` file attac
 | View `cloudradial-ucp-reporting.agent.yml` (agent 0.1.0) | [GitHub](https://github.com/cloudradial/Automations/blob/main/cloudradial-ucp-reporting/cloudradial-ucp-reporting.agent.yml) |
 | Download | [Release](https://github.com/cloudradial/Automations/releases/tag/cloudradial-ucp-reporting/v1.0.0) |
 | Sibling agent | [CloudRadial UCP Assistant](https://github.com/cloudradial/Automations/tree/main/cloudradial-ucp) |
-| Used by | [Walk Into Every Client Call Prepared](https://github.com/cloudradial/Automations/tree/main/portal-lookup) |
 | Used by | [Remove a Flexible Asset Type You No Longer Use](https://github.com/cloudradial/Automations/tree/main/remove-empty-flexible-asset-type) |
 | Used by | [Bring IT Glue Documentation into the Portal](https://github.com/cloudradial/Automations/tree/main/itglue-to-flexible-assets) |
 | Used by | [Add Many Training Courses at Once](https://github.com/cloudradial/Automations/tree/main/bulk-create-training-courses) |
@@ -89,4 +88,4 @@ Read first. Every create, update or delete is mutating and approval-gated: the a
 2. On **Agents → Custom → Import**, upload the edited file. Import is keyed on the slug, so it replaces the installed agent in place.
 3. To go back to preview, set it to `true` and re-import.
 
-The change applies to every workflow that uses this agent. Portal Lookup is read-only either way. The others keep `autoApprove: false`, so even when the agent is live every change waits in the **Inbox** until you approve it. Keep the repo copy on `true`, so a fresh install always starts in preview.
+The change applies to every workflow that uses this agent. Each of them keeps `autoApprove: false`, so even when the agent is live every change waits in the **Inbox** until you approve it. Keep the repo copy on `true`, so a fresh install always starts in preview.

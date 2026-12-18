@@ -40,7 +40,7 @@ Extensions aren't kept here. AutomationAI ships them as default (catalog) extens
 | [`client-health/`](client-health/) | Spot Unhappy Clients Before They Leave | Pulsar (custom agent per PSA, plus a goal workflow to run it by hand) | [AAI-00093](https://automations.cloudradial.com/marketplace/AAI-00093) |
 | [`client-onboarding-offboarding-forms/`](client-onboarding-offboarding-forms/) | Build a Client's Onboarding and Offboarding Forms From Their Own Tickets | Workflow plus agent | [AAI-00105](https://automations.cloudradial.com/marketplace/AAI-00105) |
 | [`client-value-review/`](client-value-review/) | Client Value Review | Workflow (PowerShell, no AI) | [AAI-00071](https://automations.cloudradial.com/marketplace/AAI-00071) |
-| [`cloudradial-ucp/`](cloudradial-ucp/) | Run Portal Admin Tasks by Asking | Agent + goal workflow | [AAI-00031](https://automations.cloudradial.com/marketplace/AAI-00031) |
+| [`cloudradial-ucp/`](cloudradial-ucp/) | Run Portal Admin Tasks by Asking | Agent + workflow (PowerShell, no AI) | [AAI-00031](https://automations.cloudradial.com/marketplace/AAI-00031) |
 | [`cloudradial-ucp-reporting/`](cloudradial-ucp-reporting/) | Report on Devices, Compliance and Training by Asking | Agent | Not listed |
 | [`cmmc-evidence-collector/`](cmmc-evidence-collector/) | Collect CMMC Evidence from Microsoft 365 Every Month | Workflow (run monthly by a Routine) plus agent | [AAI-00102](https://automations.cloudradial.com/marketplace/AAI-00102) |
 | [`connectwise-board-types-setup/`](connectwise-board-types-setup/) | ConnectWise Board Types Setup | Workflow (one PowerShell step, no AI) | [AAI-00074](https://automations.cloudradial.com/marketplace/AAI-00074) |
@@ -87,7 +87,7 @@ Extensions aren't kept here. AutomationAI ships them as default (catalog) extens
 | [`patch-compliance/`](patch-compliance/) | Show Every Client's Patch Compliance in Their Planner | Workflow | [AAI-00035](https://automations.cloudradial.com/marketplace/AAI-00035) |
 | [`phishing-report-triage/`](phishing-report-triage/) | Triage Reported Phishing Emails into a Ticket with the Evidence | Workflow (PowerShell steps plus one AI Prompt step) | [AAI-00044](https://automations.cloudradial.com/marketplace/AAI-00044) |
 | [`policy-remediation-sweep/`](policy-remediation-sweep/) | Fix Failing CloudRadial Policies on a Schedule: MFA, Defender Scans, Unwanted Software and Overdue Training | Workflow (run daily by a Routine) plus four agents | [AAI-00101](https://automations.cloudradial.com/marketplace/AAI-00101) |
-| [`portal-lookup/`](portal-lookup/) | Walk Into Every Client Call Prepared | Agent | [AAI-00014](https://automations.cloudradial.com/marketplace/AAI-00014) |
+| [`portal-lookup/`](portal-lookup/) | Walk Into Every Client Call Prepared | Workflow (PowerShell, no AI, read-only) | [AAI-00014](https://automations.cloudradial.com/marketplace/AAI-00014) |
 | [`post-close-feedback/`](post-close-feedback/) | Ask Every Requester How It Went, and Hear About Bad Scores the Same Day | Workflow (PowerShell steps, no AI) | [AAI-00056](https://automations.cloudradial.com/marketplace/AAI-00056) |
 | [`priority-scoring/`](priority-scoring/) | Raise Ticket Priority to Match Its Real Impact | Workflow (PowerShell steps, no AI) | [AAI-00058](https://automations.cloudradial.com/marketplace/AAI-00058) |
 | [`prospect-portal-setup/`](prospect-portal-setup/) | Set Up a Prospect in the Portal | Workflow (PowerShell, no AI) | [AAI-00092](https://automations.cloudradial.com/marketplace/AAI-00092) |

@@ -1,7 +1,7 @@
 {
   "name": "Status Page Watcher",
   "description": "Checks vendor status pages on a schedule (Zoom, Google Workspace, Slack, Fathom, Dropbox, Atlassian, CloudRadial, Microsoft Azure, and optionally Microsoft 365 service health). In direct mode one run alerts your technicians and tells clients (portal banner, pinned Service Status article, Signal), then clears it all when the incident is resolved. The service list lives in the @StatusWatcherFeeds token. No AI.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "definition": {
     "schemaVersion": 1,
     "activities": [

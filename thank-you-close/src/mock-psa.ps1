@@ -169,7 +169,7 @@ function Invoke-RestMethod {
             }
             if ($m -eq 'GET' -and $u.StartsWith("$api/Actions?")) {
                 $t = Get-WorldTicket (Get-Query $u)['ticket_id']
-                return [pscustomobject]@{ actions = @($t.notes | ForEach-Object { [pscustomobject]@{ id = $_.id; note = $_.text; datetime = (Get-Iso $_.created); hiddenfromuser = $_.internal; who_type = $(if ($_.client) { 2 } else { 1 }); who = $(if ($_.client) { 'Pat Example' } else { 'J Lee' }) } }) }
+                return [pscustomobject]@{ actions = @($t.notes | ForEach-Object { [pscustomobject]@{ id = $_.id; note = $_.text; datetime = (Get-Iso $_.created); hiddenfromuser = $_.internal; who_type = $(if ($_.client) { "" } else { 1 }); who_agentid = $(if ($_.client) { -1 } else { 7 }); actionby_user_id = $(if ($_.client) { 0 } else { 7 }); who = $(if ($_.client) { 'Pat Example' } else { 'J Lee' }) } }) }
             }
             if ($m -eq 'POST' -and $u -eq "$api/Actions") { Add-WorldNote $b[0].ticket_id $b[0].note ([bool]$b[0].hiddenfromuser); return , @([pscustomobject]@{ id = 1 }) }
             if ($m -eq 'POST' -and $u -eq "$api/Tickets") { if ($b[0].PSObject.Properties['status_id']) { Set-WorldStatus $b[0].id $MockHaloStatus[[string]$b[0].status_id] }; return , @([pscustomobject]@{ id = $b[0].id }) }

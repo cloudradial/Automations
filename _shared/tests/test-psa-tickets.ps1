@@ -363,6 +363,30 @@ foreach ($psa in $PSAS) {
         Check "$($psa): Add-PsaNote without -Marker returns nothing (unchanged)" ($null -eq $res) "$res"
     }
 }
+# HaloPSA: who wrote each action. Shapes 2 and 3 are the end-user replies read back from a live HaloPSA tenant in
+# 2026-12 (portal and API): no who_type, who_agentid -1, actionby_user_id 0, who = the user's name.
+$HaloWho = @(
+    @{ a = (O @{ id = 1; note = 'Legacy end-user shape'; hiddenfromuser = $false; who_type = 2; who = 'Pat Doe' }); client = $true }
+    @{ a = (O @{ id = 2; note = 'Portal reply'; outcome = 'Note Posted'; hiddenfromuser = $false; who_agentid = -1; actionby_user_id = 0; who = 'Pat Doe' }); client = $true }
+    @{ a = (O @{ id = 3; note = 'API reply'; outcome = 'End-User Update'; hiddenfromuser = $false; who_type = ''; who_agentid = -1; actionby_user_id = 0; who = 'Pat Doe' }); client = $true }
+    @{ a = (O @{ id = 4; note = 'No agent id at all'; hiddenfromuser = $false; who = 'Pat Doe' }); client = $true }
+    @{ a = (O @{ id = 5; note = 'Agent reply'; hiddenfromuser = $false; who_type = 1; who_agentid = 3; who = 'Jordan Lee' }); client = $false }
+    @{ a = (O @{ id = 6; note = 'Agent note, who_type 0'; hiddenfromuser = $false; who_type = 0; who_agentid = 3; who = 'Jordan Lee' }); client = $false }
+    @{ a = (O @{ id = 7; note = 'System action'; hiddenfromuser = $false; who_type = 0; who_agentid = -1; who = 'System' }); client = $false }
+    @{ a = (O @{ id = 8; note = 'System, no who_type'; hiddenfromuser = $false; who_agentid = -1; who = 'System' }); client = $false }
+    @{ a = (O @{ id = 9; note = 'Automation, no who_type'; hiddenfromuser = $false; who_type = ''; who_agentid = -1; who = 'Automation' }); client = $false }
+    @{ a = (O @{ id = 10; note = 'Agent, no who_type'; hiddenfromuser = $false; who_agentid = 3; who = 'Jordan Lee' }); client = $false }
+    @{ a = (O @{ id = 11; note = 'Hidden, no who_type'; hiddenfromuser = $true; who_agentid = -1; who = 'Pat Doe' }); client = $false }
+    @{ a = (O @{ id = 12; note = 'Hidden, who_type 2'; hiddenfromuser = $true; who_type = 2; who = 'Pat Doe' }); client = $false }
+)
+Use-Routes 'halopsa' @(@{ m = 'GET'; u = '*/api/Actions[?]ticket_id=11*'; r = (O @{ actions = @($HaloWho | ForEach-Object { $_.a }) }) })
+Invoke-WithLib @('psa.ps1') {
+    $null = Connect-Psa
+    $n = @(Get-PsaTicketNotes -Id 11)
+    $bad = @($HaloWho | Where-Object { $w = $_; $got = @($n | Where-Object { $_.id -eq [string]$w.a.id }); $got.Count -ne 1 -or $got[0].fromClient -ne $w.client } | ForEach-Object { $_.a.id })
+    Check 'halopsa: a visible note is the client''s for who_type 2, or blank who_type with no agent id and not System/Automation' ($n.Count -eq $HaloWho.Count -and $bad.Count -eq 0) "wrong: $($bad -join ',') / $($n | ForEach-Object { "$($_.id):$($_.fromClient):$($_.author)" })"
+    Check 'halopsa: the client note''s author is who' (@($n | Where-Object { $_.id -eq '2' })[0].author -eq 'Pat Doe') ''
+}
 Use-Routes 'connectwise' @(@{ m = 'GET'; u = '*/service/tickets/11/notes*'; r = { param($c, $n) New-HttpError 403 '{"message":"denied"}' } })
 Invoke-WithLib @('psa.ps1') {
     $null = Connect-Psa

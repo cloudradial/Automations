@@ -1090,12 +1090,20 @@ definition:
                       }
                   }
                   'halopsa' {
-                      # Unverified: GET /api/Actions?ticket_id= returns { actions } with note (or note_html), hiddenfromuser and
-                      # datetime; who_type 2 is taken to mean the end user wrote it.
+                      # GET /api/Actions?ticket_id= returns { actions } with note (or note_html), hiddenfromuser and datetime.
+                      # Who wrote it (seen on a live HaloPSA tenant, 2026-12): agent and system actions carry who_type 0 or 1, and
+                      # an agent's note has a real who_agentid. An end user's reply (portal or API) had no who_type, who_agentid -1
+                      # and who = the user's name. So a visible note is the client's when who_type is 2, or when who_type is blank,
+                      # there is no agent id and who isn't System or Automation.
                       $r = Invoke-PsaRead "/Actions?ticket_id=$Id&excludesys=true&count=500" $what
                       $rows = @(Get-PsaListReply $r @('actions'))
                       foreach ($n in @($rows | Where-Object { $null -ne $_ })) {
-                          & $add (Get-PsaProp $n 'id') (ConvertTo-PsaPlainText ([string](Get-PsaFirst $n @('note', 'note_html')))) ([string](Get-PsaProp $n 'outcome')) (Get-PsaFirst $n @('datetime', 'actiondatecreated')) ((Get-PsaProp $n 'hiddenfromuser') -eq $true) ([string](Get-PsaProp $n 'who_type') -eq '2') ([string](Get-PsaProp $n 'who')) $n
+                          $hidden = (Get-PsaProp $n 'hiddenfromuser') -eq $true
+                          $whoType = ([string](Get-PsaProp $n 'who_type')).Trim()
+                          $who = [string](Get-PsaProp $n 'who')
+                          $agentId = 0; $null = [long]::TryParse(([string](Get-PsaProp $n 'who_agentid')).Trim(), [ref]$agentId)
+                          $client = (-not $hidden) -and ($whoType -eq '2' -or ($whoType -eq '' -and $agentId -le 0 -and $who.Trim() -notmatch '^(?i)(system|automation)\b'))
+                          & $add (Get-PsaProp $n 'id') (ConvertTo-PsaPlainText ([string](Get-PsaFirst $n @('note', 'note_html')))) ([string](Get-PsaProp $n 'outcome')) (Get-PsaFirst $n @('datetime', 'actiondatecreated')) $hidden $client $who $n
                       }
                   }
                   'kaseyabms' {
@@ -3771,12 +3779,20 @@ definition:
                       }
                   }
                   'halopsa' {
-                      # Unverified: GET /api/Actions?ticket_id= returns { actions } with note (or note_html), hiddenfromuser and
-                      # datetime; who_type 2 is taken to mean the end user wrote it.
+                      # GET /api/Actions?ticket_id= returns { actions } with note (or note_html), hiddenfromuser and datetime.
+                      # Who wrote it (seen on a live HaloPSA tenant, 2026-12): agent and system actions carry who_type 0 or 1, and
+                      # an agent's note has a real who_agentid. An end user's reply (portal or API) had no who_type, who_agentid -1
+                      # and who = the user's name. So a visible note is the client's when who_type is 2, or when who_type is blank,
+                      # there is no agent id and who isn't System or Automation.
                       $r = Invoke-PsaRead "/Actions?ticket_id=$Id&excludesys=true&count=500" $what
                       $rows = @(Get-PsaListReply $r @('actions'))
                       foreach ($n in @($rows | Where-Object { $null -ne $_ })) {
-                          & $add (Get-PsaProp $n 'id') (ConvertTo-PsaPlainText ([string](Get-PsaFirst $n @('note', 'note_html')))) ([string](Get-PsaProp $n 'outcome')) (Get-PsaFirst $n @('datetime', 'actiondatecreated')) ((Get-PsaProp $n 'hiddenfromuser') -eq $true) ([string](Get-PsaProp $n 'who_type') -eq '2') ([string](Get-PsaProp $n 'who')) $n
+                          $hidden = (Get-PsaProp $n 'hiddenfromuser') -eq $true
+                          $whoType = ([string](Get-PsaProp $n 'who_type')).Trim()
+                          $who = [string](Get-PsaProp $n 'who')
+                          $agentId = 0; $null = [long]::TryParse(([string](Get-PsaProp $n 'who_agentid')).Trim(), [ref]$agentId)
+                          $client = (-not $hidden) -and ($whoType -eq '2' -or ($whoType -eq '' -and $agentId -le 0 -and $who.Trim() -notmatch '^(?i)(system|automation)\b'))
+                          & $add (Get-PsaProp $n 'id') (ConvertTo-PsaPlainText ([string](Get-PsaFirst $n @('note', 'note_html')))) ([string](Get-PsaProp $n 'outcome')) (Get-PsaFirst $n @('datetime', 'actiondatecreated')) $hidden $client $who $n
                       }
                   }
                   'kaseyabms' {
@@ -6333,12 +6349,20 @@ definition:
                       }
                   }
                   'halopsa' {
-                      # Unverified: GET /api/Actions?ticket_id= returns { actions } with note (or note_html), hiddenfromuser and
-                      # datetime; who_type 2 is taken to mean the end user wrote it.
+                      # GET /api/Actions?ticket_id= returns { actions } with note (or note_html), hiddenfromuser and datetime.
+                      # Who wrote it (seen on a live HaloPSA tenant, 2026-12): agent and system actions carry who_type 0 or 1, and
+                      # an agent's note has a real who_agentid. An end user's reply (portal or API) had no who_type, who_agentid -1
+                      # and who = the user's name. So a visible note is the client's when who_type is 2, or when who_type is blank,
+                      # there is no agent id and who isn't System or Automation.
                       $r = Invoke-PsaRead "/Actions?ticket_id=$Id&excludesys=true&count=500" $what
                       $rows = @(Get-PsaListReply $r @('actions'))
                       foreach ($n in @($rows | Where-Object { $null -ne $_ })) {
-                          & $add (Get-PsaProp $n 'id') (ConvertTo-PsaPlainText ([string](Get-PsaFirst $n @('note', 'note_html')))) ([string](Get-PsaProp $n 'outcome')) (Get-PsaFirst $n @('datetime', 'actiondatecreated')) ((Get-PsaProp $n 'hiddenfromuser') -eq $true) ([string](Get-PsaProp $n 'who_type') -eq '2') ([string](Get-PsaProp $n 'who')) $n
+                          $hidden = (Get-PsaProp $n 'hiddenfromuser') -eq $true
+                          $whoType = ([string](Get-PsaProp $n 'who_type')).Trim()
+                          $who = [string](Get-PsaProp $n 'who')
+                          $agentId = 0; $null = [long]::TryParse(([string](Get-PsaProp $n 'who_agentid')).Trim(), [ref]$agentId)
+                          $client = (-not $hidden) -and ($whoType -eq '2' -or ($whoType -eq '' -and $agentId -le 0 -and $who.Trim() -notmatch '^(?i)(system|automation)\b'))
+                          & $add (Get-PsaProp $n 'id') (ConvertTo-PsaPlainText ([string](Get-PsaFirst $n @('note', 'note_html')))) ([string](Get-PsaProp $n 'outcome')) (Get-PsaFirst $n @('datetime', 'actiondatecreated')) $hidden $client $who $n
                       }
                   }
                   'kaseyabms' {

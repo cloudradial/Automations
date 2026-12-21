@@ -70,7 +70,7 @@ $THandler = {
 $TPassword = 'Xq7-PLACEHOLDER-pw'
 function New-TDone { param([bool]$Post = $true, [string]$Ticket = '1001')
     return [ordered]@{ status = 'ok'; ticket_id = $Ticket; ticketId = $Ticket; upn = 'megan.bowen@contoso.com'; resolvedUpn = 'megan.bowen@contoso.com'; submittedByUpn = 'megan.bowen@contoso.com'
-        userId = 'u-1'; passwordResetDone = $true; tempPassword = $TPassword; postNotes = $Post; actions = @('Ownership verified for megan.bowen@contoso.com', 'Reset password and set force-change at next sign-in'); warnings = @() }
+        userId = 'u-1'; passwordResetDone = $true; passwordDelivered = $true; postNotes = $Post; actions = @('Ownership verified for megan.bowen@contoso.com', 'Reset password and set force-change at next sign-in'); warnings = @() }
 }
 function New-TRejected { param([bool]$Post = $true)
     return [ordered]@{ status = 'rejected'; ticket_id = '1001'; postNotes = $Post; message = 'You can only reset your own account. If you need a reset for another user, please contact the service desk.'
@@ -79,13 +79,13 @@ function New-TRejected { param([bool]$Post = $true)
 }
 function Test-NoPassword { param($o) $w = [string](ConvertTo-Json -InputObject @($o.warnings) -Depth 4 -Compress); return ($w -notmatch [regex]::Escape($TPassword) -and [string]$o.public_note -notmatch [regex]::Escape($TPassword)) }
 
-# ---- 1. success: both notes on each PSA, the password only in the internal one ----
+# ---- 1. success: both notes on each PSA; the password is not in either (the Reset Password step posts it) ----
 foreach ($TP in @('connectwise', 'autotask', 'halopsa', 'kaseyabms', 'syncro', 'zendesk')) {
     Reset-TNotes; Reset-Mock $TSecret[$TP] $THandler
     $r = Invoke-Finish (New-TDone)
     $int = @($TN.notes | Where-Object { -not $_.pub }); $pub = @($TN.notes | Where-Object { $_.pub })
     Check "$TP success: status success, notes_posted both, no error" ($r.out.status -eq 'success' -and $r.out.notes_posted -eq 'both' -and -not $r.error) "$($r.out.notes_posted) $($r.error) $(@($r.out.warnings) -join ' ')"
-    Check "$TP success: one internal note with the temporary password" ($int.Count -eq 1 -and $int[0].text -like "*Temporary password*$TPassword*") (($TN.notes | ForEach-Object { "$($_.pub): $($_.text)" }) -join ' | ')
+    Check "$TP success: one internal note that points to the password note" ($int.Count -eq 1 -and $int[0].text -like '*Temporary password: in a separate internal note*' -and $int[0].text -notlike "*$TPassword*") (($TN.notes | ForEach-Object { "$($_.pub): $($_.text)" }) -join ' | ')
     Check "$TP success: one public note, no password in it" ($pub.Count -eq 1 -and $pub[0].text -like 'Your password has been reset*' -and $pub[0].text -notlike "*$TPassword*") (($pub | ForEach-Object { $_.text }) -join ' | ')
     Check "$TP success: no password in warnings or the public note" (Test-NoPassword $r.out)
 }
@@ -93,7 +93,7 @@ foreach ($TP in @('connectwise', 'autotask', 'halopsa', 'kaseyabms', 'syncro', '
 # ---- 2. postNotes not set: nothing posted, the contract unchanged ----
 Reset-TNotes; Reset-Mock $TSecret['connectwise'] $THandler
 $r = Invoke-Finish (New-TDone -Post $false)
-Check 'postNotes not set: no PSA calls, notes_posted not-requested, notes still in the output' ($Mock.Calls.Count -eq 0 -and $r.out.notes_posted -eq 'not-requested' -and $r.out.internal_note -like "*$TPassword*" -and $r.out.status -eq 'success') "$(Show-Calls) $($r.out.notes_posted)"
+Check 'postNotes not set: no PSA calls, notes_posted not-requested, notes still in the output' ($Mock.Calls.Count -eq 0 -and $r.out.notes_posted -eq 'not-requested' -and $r.out.internal_note -like '*separate internal note*' -and $r.out.status -eq 'success') "$(Show-Calls) $($r.out.notes_posted)"
 Check 'postNotes not set: no tempPassword field in the output' ($null -eq $r.out.PSObject.Properties['tempPassword'])
 
 # ---- 3. a refusal from a gate: both notes posted, the run still succeeds ----
@@ -108,7 +108,7 @@ Check 'rejected retried: no duplicate notes' ($TN.notes.Count -eq 2 -and @(Get-C
 
 # ---- 4. the reset failed: notes posted, then the run fails ----
 Reset-TNotes; Reset-Mock $TSecret['zendesk'] $THandler
-$s = New-TDone; $s.passwordResetDone = $false; $s.tempPassword = ''
+$s = New-TDone; $s.passwordResetDone = $false
 $r = Invoke-Finish $s
 Check 'reset not confirmed: status error, both notes posted, then the run fails' ($r.out.status -eq 'error' -and $r.out.notes_posted -eq 'both' -and $r.error -like '*NOT confirmed*' -and $r.out.passwordReset -eq $false) "$($r.out.status) $($r.out.notes_posted) $($r.error)"
 Check 'reset not confirmed: the user is told a technician will follow up' (@($TN.notes | Where-Object { $_.pub -and $_.text -like 'Something went wrong*' }).Count -eq 1)
@@ -125,5 +125,18 @@ Reset-TNotes; $TN.fail = 403; Reset-Mock $TSecret['connectwise'] $THandler
 $r = Invoke-Finish (New-TDone)
 Check 'PSA refuses the notes: warnings name the ticket, still success, notes_posted none' ($r.out.status -eq 'success' -and $r.out.notes_posted -eq 'none' -and (@($r.out.warnings) -join ' ') -like "*Couldn't post the internal note to ConnectWise ticket 1001*" -and -not $r.error) "$(@($r.out.warnings) -join ' ')"
 Check 'PSA refuses the notes: no password and no secrets in the warnings' ((Test-NoPassword $r.out) -and ([string](ConvertTo-Json -InputObject @($r.out.warnings) -Compress) -notmatch 'SECRET-')) "$(@($r.out.warnings) -join ' ')"
+
+# ---- 6. reset, but the password could not be posted: error, the user is not told it worked, the run fails ----
+Reset-TNotes; Reset-Mock $TSecret['connectwise'] $THandler
+$s = New-TDone; $s.passwordDelivered = $false; $s.warnings = @('The temporary password could not be posted to ticket 1001 in ConnectWise: HTTP 403. It was replaced with a password no one has seen. Reset it again by hand.')
+$r = Invoke-Finish $s
+Check 'password not delivered: status error, run fails, technician told to reset by hand' ($r.out.status -eq 'error' -and $r.out.category -eq 'password-not-delivered' -and [bool]$r.error -and $r.out.internal_note -like '*Reset the password again by hand*') "$($r.out.status) $($r.error)"
+Check 'password not delivered: the user is told a technician will follow up' (@($TN.notes | Where-Object { $_.pub -and $_.text -like 'Something went wrong*' }).Count -eq 1)
+
+# ---- 7. the password went to the manager by email: success, the note says so and holds no password ----
+Reset-TNotes; Reset-Mock $TSecret['connectwise'] $THandler
+$s = New-TDone -Post $false; $s['passwordEmailedTo'] = 'alex.boss@contoso.com'
+$r = Invoke-Finish $s
+Check 'emailed to manager: success, note names the manager' ($r.out.status -eq 'success' -and $r.out.internal_note -like "*emailed to the user's manager (alex.boss@contoso.com)*" -and $r.out.internal_note -notlike '*separate internal note*') $r.out.internal_note
 
 Complete-Test

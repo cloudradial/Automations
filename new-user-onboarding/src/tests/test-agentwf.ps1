@@ -162,6 +162,8 @@ function Invoke-RestMethod { param($Method, $Uri, $Headers, $Body, $ContentType,
     if ($Method -eq 'Get' -and $Uri -like '*/v1.0/users/*') { $ex = [System.Exception]::new('Not Found'); $ex | Add-Member -NotePropertyName Response -NotePropertyValue ([pscustomobject]@{ StatusCode = 404 }); throw $ex }
     if ($Uri -like '*/v1.0/organization*') { return [pscustomobject]@{ value = @([pscustomobject]@{ verifiedDomains = @([pscustomobject]@{ name = 'contoso.com'; isDefault = $true }) }) } }
     if ($Method -eq 'Patch' -and $Uri -like '*/v1.0/users/u-new' -and $global:PatchFails) { throw 'Response status code does not indicate success: 403 (Forbidden).' }
+    if ($Uri -like '*/sendMail' -and $global:MailFails) { throw "Response status code does not indicate success: 403 (Forbidden). $Body" }
+    if ($global:NoteFails -and $Method -eq 'POST' -and $Uri -like '*/notes') { throw "Response status code does not indicate success: 403 (Forbidden). $Body" }
     return [pscustomobject]@{ id = 1 }
 }
 $credReq = (Run 'agentwf-inputs.ps1' ([ordered]@{ firstName = 'Sam'; lastName = 'Starter'; startDate = '2026-11-02'; managerEmail = 'pat.manager@contoso.com'; companyTenantId = $tid; requestedBy = 'pat.manager@contoso.com'; ticketId = '104900'; confirm = 'true' }))
@@ -171,30 +173,54 @@ function Mails { return @($global:Calls | Where-Object { $_.Uri -like '*/sendMai
 function CredRun { param($Req, $Prov) return (Run 'agentwf-credential.ps1' ([ordered]@{ request = $Req; provision = $Prov })) }
 Check 'credential: Read the request stamps receivedUtc and the recipient answer' ($credReq.receivedUtc -and $credReq.fields.managerEmail -eq 'pat.manager@contoso.com') ($credReq | ConvertTo-Json -Compress -Depth 3)
 
+function Pws { return @($global:Calls | Where-Object { $_.Method -eq 'Patch' } | ForEach-Object { ($_.Body | ConvertFrom-Json).passwordProfile.password }) }
+function Leak { param($o, [string]$Pw) return ($Pw -and ($o | ConvertTo-Json -Depth 20).Contains($Pw)) }
+$global:MailFails = $false; $global:NoteFails = $false
 $global:Secrets = $m365.Clone(); $global:PatchFails = $false
 $o = CredRun $credReq $prov
 $patch = @($global:Calls | Where-Object { $_.Method -eq 'Patch' })
-$m = Mails
-Check 'credential: sets a forced-change password on the new account' ($patch.Count -eq 1 -and ($patch[0].Body | ConvertFrom-Json).passwordProfile.forceChangePasswordNextSignIn -eq $true -and $o.tempPassword.Length -eq 16 -and $o.upn -eq 'sam.starter@contoso.com') "$($o.status) $(Show) $(@($o.followUp) -join ' ')"
-Check 'credential: emails it to the manager by default, once' ($m.Count -eq 1 -and $m[0].Body.Contains($o.tempPassword) -and $o.passwordEmailedTo -eq 'pat.manager@contoso.com' -and $o.status -eq 'done') "$($o.status) $(Show) / $(@($o.followUp) -join ' ')"
+$m = Mails; $pw = @(Pws)[0]
+Check 'credential: sets a forced-change password on the new account' ($patch.Count -eq 1 -and ($patch[0].Body | ConvertFrom-Json).passwordProfile.forceChangePasswordNextSignIn -eq $true -and $pw.Length -eq 16 -and $o.upn -eq 'sam.starter@contoso.com') "$($o.status) $(Show) $(@($o.followUp) -join ' ')"
+Check 'credential: emails it to the manager by default, once' ($m.Count -eq 1 -and $m[0].Body.Contains($pw) -and $o.passwordEmailedTo -eq 'pat.manager@contoso.com' -and $o.status -eq 'done') "$($o.status) $(Show) / $(@($o.followUp) -join ' ')"
+Check 'credential: password in no output field' (-not (Leak $o $pw) -and $null -eq $o.PSObject.Properties['tempPassword']) ($o | ConvertTo-Json -Compress -Depth 5)
 
 $r = RoundTrip $credReq; $r.fields | Add-Member -NotePropertyName passwordRecipientEmail -NotePropertyValue 'office@contoso.com'
 $o = CredRun $r $prov
-$m = Mails
+$m = Mails; $pw = @(Pws)[0]
 $mgrMail = @($m | Where-Object { ($_.Body | ConvertFrom-Json).message.toRecipients[0].emailAddress.address -eq 'pat.manager@contoso.com' })
-Check 'credential: recipient answer gets the password, manager gets none' ($m.Count -eq 2 -and $o.passwordEmailedTo -eq 'office@contoso.com' -and $mgrMail.Count -eq 1 -and -not $mgrMail[0].Body.Contains($o.tempPassword)) "$(Show) / $(@($o.followUp) -join ' ')"
+Check 'credential: recipient answer gets the password, manager gets none' ($m.Count -eq 2 -and $o.passwordEmailedTo -eq 'office@contoso.com' -and $mgrMail.Count -eq 1 -and -not $mgrMail[0].Body.Contains($pw)) "$(Show) / $(@($o.followUp) -join ' ')"
 
+# Ticket note: ConnectWise, form's ticket 104900.
+$cw = @{ 'PSA-Type' = 'connectwise'; 'CW-ApiUrl' = 'https://cw.example.com/v4_6_release/apis/3.0'; 'CW-CompanyID' = 'example'; 'CW-PublicKey' = 'pub'; 'CW-PrivateKey' = 'priv'; 'CW-ClientId' = 'cid' }
+function CwNotes { return @($global:Calls | Where-Object { $_.Method -eq 'POST' -and $_.Uri -like '*/service/tickets/104900/notes' }) }
 $r = RoundTrip $credReq; $r.fields | Add-Member -NotePropertyName passwordRecipientEmail -NotePropertyValue 'someone@gmail.com'
+$global:Secrets = $m365 + $cw
 $o = CredRun $r $prov
-Check 'credential: outside address refused, password still set for the note' ($o.passwordEmailedTo -eq '' -and $o.tempPassword -and @(Mails | Where-Object { $_.Body.Contains($o.tempPassword) }).Count -eq 0 -and (@($o.followUp) -join ' ') -match 'AllowExternalPasswordRecipient') "$(Show) / $(@($o.followUp) -join ' ')"
+$pw = @(Pws)[0]; $n = CwNotes
+Check 'credential: outside address refused, password in the ticket note only' ($o.passwordEmailedTo -eq '' -and $o.passwordInNote -eq $true -and $n.Count -eq 1 -and $n[0].Body.Contains($pw) -and @(Mails | Where-Object { $_.Body.Contains($pw) }).Count -eq 0 -and @(Pws).Count -eq 1 -and (@($o.followUp) -join ' ') -match "AllowExternalPasswordRecipient.*in the internal note on the ticket") "$(Show) / $(@($o.followUp) -join ' ')"
+Check 'credential: note-only run leaks nothing' (-not (Leak $o $pw)) ($o | ConvertTo-Json -Compress -Depth 5)
 $global:Secrets = $m365 + @{ 'NewUserOnboarding-AllowExternalPasswordRecipient' = 'true' }
 $o = CredRun $r $prov
 Check 'credential: outside address allowed by the secret' ($o.passwordEmailedTo -eq 'someone@gmail.com') "$(Show) / $(@($o.followUp) -join ' ')"
 
+# Neither delivered: replaced with an unseen password.
+$global:Secrets = @{ 'M365-TenantId' = $tid; 'M365-ClientId' = 'cid'; 'M365-ClientSecret' = 'sec' } + $cw
+$global:NoteFails = $true
+$o = CredRun $credReq $prov
+$p = @(Pws)
+Check 'credential: note refused, no sender -> replaced, partial' ($p.Count -eq 2 -and $p[0] -ne $p[1] -and $o.status -eq 'partial' -and $o.passwordInNote -eq $false -and (@($o.followUp) -join ' ') -match "couldn't be posted to the ticket or emailed, so it was replaced") "$($o.status) $(Show) / $(@($o.followUp) -join ' ')"
+Check 'credential: note refused -> no leak, echoed text scrubbed' (-not (Leak $o $p[0]) -and -not (Leak $o $p[1]) -and (@($o.warnings) -join ' ').Contains('[removed]')) (@($o.warnings) -join ' ')
+$global:NoteFails = $false
+$global:Secrets = $m365.Clone(); $global:MailFails = $true
+$o = CredRun $credReq $prov
+$p = @(Pws)
+Check 'credential: mail refused, no PSA -> replaced, no leak' ($p.Count -eq 2 -and -not $o.passwordEmailedTo -and -not (Leak $o $p[0]) -and (@($o.followUp) -join ' ').Contains('[removed]')) "$(Show) / $(@($o.followUp) -join ' ')"
+$global:MailFails = $false
+
 $global:Secrets = $m365.Clone()
 $r = RoundTrip $credReq; $r.confirm = $false
 $o = CredRun $r $prov
-Check 'credential: preview calls nothing' ($o.status -eq 'preview' -and $global:Calls.Count -eq 0 -and -not $o.tempPassword) "$($o.status) $(Show)"
+Check 'credential: preview calls nothing' ($o.status -eq 'preview' -and $global:Calls.Count -eq 0) "$($o.status) $(Show)"
 $o = CredRun $credReq ([ordered]@{ starters = @([ordered]@{ name = 'Sam Starter' }); summary = 'x' })
 Check 'credential: no upn from Provision -> skipped, no calls' ($o.status -eq 'skipped' -and $global:Calls.Count -eq 0) "$($o.status) $(Show)"
 $o = CredRun $credReq ([ordered]@{ output = ($prov | ConvertTo-Json -Depth 5) })
@@ -210,14 +236,13 @@ $o = CredRun $credReq ([ordered]@{ starters = @([ordered]@{ name = 'Someone'; up
 Check 'credential: account not found -> not done, nothing changed' ($o.status -eq 'not_done' -and @($global:Calls | Where-Object { $_.Method -eq 'Patch' }).Count -eq 0) "$($o.status) $(Show)"
 $global:PatchFails = $true
 $o = CredRun $credReq $prov
-Check 'credential: reset refused -> error, no email' ($o.status -eq 'error' -and @(Mails).Count -eq 0 -and -not $o.tempPassword -and (@($o.followUp) -join ' ') -match 'password admin role') "$($o.status) $(Show)"
+Check 'credential: reset refused -> error, no email' ($o.status -eq 'error' -and @(Mails).Count -eq 0 -and (@($o.followUp) -join ' ') -match 'password admin role') "$($o.status) $(Show)"
 $global:PatchFails = $false
-$global:Secrets = @{ 'M365-TenantId' = $tid; 'M365-ClientId' = 'cid'; 'M365-ClientSecret' = 'sec' }
-$o = CredRun $credReq $prov
-Check 'credential: no sender -> follow-up, password in the note' (@(Mails).Count -eq 0 -and $o.tempPassword -and (@($o.followUp) -join ' ') -match 'NewUserOnboarding-NotifySender') "$($o.status) $(@($o.followUp) -join ' ')"
 
-# Note the ticket carries the first sign-in result and the password.
-$o = Run 'agentwf-note.ps1' ([ordered]@{ request = $noteReq; access = $null; verify = '{"summary":"Ready."}'; credential = [ordered]@{ status = 'done'; upn = 'sam.starter@contoso.com'; tempPassword = 'Temp-Pass-123!'; passwordEmailedTo = 'pat.manager@contoso.com'; actions = @('Emailed the sign-in name and temporary password to pat.manager@contoso.com'); warnings = @(); followUp = @() } })
-Check 'note: first sign-in section and password' ($o.internal_note -match 'First sign-in:' -and $o.internal_note -match 'also emailed to pat.manager@contoso.com;.*Temp-Pass-123!') $o.internal_note
+# Note the ticket says where the password went, never the password.
+$o = Run 'agentwf-note.ps1' ([ordered]@{ request = $noteReq; access = $null; verify = '{"summary":"Ready."}'; credential = [ordered]@{ status = 'done'; upn = 'sam.starter@contoso.com'; passwordInNote = $true; passwordEmailedTo = 'pat.manager@contoso.com'; actions = @('Emailed the sign-in name and temporary password to pat.manager@contoso.com'); warnings = @(); followUp = @() } })
+Check 'note: first sign-in section says where the password is' ($o.internal_note -match 'First sign-in:' -and $o.internal_note -match 'in its own internal note on this ticket; emailed to pat.manager@contoso.com \(not kept in the run output') $o.internal_note
+$o = Run 'agentwf-note.ps1' ([ordered]@{ request = $noteReq; access = $null; verify = '{"summary":"Ready."}'; credential = [ordered]@{ status = 'partial'; upn = 'sam.starter@contoso.com'; passwordInNote = $false; passwordEmailedTo = ''; actions = @(); warnings = @(); followUp = @('x') } })
+Check 'note: not delivered -> no password line' ($o.internal_note -notmatch 'Temporary password for') $o.internal_note
 
 if ($fail) { Write-Host "$fail failed"; exit 1 } else { Write-Host 'all passed' }

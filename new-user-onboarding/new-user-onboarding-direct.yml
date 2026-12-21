@@ -264,9 +264,9 @@ definition:
             $okDomains = @($domains | ForEach-Object { ([string]$_.name).ToLowerInvariant() })
             $known = @(([string]$state['managerMail']).ToLowerInvariant(), (F 'submittedByUpn').ToLowerInvariant()) | Where-Object { $_ }
             $allowExternal = @('true', 'yes', 'y', '1') -contains ([string](Get-KvSecret @('Onboarding-AllowExternalPasswordRecipient'))).Trim().ToLowerInvariant()
-            if ($pwTo -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$') { Add-To $state 'followUp' "The temporary password won't be emailed: '$pwTo' isn't a valid email address. It will be in the internal note." }
+            if ($pwTo -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$') { Add-To $state 'followUp' "The temporary password won't be emailed: '$pwTo' isn't a valid email address. It will be in its own internal note on the ticket." }
             elseif ($known -contains $pwTo -or $okDomains -contains $pwTo.Split('@')[1] -or $allowExternal) { $state['passwordTo'] = $pwTo }
-            else { Add-To $state 'followUp' "The temporary password won't be emailed to $pwTo, because it isn't the manager, the requester or an address on this client's domains. Set Onboarding-AllowExternalPasswordRecipient to true to allow outside addresses. It will be in the internal note." }
+            else { Add-To $state 'followUp' "The temporary password won't be emailed to $pwTo, because it isn't the manager, the requester or an address on this client's domains. Set Onboarding-AllowExternalPasswordRecipient to true to allow outside addresses. It will be in its own internal note on the ticket." }
         } else { Add-To $state 'warnings' 'No manager or password recipient was given, so the temporary password will only be in the internal note.' }
 
         # --- Licence: must exist and have a free seat. Never buys. ---
@@ -369,7 +369,7 @@ definition:
     properties:
       script: |-
         # === NODE: Create Microsoft 365 user ===
-        # Creates the new account with a random temporary password (change forced at first sign-in)
+        # Creates the new account with a random password nobody sees (PSA ticket and manager sets the first sign-in password)
         # and sets the manager. Never assigns a directory role. Runs only after the checks passed with
         # confirm = true.
         $ErrorActionPreference = 'Stop'
@@ -401,7 +401,7 @@ definition:
         try { $u = Invoke-Graph 'Post' '/v1.0/users' $body $H }
         catch { $state['status'] = 'error'; $state['reason'] = "Microsoft 365 rejected the new account $($state['upn']): $($_.Exception.Message). Nothing was created."; Set-NodeOutput $state; return }
         $state['userId'] = [string]$u.id
-        $state['tempPassword'] = $tempPassword
+        $tempPassword = $null
         Add-To $state 'actions' "Created Microsoft 365 account $($state['upn']) (id $($u.id)); password change is forced at first sign-in"
 
         if ([string]$state['managerId']) {
@@ -517,6 +517,9 @@ definition:
         # reads CW-ServiceBoard). A ConnectWise create answered with a redirect is found, never made twice. From the mailbox in
         # the optional Onboarding-NotifySender secret, emails the sign-in name and temporary password to the recipient Check
         # and plan approved, and tells a manager who isn't that recipient that the account exists (no password).
+        # It sets the first sign-in password here and posts it in its own internal note on the ticket. The password is never in
+        # this step's output, so it never reaches the run results. If it could not be posted or emailed, it is replaced with
+        # one nobody has seen and a technician resets it by hand.
         $ErrorActionPreference = 'Stop'
         Set-StrictMode -Version Latest
         function Get-Prop { param($o, $n) if ($null -eq $o) { return $null }; if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($n)) { return $o[$n] }; return $null }; $p = $o.PSObject.Properties[$n]; if ($p) { return $p.Value }; return $null }
@@ -525,6 +528,10 @@ definition:
         function Get-KvSecret { param([string[]]$Names) foreach ($n in $Names) { $v = Get-AzKeyVaultSecret -VaultName $env:RUNNER_KV_NAME -Name $n -AsPlainText -ErrorAction SilentlyContinue; if (-not [string]::IsNullOrWhiteSpace($v)) { return $v } }; return $null }
         function Get-GraphHeaders { $t = Get-KvSecret @('M365-TenantId', 'M365-TenantID', 'Entra-TenantID', 'Graph-TenantId'); $c = Get-KvSecret @('M365-ClientId', 'M365-ClientID', 'Entra-ClientID', 'Graph-ClientId'); $x = Get-KvSecret @('M365-ClientSecret', 'Entra-ClientSecret', 'Graph-ClientSecret'); $r = Invoke-RestMethod -Method Post -Uri "https://login.microsoftonline.com/$t/oauth2/v2.0/token" -Body @{ client_id = $c; client_secret = $x; scope = 'https://graph.microsoft.com/.default'; grant_type = 'client_credentials' }; return @{ Authorization = "Bearer $($r.access_token)"; 'Content-Type' = 'application/json' } }
         function Esc { param([string]$v) return $v.Replace('"', '\"') }
+        function Invoke-Graph { param($Method, $Path, $Body, $Headers) $p = @{ Method = $Method; Uri = "https://graph.microsoft.com$Path"; Headers = $Headers }; if ($null -ne $Body) { $p['Body'] = ($Body | ConvertTo-Json -Depth 10) }; Invoke-RestMethod @p }
+        function New-TempPassword { param([int]$Length = 16) $U = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; $L = 'abcdefghijkmnpqrstuvwxyz'; $D = '23456789'; $S = '!@#$%^&*-_=+'; $all = $U + $L + $D + $S; $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create(); $pick = { param($set) $b = New-Object 'System.Byte[]' 1; $rng.GetBytes($b); $set[[int]($b[0] % $set.Length)] }; $chars = @((& $pick $U), (& $pick $L), (& $pick $D), (& $pick $S)); for ($i = $chars.Count; $i -lt $Length; $i++) { $chars += (& $pick $all) }; ($chars | Sort-Object { Get-Random }) -join '' }
+        # An error message with the password taken out, in case a PSA or Graph echoes what it refused.
+        function Hide-Secret { param([string]$Text, [string]$Secret) if ($Secret -and $Text) { return $Text.Replace($Secret, '[removed]') }; return $Text }
 
         # >>> _shared/psa.ps1 (generated by _shared/inject.js; edit the source, not this block)
         # ---------- _shared/psa.ps1: one adapter for six PSAs ----------
@@ -2088,6 +2095,40 @@ definition:
             }
         }
 
+        # --- Set the first sign-in password and post it in its own internal note on the ticket ---
+        # The account was created with a random password nobody sees. The one set here goes only to the ticket note and the
+        # approved recipient's email. The marker is a short hash of the note; it never holds the password.
+        $tempPw = $null; $gH = $null; $inNote = $false; $noteWhy = ''
+        if ([string]$state['userId']) {
+            try { $gH = Get-GraphHeaders } catch { Add-To $state 'followUp' "Couldn't set the first sign-in password on $($state['upn']): no Microsoft Graph token ($($_.Exception.Message)). Reset it by hand and give it to $(F 'displayName')." }
+            if ($gH) {
+                $tempPw = New-TempPassword 16
+                try { Invoke-Graph 'Patch' "/v1.0/users/$($state['userId'])" @{ passwordProfile = @{ password = $tempPw; forceChangePasswordNextSignIn = $true } } $gH | Out-Null; Add-To $state 'actions' "Set the first sign-in password on $($state['upn']) (change forced at first sign-in)" }
+                catch { $tempPw = $null; Add-To $state 'followUp' "Couldn't set the first sign-in password on $($state['upn']): $($_.Exception.Message). Reset it by hand and give it to $(F 'displayName')." }
+            }
+        }
+        if ($tempPw) {
+            $tk = [string]$state['ticketId']
+            if (-not $tk -or $tk.StartsWith('@')) { $noteWhy = 'there is no ticket' }
+            else {
+                $pt = ''
+                try { $pt = Get-PsaType (F 'psa') } catch { $noteWhy = $_.Exception.Message }
+                if (-not $noteWhy -and -not $pt) { $noteWhy = "no PSA is set up (add the PSA-Type secret and that PSA's secrets)" }
+                if (-not $noteWhy) {
+                    $note = "Temporary password for $($state['upn']): $tempPw`nThey must choose a new password at the first sign-in. Give it only to $(F 'displayName'), and never in a public reply."
+                    $sha = [Security.Cryptography.SHA256]::Create()
+                    $marker = 'new-user-onboarding-pw-' + ((@($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($note)) | Select-Object -First 6 | ForEach-Object { $_.ToString('x2') })) -join '')
+                    try { if ($null -eq $PsaState.Conn) { $null = Connect-Psa $pt }; $tid = Resolve-PsaTicketId $tk; $null = Add-PsaNote -Id $tid -Text $note -Title 'Temporary password' -Internal -Marker $marker; $inNote = $true; Add-To $state 'actions' "Posted the temporary password in its own internal note on $(Get-PsaName) ticket $tk" }
+                    catch { $noteWhy = Hide-Secret ([string]$_.Exception.Message) $tempPw }
+                    $note = $null
+                    foreach ($w in @($PsaState.Warnings)) { if ($w -and @($state['warnings']) -notcontains [string]$w) { Add-To $state 'warnings' ([string]$w) } }
+                }
+            }
+            if (-not $inNote) { Add-To $state 'warnings' "The temporary password wasn't posted to the ticket: $noteWhy." }
+        }
+        $state['passwordInNote'] = $inNote
+        $inNoteText = $(if ($inNote) { ' It is in the internal note on the ticket.' } else { '' })
+
         # --- Email the first sign-in details, and tell the manager (optional) ---
         # The temporary password goes to the recipient Check and plan approved (the form's "Send the temporary password
         # to" answer, else the manager). A manager who isn't that recipient gets an account-ready email with no password.
@@ -2095,17 +2136,17 @@ definition:
         $start = $(if ((F 'startDate')) { F 'startDate' } else { 'not given' })
         $ref = $(if ([string]$state['ticketId']) { " Reference: ticket $($state['ticketId'])." } else { '' })
         $sends = @()
-        if ($pwTo -and [string]$state['tempPassword']) {
-            $text = "Hello,`n`nA Microsoft 365 account has been created for $(F 'displayName').`n`nSign-in name: $($state['upn'])`nTemporary password: $($state['tempPassword'])`nStart date: $start`n`nPlease give these details to $(F 'displayName') on their first day. They must choose a new password the first time they sign in. Don't forward this email, and delete it once the details have been handed over.$ref"
+        if ($pwTo -and $tempPw) {
+            $text = "Hello,`n`nA Microsoft 365 account has been created for $(F 'displayName').`n`nSign-in name: $($state['upn'])`nTemporary password: $tempPw`nStart date: $start`n`nPlease give these details to $(F 'displayName') on their first day. They must choose a new password the first time they sign in. Don't forward this email, and delete it once the details have been handed over.$ref"
             $sends += @{ to = $pwTo; subject = "First sign-in details for $(F 'displayName')"; text = $text; done = "Emailed the sign-in name and temporary password to $pwTo"; what = "the temporary password to $pwTo"; password = $true }
         }
         if ($mgr -and $mgr.ToLowerInvariant() -ne $pwTo) {
-            $text = "Hello,`n`nA Microsoft 365 account has been created for your new starter, $(F 'displayName').`n`nSign-in name: $($state['upn'])`nStart date: $start`n`n$(if ($pwTo) { "The first sign-in details were emailed to $pwTo." } else { 'Your IT team will share the first sign-in details before the start date.' })$ref"
+            $text = "Hello,`n`nA Microsoft 365 account has been created for your new starter, $(F 'displayName').`n`nSign-in name: $($state['upn'])`nStart date: $start`n`n$(if ($pwTo -and $tempPw) { "The first sign-in details were emailed to $pwTo." } else { 'Your IT team will share the first sign-in details before the start date.' })$ref"
             $sends += @{ to = $mgr; subject = "Account ready for $(F 'displayName')"; text = $text; done = "Emailed the manager ($mgr) that the account is ready"; what = "the manager ($mgr)"; password = $false }
         }
         if ($sends.Count) {
             $sender = Get-KvSecret @('Onboarding-NotifySender')
-            if (-not $sender) { foreach ($s in $sends) { Add-To $state 'followUp' "Didn't email $($s.what): add an Onboarding-NotifySender secret (a mailbox to send from) to turn this on.$(if ($s.password) { ' The temporary password is in the internal note.' })" } }
+            if (-not $sender) { foreach ($s in $sends) { Add-To $state 'followUp' "Didn't email $($s.what): add an Onboarding-NotifySender secret (a mailbox to send from) to turn this on.$(if ($s.password) { $inNoteText })" } }
             else {
                 try { $H = Get-GraphHeaders } catch { $H = $null; foreach ($s in $sends) { Add-To $state 'followUp' "Couldn't email $($s.what): no Microsoft Graph token ($($_.Exception.Message))." } }
                 if ($H) {
@@ -2115,11 +2156,19 @@ definition:
                             Invoke-RestMethod -Method Post -Uri "https://graph.microsoft.com/v1.0/users/$([uri]::EscapeDataString($sender))/sendMail" -Headers $H -Body ($mail | ConvertTo-Json -Depth 8) | Out-Null
                             Add-To $state 'actions' $s.done
                             if ($s.password) { $state['passwordEmailedTo'] = $s.to }
-                        } catch { Add-To $state 'followUp' "Couldn't email $($s.what): $($_.Exception.Message)$(if ($s.password) { ' The temporary password is in the internal note.' })" }
+                        } catch { Add-To $state 'followUp' "Couldn't email $($s.what): $(Hide-Secret ([string]$_.Exception.Message) $tempPw)$(if ($s.password) { $inNoteText })" }
                     }
                 }
             }
         }
+        # --- Nobody has it: replace it with one nobody ever sees ---
+        if ($tempPw -and -not $inNote -and -not [string]$state['passwordEmailedTo']) {
+            $hidden = New-TempPassword 16; $replaced = $true
+            try { Invoke-Graph 'Patch' "/v1.0/users/$($state['userId'])" @{ passwordProfile = @{ password = $hidden; forceChangePasswordNextSignIn = $true } } $gH | Out-Null } catch { $replaced = $false }
+            $hidden = $null
+            Add-To $state 'followUp' "The first sign-in password for $($state['upn']) couldn't be posted to the ticket or emailed, so $(if ($replaced) { 'it was replaced with one nobody has seen' } else { 'it could not be replaced either' }). Reset it by hand and give it to $(F 'displayName')."
+        }
+        $tempPw = $null
         Set-NodeOutput $state
       timeoutSeconds: 300
       retryCount: 0
@@ -2134,8 +2183,8 @@ definition:
     properties:
       script: |-
         # === NODE: Internal note and result ===
-        # Builds the output contract. Of the outputs, only internal_note holds the temporary password (the step before
-        # may also have emailed it to the approved recipient). When confirm
+        # Builds the output contract. No output holds the temporary password: the step before posted it in its own
+        # internal note on the ticket and emailed it to the approved recipient; this note only says where it went. When confirm
         # was true and there's a ticket, internal_note is also posted to the ticket as an internal
         # note, in the PSA named by the psa input or the PSA-Type secret. A preview (confirm false)
         # posts nothing.
@@ -3689,7 +3738,9 @@ definition:
         if ($followUp.Count) { $lines += ''; $lines += 'Needs a technician:'; $lines += @($followUp | ForEach-Object { " - $_" }) }
         if ($warnings.Count) { $lines += ''; $lines += 'Warnings:'; $lines += @($warnings | ForEach-Object { " - $_" }) }
         $emailedTo = [string](Get-Prop $state 'passwordEmailedTo')
-        if ([string]$state['tempPassword']) { $lines += ''; $lines += "Temporary password ($(if ($emailedTo) { "also emailed to $emailedTo" } else { 'not emailed: give it to the starter yourself' }); they must change it at first sign-in): $($state['tempPassword'])" }
+        $inNote = [bool](Get-Prop $state 'passwordInNote')
+        $where = @($(if ($inNote) { 'in its own internal note on this ticket' }), $(if ($emailedTo) { "emailed to $emailedTo" }) | Where-Object { $_ })
+        if ($where.Count) { $lines += ''; $lines += "Temporary password: $($where -join '; ') (not kept in the run output; they must change it at first sign-in)." }
         $internal = $lines -join "`n"
 
         $public = switch ($status) {
@@ -3701,7 +3752,7 @@ definition:
 
         # Post the internal note to the ticket, only when changes were confirmed. The shared PSA library turns a
         # ticket number into its id and confirms a note that ConnectWise answers with a redirect, so it is never
-        # written twice (it holds the temporary password).
+        # written twice.
         if ([bool]$state['confirm'] -and $ticketId -and -not $ticketId.StartsWith('@')) {
             $psaType = ''; $psaErr = ''
             try { $psaType = Get-PsaType (F 'psa') } catch { $psaErr = $_.Exception.Message }

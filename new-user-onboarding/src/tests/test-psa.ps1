@@ -4,6 +4,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $dir = $(if ($env:NUO_NODE_DIR) { $env:NUO_NODE_DIR } else { $PSScriptRoot })
 $env:RUNNER_KV_NAME = 'kv-test'
+$global:NoteFails = $false
 
 function Get-NodeInput { return $global:NodeIn }
 function Set-NodeOutput { param($o) $global:NodeOut = $o }
@@ -12,7 +13,9 @@ function Get-AzKeyVaultSecret { param($VaultName, $Name, [switch]$AsPlainText)
 function Invoke-RestMethod { param($Method, $Uri, $Headers, $Body, $ContentType, $Form)
     $global:Calls += [pscustomobject]@{ Method = [string]$Method; Uri = [string]$Uri; Body = $(if ($Body -is [string]) { $Body } else { '' }); Headers = $Headers }
     if ($Uri -like 'https://login.microsoftonline.com/*') { return [pscustomobject]@{ access_token = 'graph-token' } }
-    if ($Uri -like '*/sendMail' -and $Uri -like '*fail*') { throw 'Response status code does not indicate success: 403 (Forbidden).' }
+    if ($Uri -like '*/sendMail' -and $Uri -like '*fail*') { throw "Response status code does not indicate success: 403 (Forbidden). $Body" }
+    # A PSA that refuses the note and echoes it back, to prove the password is taken out of the error.
+    if ($global:NoteFails -and $Method -eq 'POST' -and $Uri -like '*/notes') { throw "Response status code does not indicate success: 403 (Forbidden). $Body" }
     if ($Uri -like '*/auth/token') { return [pscustomobject]@{ access_token = 'halo-token' } }
     if ($Uri -like '*/v2/security/authenticate') { return [pscustomobject]@{ Result = [pscustomobject]@{ AccessToken = 'bms-token' } } }
     if ($Uri -like '*/TicketNotes/entityInformation/fields') { return [pscustomobject]@{ fields = @(
@@ -49,7 +52,7 @@ function Check { param($Name, [bool]$Ok, $Detail) if ($Ok) { Write-Host "PASS $N
 function Last { return @($global:Calls)[-1] }
 function Show { return (@($global:Calls | ForEach-Object { "$($_.Method) $($_.Uri)" }) -join ' ; ') }
 
-$finishState = [ordered]@{ status = 'ok'; confirm = $true; ticketId = '12345'; upn = 'sam.starter@contoso.com'; userId = 'u1'; tempPassword = 'not-a-real-password'
+$finishState = [ordered]@{ status = 'ok'; confirm = $true; ticketId = '12345'; upn = 'sam.starter@contoso.com'; userId = 'u1'
     fields = [ordered]@{ displayName = 'Sam Starter'; psa = ''; startDate = '2026-10-12'; submittedByUpn = 'manager@contoso.com'; deviceType = ''; otherAdditions = '' }
     actions = @('Created the account'); warnings = @(); followUp = @(); plan = @() }
 
@@ -135,36 +138,67 @@ $global:Secrets = @{ 'PSA-Type' = 'connectwise'; 'CW-ServiceBoard' = 'Service De
 $o = Run 'node-node-psa.ps1' $s
 Check 'ticket given -> nothing created' ($global:Calls.Count -eq 0 -and $o.ticketId -eq '12345') (Show)
 
-# --- Direct workflow: the first sign-in email ---
+# --- Direct workflow: the first sign-in password, set here and sent only to the ticket note and the approved email ---
 $m365 = @{ 'M365-TenantId' = 'tid'; 'M365-ClientId' = 'cid'; 'M365-ClientSecret' = 'sec' }
 $mailState = RoundTrip $psaState; $mailState.ticketId = '12345'; $mailState.managerMail = 'manager@contoso.com'
 $mailState | Add-Member -NotePropertyName passwordTo -NotePropertyValue 'manager@contoso.com'
-$mailState | Add-Member -NotePropertyName tempPassword -NotePropertyValue 'Temp-Pass-123!'
+$mailState | Add-Member -NotePropertyName userId -NotePropertyValue 'u1'
 $mailState.fields | Add-Member -NotePropertyName startDate -NotePropertyValue '2026-10-12'
 function Mails { return @($global:Calls | Where-Object { $_.Uri -like '*/sendMail' }) }
+function Patches { return @($global:Calls | Where-Object { $_.Method -eq 'Patch' -and $_.Uri -like '*/v1.0/users/u1' } | ForEach-Object { ($_.Body | ConvertFrom-Json).passwordProfile.password }) }
+function Leak { param($o, [string]$Pw) return ($Pw -and ($o | ConvertTo-Json -Depth 20).Contains($Pw)) }
+function CwNotes { return @($global:Calls | Where-Object { $_.Method -eq 'POST' -and $_.Uri -like '*/service/tickets/12345/notes' }) }
+$global:NoteFails = $false
 $global:Secrets = @{ 'Onboarding-NotifySender' = 'it@msp.example' } + $m365
 $o = Run 'node-node-psa.ps1' $mailState
-$m = Mails
-Check 'mail: manager is the recipient -> one email with the password' ($m.Count -eq 1 -and $m[0].Uri -like '*/users/it%40msp.example/sendMail' -and $m[0].Body -match 'Temp-Pass-123!' -and $m[0].Body -match 'manager@contoso.com' -and $o.passwordEmailedTo -eq 'manager@contoso.com') "$(Show) / $(@($o.followUp) -join ' ')"
+$m = Mails; $pw = @(Patches)[0]
+Check 'mail: password set once, forced change' (@(Patches).Count -eq 1 -and $pw.Length -eq 16 -and $global:Calls.Where({ $_.Method -eq 'Patch' })[0].Body -match '"forceChangePasswordNextSignIn":\s*true') (Show)
+Check 'mail: manager is the recipient -> one email with the password' ($m.Count -eq 1 -and $m[0].Uri -like '*/users/it%40msp.example/sendMail' -and $m[0].Body.Contains($pw) -and $m[0].Body -match 'manager@contoso.com' -and $o.passwordEmailedTo -eq 'manager@contoso.com') "$(Show) / $(@($o.followUp) -join ' ')"
+Check 'mail: password in no output field' (-not (Leak $o $pw) -and $null -eq $o.PSObject.Properties['tempPassword']) ($o | ConvertTo-Json -Compress -Depth 5)
 $s = RoundTrip $mailState; $s.passwordTo = 'office.admin@contoso.com'
 $o = Run 'node-node-psa.ps1' $s
-$m = Mails
-$toAdmin = @($m | Where-Object { $_.Body -match 'office.admin@contoso.com' -and $_.Body -match 'Temp-Pass-123!' })
+$m = Mails; $pw = @(Patches)[0]
+$toAdmin = @($m | Where-Object { $_.Body -match 'office.admin@contoso.com' -and $_.Body.Contains($pw) })
 $toMgr = @($m | Where-Object { ($_.Body | ConvertFrom-Json).message.toRecipients[0].emailAddress.address -eq 'manager@contoso.com' })
-Check 'mail: other recipient gets the password, manager gets no password' ($m.Count -eq 2 -and $toAdmin.Count -eq 1 -and $toMgr.Count -eq 1 -and $toMgr[0].Body -notmatch 'Temp-Pass' -and $toMgr[0].Body -match 'emailed to office.admin@contoso.com') (@($m | ForEach-Object { $_.Body }) -join ' || ')
+Check 'mail: other recipient gets the password, manager gets no password' ($m.Count -eq 2 -and $toAdmin.Count -eq 1 -and $toMgr.Count -eq 1 -and -not $toMgr[0].Body.Contains($pw) -and $toMgr[0].Body -match 'emailed to office.admin@contoso.com') (@($m | ForEach-Object { $_.Body }) -join ' || ')
+# Ticket note on ConnectWise, no sender: the password is in its own internal note, nowhere else.
+$global:Secrets = @{ 'PSA-Type' = 'connectwise' } + $mockSecrets['connectwise'] + $m365
+$o = Run 'node-node-psa.ps1' $mailState
+$pw = @(Patches)[0]; $n = CwNotes
+Check 'note: password posted in one internal note, not replaced' ($n.Count -eq 1 -and $n[0].Body.Contains($pw) -and $n[0].Body.Contains('"internalAnalysisFlag":true') -and @(Patches).Count -eq 1 -and $o.passwordInNote -eq $true) "$(Show) / $(@($o.warnings) -join ' ')"
+Check 'note: marker holds no password' ($n.Count -eq 1 -and $n[0].Body -match '\[new-user-onboarding-pw-[0-9a-f]{12}\]') ($n | ForEach-Object { $_.Body })
+Check 'note: no sender -> follow-up points to the note, no leak' (@(Mails).Count -eq 0 -and (@($o.followUp) -join ' ') -match 'Onboarding-NotifySender' -and (@($o.followUp) -join ' ') -match 'in the internal note on the ticket' -and -not (Leak $o $pw)) "$(@($o.followUp) -join ' ')"
+# Note refused and no sender: nobody has the password, so it is replaced and the run says so.
+$global:NoteFails = $true
+$o = Run 'node-node-psa.ps1' $mailState
+$p = @(Patches)
+Check 'note refused, no email -> replaced with a second, unseen password' ($p.Count -eq 2 -and $p[0] -ne $p[1] -and $o.passwordInNote -eq $false -and (@($o.followUp) -join ' ') -match "couldn't be posted to the ticket or emailed, so it was replaced") "$(Show) / $(@($o.followUp) -join ' ')"
+Check 'note refused -> neither password leaks, echoed text scrubbed' (-not (Leak $o $p[0]) -and -not (Leak $o $p[1]) -and (@($o.warnings) -join ' ').Contains('[removed]')) (@($o.warnings) -join ' ')
+# Note refused but emailed: delivered, so it stays.
+$global:Secrets = @{ 'PSA-Type' = 'connectwise'; 'Onboarding-NotifySender' = 'it@msp.example' } + $mockSecrets['connectwise'] + $m365
+$o = Run 'node-node-psa.ps1' $mailState
+Check 'note refused, emailed -> kept, warning only' (@(Patches).Count -eq 1 -and $o.passwordEmailedTo -eq 'manager@contoso.com' -and (@($o.warnings) -join ' ') -match "wasn't posted to the ticket") "$(Show) / $(@($o.warnings) -join ' ')"
+$global:NoteFails = $false
+# No PSA and no sender: replaced.
 $global:Secrets = $m365.Clone()
 $o = Run 'node-node-psa.ps1' $mailState
-Check 'mail: no sender -> follow-up, no email' (@(Mails).Count -eq 0 -and (@($o.followUp) -join ' ') -match 'Onboarding-NotifySender' -and (@($o.followUp) -join ' ') -match 'in the internal note' -and -not $o.passwordEmailedTo) "$(Show) / $(@($o.followUp) -join ' ')"
+Check 'no PSA, no sender -> no email, replaced' (@(Mails).Count -eq 0 -and @(Patches).Count -eq 2 -and (@($o.followUp) -join ' ') -match 'Onboarding-NotifySender' -and -not $o.passwordEmailedTo) "$(Show) / $(@($o.followUp) -join ' ')"
 $global:Secrets = @{ 'Onboarding-NotifySender' = 'fail@msp.example' } + $m365
 $o = Run 'node-node-psa.ps1' $mailState
-Check 'mail: send refused -> follow-up, not marked emailed' ((@($o.followUp) -join ' ') -match "Couldn't email the temporary password" -and -not $o.passwordEmailedTo) (@($o.followUp) -join ' ')
-# The finish note says where the password went, and the client reply says it was emailed.
-$s = RoundTrip $finishState; $s | Add-Member -NotePropertyName passwordEmailedTo -NotePropertyValue 'manager@contoso.com'
+$p = @(Patches)
+Check 'mail: send refused -> follow-up, not marked emailed, replaced, no leak' ((@($o.followUp) -join ' ') -match "Couldn't email the temporary password" -and -not $o.passwordEmailedTo -and $p.Count -eq 2 -and -not (Leak $o $p[0]) -and (@($o.followUp) -join ' ').Contains('[removed]')) (@($o.followUp) -join ' ')
+# No account created: no password is set or sent.
+$s = RoundTrip $mailState; $s.userId = ''
+$global:Secrets = @{ 'Onboarding-NotifySender' = 'it@msp.example' } + $m365
+$o = Run 'node-node-psa.ps1' $s
+Check 'no account -> no password set or emailed' (@(Patches).Count -eq 0 -and @(Mails | Where-Object { $_.Body -match 'Temporary password' }).Count -eq 0) (Show)
+# The finish note says where the password went and never holds it.
+$s = RoundTrip $finishState; $s | Add-Member -NotePropertyName passwordEmailedTo -NotePropertyValue 'manager@contoso.com'; $s | Add-Member -NotePropertyName passwordInNote -NotePropertyValue $true
 $global:Secrets = @{}
 $o = Run 'node-node-finish.ps1' $s
-Check 'finish: note says the password was also emailed' ($o.internal_note -match 'also emailed to manager@contoso.com;.*not-a-real-password' -and $o.public_note -match 'emailed to manager@contoso.com' -and $o.public_note -notmatch 'not-a-real-password') "$($o.internal_note) / $($o.public_note)"
+Check 'finish: note says where the password went' ($o.internal_note -match 'Temporary password: in its own internal note on this ticket; emailed to manager@contoso.com \(not kept in the run output' -and $o.public_note -match 'emailed to manager@contoso.com') "$($o.internal_note) / $($o.public_note)"
 $o = Run 'node-node-finish.ps1' $finishState
-Check 'finish: not emailed -> note says give it yourself' ($o.internal_note -match 'not emailed: give it to the starter yourself') $o.internal_note
+Check 'finish: not delivered -> no password line' ($o.internal_note -notmatch 'Temporary password') $o.internal_note
 
 # --- Agent workflow: Note the ticket ---
 $verify = '{"starters":[{"name":"Sam Starter","startDate":"2026-10-12","ready":false,"done":["Account sam.starter@contoso.com exists"],"awaitingHuman":["Quote: Laptop - new starter, no spare device"],"skipped":[]}],"summary":"Sam Starter is not ready yet: the laptop is waiting on a quote."}'

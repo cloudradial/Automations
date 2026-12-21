@@ -4,9 +4,9 @@ When a client replies "thanks, that worked" to a Resolved or waiting-on-client t
 
 ## What happens
 
-**Every hour, in the background.** The automation looks at tickets in your Resolved and waiting-on-client statuses and reads the newest note on each.
+**Every hour, in the background.** The automation looks at tickets in your Resolved and waiting-on-client statuses and reads the newest note the client can see on each.
 
-**A short thank-you closes the ticket.** When the newest note is from the client and is just a thank-you or a "that fixed it", the ticket is closed and gets an internal note with the client's words.
+**A short thank-you closes the ticket.** When that note is from the client and is just a thank-you or a "that fixed it", the ticket is closed and gets an internal note with the client's words.
 
 **Anything else is left for your team.** A reply that asks a question, says "but", "still" or "not", reports another problem, or runs long stays open for a technician, exactly as it is.
 
@@ -68,7 +68,7 @@ Each version is published as a release, with `thank-you-close.yml` attached. Dow
 
 For each watched status, it lists the tickets updated in the last `max_age_days`, then reads each ticket's notes. A ticket closes only when all of these hold:
 
-1. The newest note was written by the client (as the PSA marks it) and isn't internal.
+1. The newest visible note was written by the client (as the PSA marks it). Internal notes are skipped when finding it, because some PSAs add their own hidden notes after every client reply (HaloPSA's ServiceAI does). A visible technician reply after the thanks still stops the close.
 2. That note is at least `min_age_minutes` old.
 3. No earlier run already acted on it (marker `[thank-you-close <ticket>-<note>]`).
 4. The reply, cut at any quoted email history or sign-off, is 40 words or fewer.

@@ -2483,9 +2483,11 @@ definition:
           # <<< _shared/psa-tickets.ps1
           # === Step 1: Close tickets the client has thanked us for ===
           # Edit this file, then run: node thank-you-close/src/build.js
-          # Finds tickets in your Resolved and waiting-on-client statuses whose newest note is a short "thanks, all sorted"
-          # from the client, and closes them with an internal note. Fixed rules, no AI: a reply with a question, a "but",
+          # Finds tickets in your Resolved and waiting-on-client statuses whose newest visible note is a short "thanks, all
+          # sorted" from the client, and closes them with an internal note. Fixed rules, no AI: a reply with a question, a "but",
           # "still", "not" or a new problem is left for a technician. Preview writes nothing.
+          # Internal notes are skipped when finding that note: some PSAs add their own hidden notes after every client reply
+          # (HaloPSA's ServiceAI does), and the client can't see them. A visible technician reply after the thanks still wins.
           # Secrets: the PSA's own (PSA-Type and its connection).
 
           $raw = Get-NodeInput
@@ -2579,8 +2581,8 @@ definition:
                   $notes = @()
                   try { $notes = @(Get-PsaTicketNotes -Id $t.id -Ticket $t) }
                   catch { $null = $warnings.Add("Couldn't read the notes on ticket $($label): $($_.Exception.Message)"); continue }
-                  $last = @($notes | Where-Object { $null -ne $_ }) | Select-Object -Last 1
-                  if ($null -eq $last -or -not $last.fromClient -or $last.internal) { continue }
+                  $last = @($notes | Where-Object { $null -ne $_ -and -not $_.internal }) | Select-Object -Last 1
+                  if ($null -eq $last -or -not $last.fromClient) { continue }
                   $marker = "thank-you-close $($t.id)-$(if ($last.id) { $last.id } else { 'last' })"
                   if (Test-PsaNoteMarker -Id $t.id -Marker $marker -Notes $notes) { continue }
                   if ($null -ne $last.created -and $last.created -gt $now.AddMinutes(-$minAge)) { $null = $skipped.Add(@{ ticketId = $t.id; number = $t.number; reason = "the reply is under $minAge minutes old" }); continue }

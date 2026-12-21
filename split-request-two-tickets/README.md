@@ -2,6 +2,12 @@
 
 When a client asks for something that needs both work and a purchase, like a new starter who needs a laptop, your team gets two linked tickets, both written to your own standards.
 
+## See it in action
+
+| What the run was given | The real run |
+|---|---|
+| ![Run input: an Add a New User request for a demo person at a demo company, needing a laptop with a dock and a Microsoft 365 licence](media/01-run-request.png) | ![Result: success, the knowledge standards the AI applied, and a service ticket and a linked quote ticket created in ConnectWise](media/02-run-result.png) |
+
 ## What your clients see in the portal
 
 **Nothing changes for them.** They fill in one request form as usual, for example **Add a New User**, and submit it once.
@@ -179,6 +185,10 @@ Run it once from the designer (**Test draft**) against a test company. It create
 ```
 
 `company` is the PSA company id, a ConnectWise identifier, or the exact company name. Expect a service ticket and a quote ticket, an internal note on each, and `status: success`. For the PowerShell node alone, run `pwsh -NoProfile -File split-request-two-tickets/src/test.ps1`.
+
+## Tested live (ConnectWise sandbox, 2026-12-21)
+
+One **Test draft** run against a demo client, with the three knowledge documents attached to the classifier. Knowledge recall worked: every rule in the result came from the documents (`standardsSource: knowledge`, confidence 0.92). It created the service ticket and the linked quote ticket, each with its internal note. The sandbox board has no priority named "Priority 3 - Standard Response", so ConnectWise refused it and the workflow created the ticket without a priority and said so in `warnings`, as designed. Set your service-ticket priority rule to a name your board has. The board names in the still are redacted.
 
 ## Tested (strict-mode harness, 2026-10-14)
 

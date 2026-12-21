@@ -2,6 +2,12 @@
 
 Tickets that nobody has touched for too long, or that are about to miss their SLA, move up a tier and your dispatcher hears about them, before a client has to chase you.
 
+## See it in action
+
+| What the run was given | The real run |
+|---|---|
+| ![Run input: ConnectWise, one demo company id, preview off, SLA check off, an escalation map from Test Board to Test Board 2, and the dispatcher address](media/01-run-request.png) | ![Result: 3 demo tickets untouched for 3 days escalated, each moved from Test Board to Test Board 2 with an internal note, and the dispatcher emailed](media/02-run-result.png) |
+
 ## What happens
 
 Every 15 minutes, the automation checks your open tickets.
@@ -225,3 +231,7 @@ A list works too: `[{"from": "Service Desk", "queue": "Tier 2"}]`. The target ca
 5. **Schedule it.** Add the `AutoEscalation-Map` and `Dispatcher-Email` secrets, then a **Routine** that runs the deployed version every 15 minutes.
 
 > Routines aren't part of an export, so attach the Routine after every import. The step logic lives in `src/`: edit `find.ps1`, `reassign.ps1`, `notify.ps1` or `note.ps1`, run `node src/build.js` (it pastes [`_shared/psa.ps1`, `psa-tickets.ps1` and `postmark.ps1`](../_shared/) through `_shared/inject.js`), then `pwsh -NoProfile -File src/test.ps1` (strict mode, mocked PSAs and Postmark). Never edit the `.yml` by hand.
+
+## Proven live
+
+**Proven on a ConnectWise sandbox (2026-12-21):** a sweep for one demo client (`company` set to its ConnectWise id) with `check_sla: false` and an `escalation_map` of `{"Test Board": "Test Board 2"}`. A preview first, then one real run. It found the client's 3 open tickets untouched for 3 days (past the 60-minute high and 240-minute medium limits), wrote the internal escalation note on each, moved each to the next board, and emailed the dispatcher through Postmark. Not yet tried live: SLA-based escalation, single-ticket mode from a portal form, and assigning a member.

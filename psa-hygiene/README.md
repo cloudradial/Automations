@@ -2,6 +2,12 @@
 
 Once a week, your service manager gets one email listing the open tickets that need tidying: ones that have gone quiet, ones with no contact, and ones whose status doesn't add up. If you choose, it can also fill in a missing contact when the right answer is certain.
 
+## See it in action
+
+| What the run was given | The result |
+|---|---|
+| ![Run input: one demo client, the missing-contact fix named but not confirmed, and the report address](media/01-run-request.png) | ![Result: 7 open demo tickets checked, 6 stale and 6 open with no assignee, nothing changed, report emailed](media/02-run-result.png) |
+
 ## What happens
 
 **Every week, one email** with three short lists:
@@ -155,3 +161,7 @@ All inputs are optional. A weekly Routine sends none, so it reports with the def
 To change the steps, edit `src/*.ps1`, then run `node src/build.js` (it pastes in `_shared/psa.ps1`, `psa-tickets.ps1`, `plan.ps1`, `cloudradial.ps1` and `postmark.ps1`) and `pwsh -NoProfile -File src/test.ps1`. Never edit the `.yml` by hand.
 
 The ticket list, contact and set-contact calls come from `_shared/psa-tickets.ps1` and `_shared/psa.ps1`, and the email from `_shared/postmark.ps1`. The PSA calls that haven't been proven by a live run are marked `Unverified` there.
+
+### Proven live
+
+**Proven on an Autotask sandbox (2026-12-18):** a report-only run for one demo client. It read 7 open tickets, flagged 6 as stale and 6 as open with no assignee, previewed the missing-contact fix (no ticket needed one), and emailed the report through Postmark. Not tried on Autotask: a confirmed contact fix and the CloudRadial archive copy (the runner has no CloudRadial private key). The stills show a placeholder address in place of the real recipient.

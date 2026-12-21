@@ -2,6 +2,12 @@
 
 Every 15 minutes, new client replies on open tickets are read for tone. When a client sounds frustrated, the ticket gets an internal note saying why, with their own words, and your service manager gets an email so someone can call them the same day.
 
+## See it in action
+
+| What the run was given | The real run |
+|---|---|
+| ![Run input: HaloPSA, the demo company id, a 60-minute lookback and the alert address](media/01-run-request.png) | ![Result: one new client reply scored high ("We are losing customer orders"), a high frustration note added to the demo ticket, and the alert emailed](media/02-run-result.png) |
+
 ## What happens
 
 **Every 15 minutes, in the background.** The automation looks at open tickets that changed in the last 20 minutes and picks out the replies written by the client.
@@ -114,3 +120,7 @@ pwsh -NoProfile -File frustrated-client-alert/src/test.ps1
 ```
 
 The harness runs both PowerShell steps in strict mode, the way the runner does, against mock versions of all six PSAs (`mock-psa.ps1`, shared with Waiting-on-Client Nudge and Auto-Close Resolved, plus open-ticket list support). A fixed JSON stands in for the AI step's output. Test data is placeholder only.
+
+### Proven live
+
+**Proven on a HaloPSA sandbox (2026-12-21):** reading a client's reply posted from the CloudRadial portal (HaloPSA leaves `who_type` blank on these, which the shared notes reader now handles), scoring it high with the AI step, writing the internal frustration note on the ticket and emailing the alert through Postmark. A preview first, then one real run, for one demo client (`company`). On this tenant HaloPSA's own ServiceAI adds hidden notes after each reply; they don't affect this item.

@@ -2,6 +2,12 @@
 
 Every morning, your service manager gets one short email listing yesterday's closed tickets where time is missing, too thin to bill from, or not marked billable. Your team fixes the time before invoices go out.
 
+## See it in action
+
+| What the run was given | The real run |
+|---|---|
+| ![Run input: HaloPSA, one day in America/New_York, the demo company id and the report address](media/01-run-request.png) | ![Result: one demo ticket closed that day with no time logged, emailed as a report, and nothing in the PSA changed](media/02-run-result.png) |
+
 ## What happens
 
 **Each morning, one email.** The automation looks at every ticket closed the day before and flags three things:
@@ -146,3 +152,7 @@ There's no `confirm` input, because this workflow never writes to the PSA.
 To change the steps, edit `src/*.ps1`, then run `node src/build.js` (it pastes in `_shared/psa.ps1`, `_shared/psa-tickets.ps1` and `_shared/postmark.ps1`) and `pwsh -NoProfile -File src/test.ps1`. Never edit the `.yml` by hand.
 
 The ticket list and time entry calls come from `_shared/psa-tickets.ps1`, and the email from `_shared/postmark.ps1`. The PSA calls that haven't been proven by a live run are marked `Unverified` there.
+
+### Proven live
+
+**Proven on a HaloPSA sandbox (2026-12-21):** listing one demo client's tickets closed on a day (`closed_only` with `datesearch=datecleared`, counted in `America/New_York`), reading their time entries, flagging a ticket closed with no time, and emailing the report through Postmark. A ticket only counts when HaloPSA really closed it: on that tenant the agent screen's own Close outcome sets a status HaloPSA doesn't treat as closed (no close date), so those tickets aren't listed.

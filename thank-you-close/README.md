@@ -2,6 +2,12 @@
 
 When a client replies "thanks, that worked" to a Resolved or waiting-on-client ticket, the ticket closes on its own, with an internal note quoting their reply. Your board only shows work that still needs someone, and nobody has to close tickets by hand after a happy reply.
 
+## See it in action
+
+| What the run was given | The real run |
+|---|---|
+| ![Run input: HaloPSA, the tenant's own status names (With User, End-User Responded) and no minimum age](media/01-run-request.png) | ![Result: the demo ticket whose client wrote "Thanks, that worked!" closed, and a second demo ticket left for a technician because its reply also says "again"](media/02-run-result.png) |
+
 ## What happens
 
 **Every hour, in the background.** The automation looks at tickets in your Resolved and waiting-on-client statuses and reads the newest note the client can see on each.
@@ -109,3 +115,7 @@ pwsh -NoProfile -File thank-you-close/src/test.ps1
 ```
 
 The harness runs the step in strict mode, the way the runner does, against mock versions of the PSAs (`mock-psa.ps1`, shared with Waiting-on-Client Nudge, Auto-Close Resolved and Frustrated Client Alert). Test data is placeholder only.
+
+### Proven live
+
+**Proven on a HaloPSA sandbox (2026-12-21):** finding tickets in `With User` and `End-User Responded` (that tenant's names, passed as `statuses`), reading the client's portal reply past HaloPSA ServiceAI's hidden notes, leaving a reply that also says "again" for a technician, closing the ticket to HaloPSA's Closed status (id 9) and adding the internal note. A preview first, then one real run. HaloPSA refuses to close a ticket with unfinished To-do items: the run reports that as a warning and leaves the ticket as it was.

@@ -2,6 +2,12 @@
 
 New tickets arrive with their type and subtype already filled in from your PSA's own list. They reach the right people and the right reports without a dispatcher sorting them by hand.
 
+## See it in action
+
+| What the run was given | The run result |
+|---|---|
+| ![Run input: a new demo Autotask ticket number, with psa set to autotask and confirm set to true](media/01-run-request.png) | ![Run result: issue type IT:Applications and sub-issue type Email set on the Autotask ticket, with the internal note](media/02-run-result.png) |
+
 ## What happens
 
 When a new ticket comes in, the automation reads its summary and description and picks the best type (and subtype, where your PSA has them) from the categories your PSA already allows for that ticket. Your clients don't see anything different. Your team sees a ticket that's already categorized, with a short internal note explaining why.
@@ -186,6 +192,8 @@ It accepts a flat JSON body, the CloudRadial `{Ticket: {...}, Company: {...}}` s
 > Webhook secrets are stripped from this export, so the portal issues a new URL and secret on import. The step logic lives in `src/`: edit `gather.ps1`, `write.ps1`, `psa-categories.ps1` or the `judge.*.txt` prompts, then run `node src/build.js` (it pastes `src/psa-categories.ps1` and `_shared/psa.ps1`) and `pwsh -NoProfile -File src/test.ps1`. Never edit the `.yml` by hand.
 
 ### Not yet proven live
+
+**Proven on an Autotask sandbox (2026-12-18):** the `T…` ticket-number lookup, reading the issue type and sub-issue type picklists, setting both fields and the internal note. A preview first, then one real run. A ticket whose fields were already set was left alone, as designed.
 
 - **Already proven by the shared library:** reading the ticket, the ticket-number lookup and the internal note.
 - **ConnectWise and Autotask:** the category calls are the ones their catalog extensions make: board types, subtypes and items on ConnectWise, and the ticket picklists on Autotask.

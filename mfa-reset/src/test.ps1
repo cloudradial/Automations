@@ -79,7 +79,7 @@ $TMethods = @{
 function Reset-TScenario {
     $global:TS = @{ methods = 'full'; enabled = $true; direct = $false; group = $false; eligible = $false; eligibleLicense = $false
         risk = 'none'; riskForbidden = $false; authForbidden = $false; roleForbidden = $false; tap = 'ok'; phoneDefaultFirst = $false
-        revokeFail = $false; atCompany = 42 }
+        revokeFail = $false; atCompany = 42; noteFail = $false; mgr = $false; mailFail = $false }
     # Notes written to each ticket, read back by the retry guard (Test-PsaNoteMarker).
     $global:TNotes = @{}
 }
@@ -92,6 +92,8 @@ $Handler = {
     $k = "$($c.Method) $($c.Uri)"
     $S = $global:TS
     switch -Wildcard -CaseSensitive ($k) {
+        "GET $TG/users/u1/manager*" { if ($S.mgr) { return [pscustomobject]@{ mail = 'alex.boss@contoso.com'; userPrincipalName = 'alex.boss@contoso.com' } }; New-HttpError 404 '{"error":{"message":"No manager"}}' }
+        "POST $TG/users/it%40msp.example/sendMail" { if ($S.mailFail) { New-HttpError 403 ('{"error":{"message":"Mail refused: ' + ([string]$c.Body -replace '[\r\n"\\]', ' ') + '"}}') }; return $null }
         'POST https://login.microsoftonline.com/*' { return [pscustomobject]@{ access_token = 'graph-token'; expires_in = 3600 } }
         "GET $TG/users/megan.bowen%40contoso.com*" { return [pscustomobject]@{ id = 'u1'; userPrincipalName = 'megan.bowen@contoso.com'; displayName = 'Megan Bowen'; mail = 'megan.bowen@contoso.com'; proxyAddresses = @('SMTP:megan.bowen@contoso.com', 'smtp:megan@contoso.example'); accountEnabled = $S.enabled } }
         "GET $TG/users/alex.wilber%40contoso.com*" { return [pscustomobject]@{ id = 'u2'; userPrincipalName = 'alex.wilber@contoso.com'; displayName = 'Alex Wilber'; mail = 'alex.wilber@contoso.com'; proxyAddresses = @(); accountEnabled = $true } }
@@ -132,7 +134,7 @@ $Handler = {
         }
         "GET $TCW/service/tickets/777/notes*" { $i = 0; return , @(Get-TNotes '777' | ForEach-Object { $i++; [pscustomobject]@{ id = $i; text = $_.text; internalAnalysisFlag = (-not $_.public); detailDescriptionFlag = $_.public; dateCreated = '2026-10-08T10:00:00Z' } }) }
         "GET $TCW/service/tickets/777" { return [pscustomobject]@{ id = 777; summary = 'Reset my MFA'; company = [pscustomobject]@{ id = 42 }; owner = $null; status = [pscustomobject]@{ name = 'New' } } }
-        "POST $TCW/service/tickets/777/notes" { $b = $c.Body | ConvertFrom-Json; Add-TNote '777' $b.text ([bool]$b.detailDescriptionFlag); return [pscustomobject]@{ id = 9001 } }
+        "POST $TCW/service/tickets/777/notes" { $b = $c.Body | ConvertFrom-Json; if ($S.noteFail) { New-HttpError 403 ('{"message":"Note refused: ' + ([string]$b.text -replace '[\r\n"]', ' ') + '"}') }; Add-TNote '777' $b.text ([bool]$b.detailDescriptionFlag); return [pscustomobject]@{ id = 9001 } }
         "GET $TAT/TicketNotes/entityInformation/fields" { return [pscustomobject]@{ fields = @(
                     [pscustomobject]@{ name = 'publish'; picklistValues = @([pscustomobject]@{ value = '1'; label = 'All Autotask Users'; isActive = $true }, [pscustomobject]@{ value = '2'; label = 'Internal Only'; isActive = $true }) },
                     [pscustomobject]@{ name = 'noteType'; picklistValues = @([pscustomobject]@{ value = '13'; label = 'System Workflow Note'; isActive = $true }, [pscustomobject]@{ value = '1'; label = 'Task Detail'; isActive = $true }) }) } }
@@ -179,11 +181,40 @@ $tapCall = @(Get-Calls 'POST' "$TG/users/u1/authentication/temporaryAccessPassMe
 Check 'cw: TAP one-time, 60 minutes' ($tapCall.Count -eq 1 -and (Read-Body $tapCall[0]).isUsableOnce -eq $true -and (Read-Body $tapCall[0]).lifetimeInMinutes -eq 60)
 Check 'cw: internal note on ticket 777 is internal and carries the TAP' ($note.Count -eq 1 -and (Read-Body $note[0]).internalAnalysisFlag -eq $true -and (Read-Body $note[0]).detailDescriptionFlag -eq $false -and (Read-Body $note[0]).text -like "*$TTapCode*" -and (Read-Body $note[0]).text -like '*Removed (4)*') (Show-Calls)
 $TOutNoNote = ($o | Select-Object -Property * -ExcludeProperty internal_note | ConvertTo-Json -Depth 8)
-Check 'cw: TAP appears nowhere but internal_note' ($TOutNoNote -notlike "*$TTapCode*" -and $o.public_note -notlike "*$TTapCode*")
+Check 'cw: TAP appears in no output field, internal_note included (run output is kept in the AutomationAI tenant)' (($o | ConvertTo-Json -Depth 8) -notlike "*$TTapCode*" -and $o.internal_note -like '*Temporary Access Pass: posted only in the internal note on this ticket*')
 Check 'cw: public note generic (no methods, mentions the code callback)' ($o.public_note -notlike '*Authenticator*' -and $o.public_note -notlike '*YubiKey*' -and $o.public_note -like '*technician will contact you*')
 Check 'cw: counts and flags' ($o.methods_found -eq 4 -and $o.methods_removed -eq 4 -and $o.methods_not_removed -eq 0 -and $o.tap_issued -eq $true -and $o.note_written -eq $true)
 Check 'cw: password never touched' (-not @($Mock.Calls | Where-Object { $_.Method -eq 'PATCH' }).Count)
 if ($env:SHOW_NOTE) { Write-Host "--- cw note ---`n$($o.internal_note)`n--- public: $($o.public_note)" }
+
+# ---- 2b. The note with the pass is refused: the pass is deleted, and it is in no output ----
+Reset-Mock (Get-TSecrets 'connectwise') $Handler; Reset-TScenario; $global:TS.noteFail = $true
+$f = Invoke-Flow (New-TBody @{ issue_tap = $true })
+$o = $f.r.out
+$tapDel = @(Get-Calls 'DELETE' "$TG/users/u1/authentication/temporaryAccessPassMethods/newtap")
+Check 'note refused: the new pass is deleted after the failed note' ($tapDel.Count -eq 1 -and [array]::IndexOf(@($Mock.Calls), $tapDel[0]) -gt [array]::IndexOf(@($Mock.Calls), @(Get-Calls 'POST' "$TCW/service/tickets/777/notes")[0])) (Show-Calls)
+Check 'note refused: tap_issued false, warning says it was deleted, public note drops the code callback' ($o.tap_issued -eq $false -and (@($o.warnings) -join ' ') -like '*Temporary Access Pass was deleted*' -and $o.public_note -notlike '*one-time sign-in code*') "$(@($o.warnings) -join ' ') | $($o.public_note)"
+Check 'note refused: the pass is in no output field, even though the PSA echoed the note' (($o | ConvertTo-Json -Depth 8) -notlike "*$TTapCode*" -and (@($o.warnings) -join ' ').Contains('[removed]')) ($o | ConvertTo-Json -Depth 8)
+
+# ---- 2d. The note is refused but the user's manager can be emailed: the pass goes to the manager, not deleted ----
+$sec = @{} + (Get-TSecrets 'connectwise'); $sec['MfaReset-NotifySender'] = 'it@msp.example'
+Reset-Mock $sec $Handler; Reset-TScenario; $global:TS.noteFail = $true; $global:TS.mgr = $true
+$f = Invoke-Flow (New-TBody @{ issue_tap = $true })
+$o = $f.r.out
+$mails = @(Get-Calls 'POST' "$TG/users/it%40msp.example/sendMail")
+Check 'note refused, manager emailed: pass kept, emailed once to the manager' (@(Get-Calls 'DELETE' "$TG/users/u1/authentication/temporaryAccessPassMethods/newtap").Count -eq 0 -and $o.tap_issued -eq $true -and $o.tap_emailed_to -eq 'alex.boss@contoso.com' -and $mails.Count -eq 1 -and ([string]$mails[0].Body).Contains($TTapCode)) "$(Show-Calls) $(@($o.warnings) -join ' ')"
+Check 'note refused, manager emailed: pass in no output, notes name the manager' (($o | ConvertTo-Json -Depth 8) -notlike "*$TTapCode*" -and $o.internal_note -like "*emailed to the user's manager (alex.boss@contoso.com)*" -and $o.public_note -like '*Your manager will give you a one-time sign-in code*') "$($o.internal_note) | $($o.public_note)"
+# The manager email fails too: the pass is deleted, and the echoed email is scrubbed.
+Reset-Mock $sec $Handler; Reset-TScenario; $global:TS.noteFail = $true; $global:TS.mgr = $true; $global:TS.mailFail = $true
+$f = Invoke-Flow (New-TBody @{ issue_tap = $true })
+$o = $f.r.out
+Check 'note and manager email refused: pass deleted, no leak' (@(Get-Calls 'DELETE' "$TG/users/u1/authentication/temporaryAccessPassMethods/newtap").Count -eq 1 -and $o.tap_issued -eq $false -and ($o | ConvertTo-Json -Depth 8) -notlike "*$TTapCode*" -and (@($o.warnings) -join ' ') -like '*email to the manager*' -and (@($o.warnings) -join ' ').Contains('[removed]')) "$(@($o.warnings) -join ' ')"
+
+# ---- 2c. No PSA set up: no pass is created at all (it could not be handed to a technician) ----
+Reset-Mock (Get-TSecrets 'none') $Handler; Reset-TScenario
+$f = Invoke-Flow (New-TBody @{ issue_tap = $true })
+$o = $f.r.out
+Check 'no PSA: no pass created, warning says why' (@(Get-Calls 'POST' "$TG/users/u1/authentication/temporaryAccessPassMethods").Count -eq 0 -and $o.tap_issued -eq $false -and (@($o.warnings) -join ' ') -like '*No Temporary Access Pass was created*ticket could not be reached*') "$(@($o.warnings) -join ' ') $(Show-Calls)"
 
 # ---- 3. Autotask: default method refused first, retried; TAP policy off is a warning ----
 Reset-Mock (Get-TSecrets 'autotask') $Handler; Reset-TScenario; $global:TS.phoneDefaultFirst = $true; $global:TS.tap = 'policy'

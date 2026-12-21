@@ -16,7 +16,8 @@ At their next sign-in they use the temporary password and choose a new one. They
 - **Admins are never reset this way.** Any account with an admin role goes through a technician.
 - **Disabled and at-risk accounts are refused.** A disabled account may be mid-offboarding, and an account Microsoft flags as at risk or compromised needs a person to look at it.
 - **The wrong client's tenant is refused.** The request must match the Microsoft 365 tenant your connection signs in to.
-- **The temporary password stays private.** It only goes in an internal note your technicians can see, never in the client's reply.
+- **The temporary password stays private.** The runner posts it straight to an internal note your technicians can see. It never appears in the run output, a caller's log or the client's reply.
+- **No reset it can't hand over.** If the ticket can't be reached, nothing is reset. If the password note can't be posted after a reset, the password is replaced with one no one has seen and a technician takes over.
 - **Every outcome is recorded.** Success, refusal or error, the ticket gets notes, and a retried request doesn't post them twice.
 
 ## Works with
@@ -27,13 +28,13 @@ Microsoft 365 (Entra ID), for the password reset itself. The notes go on the tic
 
 - A UCP portal with **Actions** on your request forms
 - AutomationAI, with Microsoft 365 connected and allowed to reset passwords, read admin roles and check risky users
-- Your PSA connected in AutomationAI, so the notes reach the ticket
+- Your PSA connected in AutomationAI, so the notes reach the ticket. This is now required however the workflow is started, because the temporary password is only ever delivered as a ticket note
 
 ## Set it up
 
 **Once, in AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/password-reset/v1.1.0).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/password-reset/v1.2.0).
 2. Go to **Workflows > Import** and upload it.
 3. Click **Publish**, then **Deploy**.
 
@@ -56,15 +57,15 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/pas
 
 ## Technical details
 
-**Formerly:** Password Reset (Self-Service) | **Marketplace ID:** AAI-00027 | **Type:** Workflow | **Version:** 1.1.0
+**Formerly:** Password Reset (Self-Service) | **Marketplace ID:** AAI-00027 | **Type:** Workflow | **Version:** 1.2.0
 
 ## Files
 
-Each version is published as a release, with `password-reset.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/password-reset/v1.1.0).
+Each version is published as a release, with `password-reset.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/password-reset/v1.2.0).
 
 | What | Link |
 |---|---|
-| Download `password-reset.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/password-reset/v1.1.0) |
+| Download `password-reset.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/password-reset/v1.2.0) |
 | View the current source | [`password-reset.yml`](https://github.com/cloudradial/Automations/blob/main/password-reset/password-reset.yml) |
 | Test harness for the Parse & Validate step | [`src/test-parse.ps1`](https://github.com/cloudradial/Automations/blob/main/password-reset/src/test-parse.ps1) |
 | Test harness for the Finish step (notes on all six PSAs) | [`src/test-finish.ps1`](https://github.com/cloudradial/Automations/blob/main/password-reset/src/test-finish.ps1) |
@@ -82,7 +83,7 @@ Nodes: **Parse & Validate → Resolve & Ownership Gate → Safety Gates → Rese
 
 ## Download & import
 
-**Download the workflow:** [`password-reset.yml`](https://github.com/cloudradial/Automations/releases/tag/password-reset/v1.1.0)
+**Download the workflow:** [`password-reset.yml`](https://github.com/cloudradial/Automations/releases/tag/password-reset/v1.2.0)
 
 Then in AutomationAI: **Workflows → Import**, upload the `.yml`, add the [required runner secrets](#required-runner-key-vault-secrets), enable the webhook in **Properties** (the portal mints the URL + secret), then publish and deploy. Full steps are under [Import & test](#import--test) below.
 
@@ -148,12 +149,16 @@ Emits the same contract as the original single-node version:
   "actions": [...], "warnings": [...], "audit": { ... } }
 ```
 
-The **temporary password appears only in `internal_note`** (never a top-level field, never in `public_note`).
+The **temporary password is never in the output**: not a top-level field, not `internal_note`, not `public_note`. The Reset Password step posts it to the ticket in its own internal note through the PSA API, because run output is kept in the AutomationAI tenant. `internal_note` says where it is.
+
+**If the note can't be posted,** the step emails the temporary password to the user's manager in Microsoft 365 instead, from the mailbox in the optional `PasswordReset-NotifySender` secret (`Onboarding-NotifySender` also works). The Microsoft 365 app needs `Mail.Send` for that. If there's no mailbox to send from, the user has no manager with a mailbox, or that email fails too, the password is replaced with one no one has seen and a technician resets it by hand.
+
+The Reset Password step reads the ticket before any change. With no PSA set up, no ticket number, or a ticket it can't reach, it **doesn't reset** and Finish returns `status: error`. If the password note can't be posted after the reset, the step resets the password again to a value no one sees (change at next sign-in still required), and Finish returns `status: error` with category `password-not-delivered`, telling the technician to reset it by hand.
 
 `status: success` and `passwordReset: true` are reported **only** when the Reset Password step confirms the reset. If Microsoft Graph refuses it (for example 403 because the app lacks a password-reset role), Finish returns `status: error` with "Something went wrong resetting your password. A technician will follow up shortly." and the run fails, so it shows in the run history. Resetting passwords as an app needs both a Graph application permission (`User-PasswordProfile.ReadWrite.All` or `User.ReadWrite.All`, admin-consented) and an Entra role on the app's service principal (Helpdesk Administrator for non-admin users).
 ### Notes on the ticket
 
-The workflow always **returns** both notes. Who writes them to the ticket depends on how it was started:
+The temporary password is always posted by the Reset Password step, in its own internal note, however the workflow was started. The workflow also **returns** two more notes (without the password). Who writes those to the ticket depends on how it was started:
 
 | Started by | Who posts the notes |
 |---|---|
@@ -163,10 +168,10 @@ The workflow always **returns** both notes. Who writes them to the ticket depend
 
 When Finish posts, it writes them on whichever of the six PSAs is set up (`PSA-Type` and that PSA's secrets, through `_shared/psa.ps1`), for every outcome (success, refusal or error), so the user always gets an answer on the ticket:
 
-- **The internal note** (technician-only) holds the details and, on success, **the temporary password**. That's the only place the password is written.
+- **The internal note** (technician-only) holds the details and says the temporary password is in a separate internal note. The password note itself is the only place the password is written.
 - **The public note** is what the user sees, for example "Your password has been reset…" or "You can only reset your own account…". It never contains the password.
 - **A retried request** (for example Action Runs > Retry after a refusal) doesn't post the same notes twice.
-- **If a note can't be posted** (no PSA set up, no ticket number, or the PSA refuses), the run adds a warning (`notes_posted: none`) and keeps both notes in its output. A successful reset still reports success. Warnings never contain the password.
+- **If a note can't be posted** (no PSA set up, no ticket number, or the PSA refuses), the run adds a warning (`notes_posted: none`) and keeps both notes in its output. A successful reset still reports success. Warnings never contain the password; a PSA error that echoes a note has the password taken out.
 
 The output adds `notes_posted`: `both`, `internal`, `public`, `none` or `not-requested`.
 
@@ -177,7 +182,7 @@ extension app, preferred, already holds `User.ReadWrite.All`/`Directory.ReadWrit
 else `Graph-*`. Add `RoleManagement.Read.Directory` + `IdentityRiskyUser.Read.All` to that app (they add to its
 existing permissions, so leave those in place) and assign it a password-admin role, or the reset PATCH / gate reads return 403. `aiExtensions: microsoft-entra-id`.
 
-To post the notes (a form Action, or `postNotes: true`), also the PSA secrets, the same names as each PSA's catalog extension:
+The PSA secrets are required, so the Reset Password step can post the temporary password note (and so Finish can post the other notes for a form Action or `postNotes: true`). Use the same names as each PSA's catalog extension:
 
 | PSA | Secrets |
 |---|---|
@@ -193,7 +198,7 @@ To post the notes (a form Action, or `postNotes: true`), also the PSA secrets, t
 
 1. AutomationAI → import `password-reset.yml`; **Publish** and **deploy** to the runner holding the secrets.
 2. Wire the CloudRadial form to it: an Action question (see [Starting it from a form Action](#starting-it-from-a-form-action)), or a form Automation or ServiceAI Action pointed at the Start webhook's URL and secret.
-3. After changing a step, run the strict-mode tests: `pwsh -NoProfile -File password-reset/src/test-parse.ps1` (every input shape) and `pwsh -NoProfile -File password-reset/src/test-finish.ps1` (the notes on all six PSAs). After editing `_shared/psa.ps1`, run `node _shared/inject.js password-reset` to refresh Finish's copy.
+3. After changing a step, run the strict-mode tests: `pwsh -NoProfile -File password-reset/src/test-parse.ps1` (every input shape), `pwsh -NoProfile -File password-reset/src/test-reset.ps1` (the password note, the ticket check before the reset, and the replacement reset) and `pwsh -NoProfile -File password-reset/src/test-finish.ps1` (the notes on all six PSAs). After editing `_shared/psa.ps1`, run `node _shared/inject.js password-reset` to refresh the copies in Reset Password and Finish.
 4. Node 1's **Test Input** has `submittedByUpn` == the target, run it against a disposable account you own to see `status: success`; change `submittedByUpn` to a different address to see the ownership gate return `rejected`.
 
 > Webhook secrets are stripped from this export, the portal issues a new URL/secret on import. A `success`

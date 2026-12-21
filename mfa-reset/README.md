@@ -37,7 +37,7 @@ Microsoft 365 (Entra ID), for the reset itself. The internal note goes on the ti
 
 **Once, in AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/mfa-reset/v1.0.0).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/mfa-reset/v1.1.0).
 2. Go to **Workflows > Import** and upload it.
 3. Turn on the webhook in **Properties**. AutomationAI gives you a URL and secret.
 4. Click **Publish**, then **Deploy**.
@@ -49,7 +49,7 @@ If a client's Microsoft 365 connection is saved under that company rather than s
 1. Create an **MFA Reset** request form. It needs no questions about whose account it is.
 2. Under **Partner > Automations**, add a **Webhook** activity for that form, using the URL and secret from AutomationAI and the request body shown in the technical details.
 
-**Optional:** you can also give the user a one-time Temporary Access Pass that lasts 60 minutes. It goes only in the internal note, so a technician can pass it on after checking who they're talking to. This needs the Temporary Access Pass policy turned on in Entra.
+**Optional:** you can also give the user a one-time Temporary Access Pass that lasts 60 minutes. The runner posts it only in the internal ticket note, never in the run output, so a technician can pass it on after checking who they're talking to. No pass is created if the ticket can't be reached. If the note can't be posted, the pass is emailed to the user's manager instead, and if that fails too it's deleted straight away. This needs the Temporary Access Pass policy turned on in Entra.
 
 **Test it.** In AutomationAI, start with a practice run on a test account you own: it runs every check and lists what would be removed, without changing anything. Then do one real run on a spare test account.
 
@@ -61,15 +61,15 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/mfa
 
 ## Technical details
 
-**Marketplace ID:** AAI-00045 | **Type:** Workflow (PowerShell steps, no AI) | **Version:** 1.0.0
+**Marketplace ID:** AAI-00045 | **Type:** Workflow (PowerShell steps, no AI) | **Version:** 1.1.0
 
 ## Files
 
-Each version is published as a release, with `mfa-reset.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/mfa-reset/v1.0.0).
+Each version is published as a release, with `mfa-reset.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/mfa-reset/v1.1.0).
 
 | What | Link |
 |---|---|
-| Download `mfa-reset.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/mfa-reset/v1.0.0) |
+| Download `mfa-reset.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/mfa-reset/v1.1.0) |
 | View the current source | [`mfa-reset.yml`](https://github.com/cloudradial/Automations/blob/main/mfa-reset/mfa-reset.yml) |
 | Step sources, build script and test harness | [src/](https://github.com/cloudradial/Automations/tree/main/mfa-reset/src) |
 | All files in this automation | [mfa-reset](https://github.com/cloudradial/Automations/tree/main/mfa-reset) |
@@ -89,7 +89,7 @@ Three steps, no AI. It has the same shape as [Password Reset](../password-reset/
    4. **Admin roles.** The account must hold no Entra directory role: not directly, not through a role-assignable group, and not as an eligible (PIM) assignment. Admins go through a technician.
    5. **Risk.** An account Identity Protection marks as at risk, compromised or high risk isn't reset, because clearing MFA would let an attacker enroll their own device. When the tenant or the app can't read risk (no Entra ID P2, or no permission), this check is skipped with a warning.
 3. **Clear MFA and record it.** Removes **every registered sign-in method except the password**: Microsoft Authenticator, phone, FIDO2 security keys and passkeys, email, software OATH codes, Windows Hello for Business, macOS platform credentials, and any existing Temporary Access Pass. The password is never changed. If Graph refuses a method on the first try (it can refuse the default method while others remain), it tries once more. Then it signs the user out of every session, so they re-enroll at their next sign-in.
-   - **`issue_tap: true`:** also creates a **one-time Temporary Access Pass that lasts 60 minutes** and puts it **only** in the internal ticket note, so a technician can relay it after verifying the user (for example by calling a number already on file). The Temporary Access Pass policy must be on. If it isn't, the reset still completes and the note says how to turn it on.
+   - **`issue_tap: true`:** also creates a **one-time Temporary Access Pass that lasts 60 minutes** and puts it **only** in the internal note this step posts to the ticket (never in the run output, which is kept in the AutomationAI tenant), so a technician can relay it after verifying the user (for example by calling a number already on file). The Temporary Access Pass policy must be on. If it isn't, the reset still completes and the note says how to turn it on. No pass is created when the ticket can't be reached (no PSA, no ticket id, or another company's ticket), and if the note with the pass can't be posted, the pass is emailed to the user's manager in Microsoft 365 (from the mailbox in the optional `MfaReset-NotifySender` secret; `PasswordReset-NotifySender` and `Onboarding-NotifySender` also work). If there's no mailbox to send from, no manager with a mailbox, or the email fails, the pass is deleted and the note says so.
    - **Ticket note:** the method detail (phone numbers masked to the last four digits), anything that couldn't be removed, and any Temporary Access Pass go **only in an internal note** on the ticket, written through the shared six-PSA adapter (ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro, Zendesk). A rejected request gets an internal note too, saying why. With `psaCompanyId` set, the note is written only if the ticket belongs to that company.
    - **Public note:** generic. It says MFA was reset and to set it up again at the next sign-in. It never lists methods and never holds the pass. It is returned in the output for the portal to show; the workflow writes no client-visible note to the ticket.
    - **Safe to retry.** The internal note ends with `[mfa-reset: <ticket id>]` (a refused request with `[mfa-reset-request: <ticket id>]`), written with the shared `Add-PsaNote -Marker`. The marker holds only the ticket id, never the account or the pass. Before removing anything, the step reads the ticket's notes; if the marker is already there (ServiceAI **Retry** in Action Runs, or the same request run twice), it changes nothing, creates no second pass (which would replace the one a technician is relaying), adds no note and returns `status: success` with `category: already-done`. If the notes can't be read, it stops with `category: psa-error` before changing anything.
@@ -102,7 +102,7 @@ Most write automations take `confirm` and preview by default. This one doesn't, 
 
 ## Download & import
 
-**Download the workflow** from the [releases page](https://github.com/cloudradial/Automations/releases/tag/mfa-reset/v1.0.0). The versioned `mfa-reset.yml` is attached to each release.
+**Download the workflow** from the [releases page](https://github.com/cloudradial/Automations/releases/tag/mfa-reset/v1.1.0). The versioned `mfa-reset.yml` is attached to each release.
 
 Then in AutomationAI: **Workflows → Import**, upload the `.yml`, add the [required secrets](#required-runner-key-vault-secrets) to the runner of the company it serves, enable the webhook in **Properties**, then **Publish** and **Deploy**. Full steps are under [Import & test](#import--test).
 
@@ -122,6 +122,7 @@ By name only. Use the same names as the catalog extensions, so one set serves bo
 | Kaseya BMS: `KaseyaBMS-ApiUrl`, `KaseyaBMS-Username`, `KaseyaBMS-Password`, `KaseyaBMS-CompanyName`, `KaseyaBMS-NoteTypeId` | |
 | Syncro: `Syncro-ApiUrl`, `Syncro-ApiKey` | |
 | Zendesk: `Zendesk-BaseUrl`, `Zendesk-Email`, `Zendesk-ApiToken` | |
+| `MfaReset-NotifySender` (optional) | A mailbox to email the Temporary Access Pass to the user's manager from, when the ticket note can't be posted. Without it, such a pass is deleted. |
 
 ### Microsoft 365 secrets stored per company
 
@@ -140,6 +141,7 @@ Add these application permissions to the Microsoft 365 app registration you alre
 | `User.Read.All` | Find the account and read its addresses and enabled state. |
 | `RoleManagement.Read.Directory` | Check direct, group-based and eligible (PIM) admin roles. |
 | `User.RevokeSessions.All` | Sign the user out everywhere after the reset (`User.ReadWrite.All` also works). |
+| `Mail.Send` (optional) | Email the Temporary Access Pass to the user's manager when the ticket note can't be posted. Only with `MfaReset-NotifySender`. |
 | `IdentityRiskyUser.Read.All` (optional) | The at-risk check. Needs Entra ID P2. Without it, the check is skipped with a warning. |
 
 **For `issue_tap`:** turn on the **Temporary Access Pass** policy (Entra admin center > Protection > Authentication methods > Policies) for the users it serves, and allow one-time passes of 60 minutes.
@@ -157,7 +159,7 @@ When a required permission is missing, the step stops before changing anything w
 | `ticketId` | Recommended | `@TicketId`. The ticket that gets the internal note. |
 | `psaCompanyId` | No | `@CompanyPsaId`. When set, the note is written only if the ticket belongs to this company. |
 | `psa` | No | Overrides the `PSA-Type` secret. |
-| `issue_tap` | No (default `false`) | `true` creates a one-time, 60-minute Temporary Access Pass, in the internal note only. |
+| `issue_tap` | No (default `false`) | `true` creates a one-time, 60-minute Temporary Access Pass, posted in the internal ticket note only (never in the run output). Needs a reachable ticket. |
 | `dry_run` | No (default `false`) | `true` runs every check and lists what would be removed, and changes nothing. |
 | `revokeSessions` | No (default `true`) | `false` skips signing the user out. |
 
@@ -178,7 +180,7 @@ The form itself needs no questions about whose account it is. Don't add a questi
 
 ## Output
 
-`status` (`success`, `rejected`, `incomplete`, `error`, or `pending_confirmation` for a dry run), `message`, `public_note` (safe to show the user), `internal_note` (the full detail and any pass), `chatReply`, `ticket_id`, `user_id`, `upn`, `dry_run`, `category` (why a request was refused: `tenant-scope`, `resolution`, `identity-unverified`, `identity-mismatch`, `disabled`, `privilege` or `risk`; `already-done` for a rerun that found the reset recorded on the ticket; `graph-error` or `psa-error` for an error), `methods_found`, `methods_removed`, `methods_not_removed`, `sessions_revoked`, `tap_issued`, `note_written`, `actions`, `warnings` and `audit`. The Temporary Access Pass appears only in `internal_note`, never in a top-level field or the public note.
+`status` (`success`, `rejected`, `incomplete`, `error`, or `pending_confirmation` for a dry run), `message`, `public_note` (safe to show the user), `internal_note` (the full detail, without the pass), `chatReply`, `ticket_id`, `user_id`, `upn`, `dry_run`, `category` (why a request was refused: `tenant-scope`, `resolution`, `identity-unverified`, `identity-mismatch`, `disabled`, `privilege` or `risk`; `already-done` for a rerun that found the reset recorded on the ticket; `graph-error` or `psa-error` for an error), `methods_found`, `methods_removed`, `methods_not_removed`, `sessions_revoked`, `tap_issued`, `tap_emailed_to` (the manager the pass was emailed to, when the ticket note failed), `note_written`, `actions`, `warnings` and `audit`. The Temporary Access Pass is never in the output, `internal_note` included: only the ticket note holds it, and `internal_note` says where it is.
 
 ## Import & test
 

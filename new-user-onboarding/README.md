@@ -14,7 +14,7 @@ Your clients ask for a new starter in the portal, and AutomationAI takes it from
 - **Raises quotes, never buys.** Hardware, phones and software are listed as quote requests for your team.
 - **Plans access from a similar coworker.** Admin and other sensitive groups are never copied without approval.
 - **Sets up the account.** Microsoft 365 account, licence, mailbox and the approved access.
-- **Emails the first sign-in details.** The sign-in name and temporary password go to the manager, or to another address the form names, like Microsoft 365's option to send the password to another email. The new user must change it at first sign-in, and it's also in the ticket's internal note.
+- **Emails the first sign-in details.** The sign-in name and temporary password go to the manager, or to another address the form names, like Microsoft 365's option to send the password to another email. The new user must change it at first sign-in. It's also posted in its own internal note on the ticket, and it's never kept in the run results.
 - **Adds portal access and training.** A UCP portal login and your onboarding courses.
 - **Double checks.** A final step looks at what really exists and reports each starter as ready or not.
 - **Can start your other workflows,** such as Split Request to raise the service ticket and the quote.
@@ -47,7 +47,7 @@ This automation is still in testing. Keep it in preview until a full run has bee
 
 **Once, in AutomationAI:**
 
-1. **Download** both files from the [release page](https://github.com/cloudradial/Automations/releases/tag/new-user-onboarding/v1.2.0).
+1. **Download** both files from the [release page](https://github.com/cloudradial/Automations/releases/tag/new-user-onboarding/v1.3.0).
 2. Go to **Agents > Custom > Import** and upload the New User Onboarding agent first.
 3. In the agent's settings, pick your default licence.
 4. Go to **Workflows > Import** and upload the workflow.
@@ -71,13 +71,13 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/new
 
 ## Technical details
 
-**Formerly:** New User Onboarding (agent) | **Marketplace ID:** AAI-00040 | **Type:** Agent + Workflow | **Version:** 1.2.0
+**Formerly:** New User Onboarding (agent) | **Marketplace ID:** AAI-00040 | **Type:** Agent + Workflow | **Version:** 1.3.0
 
 This folder has two ways to onboard. The agent workflow below plans and verifies each stage with AI. The [direct workflow](https://github.com/cloudradial/Automations/tree/main/new-user-onboarding#direct-workflow-create-a-new-hires-accounts-straight-from-the-form) does the same core account setup with PowerShell only and no AI.
 
 ## Files
 
-Each version is published as a release, with this automation's `.yml` file(s) attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/new-user-onboarding/v1.2.0).
+Each version is published as a release, with this automation's `.yml` file(s) attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/new-user-onboarding/v1.3.0).
 
 **Import in this order.** A workflow can't find its agent until the agent is imported.
 
@@ -89,11 +89,11 @@ Each version is published as a release, with this automation's `.yml` file(s) at
 | What | Link |
 |---|---|
 | View `new-user-onboarding.yml` (start here) | [GitHub](https://github.com/cloudradial/Automations/blob/main/new-user-onboarding/new-user-onboarding.yml) |
-| Download `new-user-onboarding.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/new-user-onboarding/v1.2.0) |
+| Download `new-user-onboarding.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/new-user-onboarding/v1.3.0) |
 | View `new-user-onboarding.agent.yml` (agent) | [GitHub](https://github.com/cloudradial/Automations/blob/main/new-user-onboarding/new-user-onboarding.agent.yml) |
-| Download `new-user-onboarding.agent.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/new-user-onboarding/v1.2.0) |
+| Download `new-user-onboarding.agent.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/new-user-onboarding/v1.3.0) |
 | View `new-user-onboarding-direct.yml` (optional) | [GitHub](https://github.com/cloudradial/Automations/blob/main/new-user-onboarding/new-user-onboarding-direct.yml) |
-| Download `new-user-onboarding-direct.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/new-user-onboarding/v1.2.0) |
+| Download `new-user-onboarding-direct.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/new-user-onboarding/v1.3.0) |
 | View `form-webhook-mapping.md` | [GitHub](https://github.com/cloudradial/Automations/blob/main/new-user-onboarding/form-webhook-mapping.md) |
 | All files in this automation | [new-user-onboarding](https://github.com/cloudradial/Automations/tree/main/new-user-onboarding) |
 | Change history | [Commits](https://github.com/cloudradial/Automations/commits/main/new-user-onboarding) |
@@ -163,11 +163,11 @@ Sometimes a client's Microsoft 365 secrets (`M365-TenantID`, `M365-ClientID` and
 | Procurement | `procurement` | Lists quote requests for hardware, phone and software as `Quote:` items. Never buys. | none |
 | Access plan | `access_plan` | Access from the mirror-from user; privileged or sensitive groups go to `needsApproval`. | `microsoft-entra-id`, `microsoft-365` |
 | Provision | `provision` | Account, licence, mailbox, approved access. Reports the new sign-in name; never handles the password. | `microsoft-entra-id`, `microsoft-365` |
-| Send first sign-in | (PowerShell) | Sets the first sign-in password on the account Provision created and emails it. Only when confirmed. See [First sign-in email](#first-sign-in-email). | none (calls Microsoft Graph directly) |
+| Send first sign-in | (PowerShell) | Sets the first sign-in password on the account Provision created, posts it in its own internal note on the form's ticket and emails it. Never puts it in its output. Only when confirmed. See [First sign-in email](#first-sign-in-email). | none (calls Microsoft Graph and the PSA directly) |
 | Hand off after provision | (PowerShell) | Starts the workflows in `NewUserOnboarding-AfterProvision`, for example group or device set-up. Only when confirmed. | none (webhooks) |
 | Portal and training | `portal_training` | CloudRadial portal user and onboarding courses. | `cloudradial-v2-companies`, `cloudradial-v2-training` |
 | Verify | `verify` | Checks what exists now and reports each starter as ready or not. | `microsoft-entra-id`, `microsoft-365`, `cloudradial-v2-companies`, `cloudradial-v2-training`, `microsoft-teams` |
-| Note the ticket | (PowerShell) | Posts one internal note to the form's ticket: the Verify result, the `Quote:` items, anything that needs approval by name, the other workflows it started, and the first sign-in result with the temporary password. Only when confirmed. | none (calls the PSA directly) |
+| Note the ticket | (PowerShell) | Posts one internal note to the form's ticket: the Verify result, the `Quote:` items, anything that needs approval by name, the other workflows it started, and the first sign-in result, which says where the temporary password went (never the password). Only when confirmed. | none (calls the PSA directly) |
 
 Every Agent node ships with `autoApprove: false`, so each change waits for approval in the Inbox. Each stage sees only the stage before it; **Verify** re-reads the live state rather than trusting earlier stages. **Send first sign-in** is a script step, so its password change and emails don't wait in the Inbox. They happen only on a confirmed run, and only for the account you approved in Provision.
 
@@ -177,7 +177,9 @@ Both workflows email the new account's sign-in name and temporary password, like
 
 - **Who gets it.** The form's **Send the temporary password to** answer (Field ID `passwordRecipientEmail`), else the manager. A manager who isn't that recipient gets a separate "account ready" email with no password.
 - **Who can't.** The address must be the manager, the requester, or on one of the client tenant's verified domains. Anyone can type into the form, so any other address (a personal mailbox, say) is refused unless you set the allow-outside-addresses secret below to `true`. A refused address is listed for a technician, and the password stays in the ticket note.
-- **The ticket note keeps it too.** The temporary password is always in the internal note, so a technician can still hand it over if the email bounces or isn't sent.
+- **The ticket note keeps it too.** The step that sets the password also posts it in its own internal note on the ticket, so a technician can still hand it over if the email bounces or isn't sent. The ticket note needs the `PSA-Type` secret and that PSA's secrets.
+- **Never in the run results.** The password is never in any step's output, so it doesn't reach the run history in the AutomationAI tenant. The onboarding note only says where it went.
+- **If nobody got it.** If the password could neither be posted to the ticket nor emailed, it's replaced with one nobody has seen, and the run asks a technician to reset it by hand.
 - **Only when confirmed.** A preview sets and sends nothing.
 
 Agent workflow only: the agent never sees the password. The **Send first sign-in** step sets it on the account Provision reported, and only if that account was created after this run read the request, so an existing user is never changed. It also checks the request's tenant is the runner's tenant.
@@ -188,9 +190,9 @@ Agent workflow only: the agent never sees the password. The **Send first sign-in
 | Allow outside addresses | `Onboarding-AllowExternalPasswordRecipient` = `true` | `NewUserOnboarding-AllowExternalPasswordRecipient` = `true` |
 | Microsoft 365 app | `M365-TenantId`, `M365-ClientId`, `M365-ClientSecret` | The same (the Microsoft 365 extension's secrets) |
 
-Without a mailbox to send from, nothing is emailed and the password is only in the ticket note.
+Without a mailbox to send from, nothing is emailed and the password is only in the ticket note. With neither, it's replaced and a technician resets it.
 
-The Microsoft 365 app needs `Mail.Send` to email. The agent workflow sets the password on an account that already exists, so its app also needs `User-PasswordProfile.ReadWrite.All` (or `User.ReadWrite.All`) and a password admin role, such as Helpdesk Administrator, on its service principal. That's the same setup as [Password Reset](https://github.com/cloudradial/Automations/tree/main/password-reset). The direct workflow sets the password when it creates the account, so it needs no role.
+The Microsoft 365 app needs `Mail.Send` to email. Both workflows set the first sign-in password on an account that already exists (the direct workflow creates the account with a random password nobody sees, then sets the real one in **PSA ticket and manager**), so the app also needs `User-PasswordProfile.ReadWrite.All` (or `User.ReadWrite.All`) and a password admin role, such as Helpdesk Administrator, on its service principal. That's the same setup as [Password Reset](https://github.com/cloudradial/Automations/tree/main/password-reset). Without the role, the account is still created and the run asks a technician to set the first password.
 
 ## Hand-offs to other workflows
 
@@ -218,7 +220,7 @@ AutomationAI has no step that runs another workflow, so the two **Hand off** ste
 
 Both workflows use the shared PSA library, `_shared/psa.ps1`, the same code as the repo's other automations. It adds two things this workflow needs:
 
-- **ConnectWise redirects are safe.** ConnectWise has answered note and ticket writes with a redirect after saving them. The library reads the ticket back instead of sending again, so the note holding the temporary password is never written twice or reported as failed.
+- **ConnectWise redirects are safe.** ConnectWise has answered note and ticket writes with a redirect after saving them. The library reads the ticket back instead of sending again, so a note, including the one holding the temporary password, is never written twice or reported as failed.
 - **Ticket numbers work.** A ticket number as the PSA shows it (for example an Autotask `T20261014.0001`) is turned into its id before the note is posted.
 
 The PSA writes happen in PowerShell steps, not in the agent, so both workflows work with **ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk**. Kaseya BMS has no working extension, so it couldn't work any other way. Each call is the one the PSA's catalog extension makes, or comes from the vendor's API docs. The secrets have the same names as each PSA's catalog extension, so one set of vault secrets serves both.
@@ -244,7 +246,7 @@ How each PSA's note is kept internal:
 | Syncro | `POST /tickets/{id}/comment` | `hidden: true`, `do_not_email: true` |
 | Zendesk | `PUT /tickets/{id}` with a comment | `public: false` |
 
-None of these notes has been posted to a real PSA from these workflows yet. The calls follow the catalog extensions and vendor docs and pass the mocked tests, so check the first note on each PSA by hand. The direct workflow's note contains the temporary password, so make sure it lands as internal before you set `confirm` to true.
+None of these notes has been posted to a real PSA from these workflows yet. The calls follow the catalog extensions and vendor docs and pass the mocked tests, so check the first note on each PSA by hand. The temporary password note from either workflow must land as internal, so check that before you set `confirm` to true.
 
 ## Dry run and going live
 
@@ -273,10 +275,10 @@ One node per step, so each can be tested on its own:
 |---|---|---|
 | Receive form data | Reads the request from a form **Action** (the answers by Field ID, plus the portal's own `ticket`, `company` and `user`), a Webhook activity's flat `{key:value}` Content, or the older `{Ticket:{Questions:[...]},Company:{...}}` shape. Answers still left as `@token` count as not answered. | No |
 | Check and plan | Fails closed on the checks under [Safety](https://github.com/cloudradial/Automations/tree/main/new-user-onboarding#safety). Resolves the sign-in name, manager, licence, groups and CloudRadial company, then writes the plan. Stops here with a preview when `confirm` is false. | No |
-| Create Microsoft 365 user | Creates the account with a random 16-character temporary password (change forced at first sign-in) and sets the manager. | Yes |
+| Create Microsoft 365 user | Creates the account with a random 16-character password nobody sees (change forced at first sign-in) and sets the manager. | Yes |
 | Assign licence and groups | Assigns the licence (Exchange Online creates the mailbox from it) and adds the approved groups. | Yes |
 | Create portal user | Creates the CloudRadial portal user (`POST /v2/user`). | Yes |
-| PSA ticket and manager | Uses the form's ticket. If there isn't one, it creates the onboarding ticket in your PSA, for the company in `companyPsaId` (a PSA company id or ConnectWise identifier) or the exact `companyName`, on the `PSA-ServiceQueue` board or queue (ConnectWise also reads `CW-ServiceBoard`). If the company can't be matched or the PSA refuses, it's listed for a technician. Emails the sign-in name and temporary password to the approved recipient, and tells a manager who isn't that recipient that the account exists (no password). See [First sign-in email](#first-sign-in-email). | Yes |
+| PSA ticket and manager | Uses the form's ticket. If there isn't one, it creates the onboarding ticket in your PSA, for the company in `companyPsaId` (a PSA company id or ConnectWise identifier) or the exact `companyName`, on the `PSA-ServiceQueue` board or queue (ConnectWise also reads `CW-ServiceBoard`). If the company can't be matched or the PSA refuses, it's listed for a technician. Sets the first sign-in password, posts it in its own internal note on the ticket, emails the sign-in name and temporary password to the approved recipient, and tells a manager who isn't that recipient that the account exists (no password). See [First sign-in email](#first-sign-in-email). | Yes |
 | Internal note and result | Builds the output and posts `internal_note` to the ticket as an internal note, in any of the six PSAs (see [PSA](https://github.com/cloudradial/Automations/tree/main/new-user-onboarding#psa-both-workflows)). | Yes, only when `confirm` is true |
 
 It records the device type in the notes but doesn't order hardware. For quotes, use the agent workflow or [Split Request](https://github.com/cloudradial/Automations/tree/main/split-request-two-tickets).
@@ -292,7 +294,7 @@ No extensions. Every call is made from PowerShell with runner Key Vault secrets.
 | `PSA-Type` and your PSA's secrets | For the ticket note | See [PSA](https://github.com/cloudradial/Automations/tree/main/new-user-onboarding#psa-both-workflows). Without them the note isn't posted, but it's still returned in `internal_note`. |
 | `PSA-ServiceQueue` | No, used when the request has no ticket | The board (ConnectWise) or queue for the new onboarding ticket. Without it, other PSAs use their default queue. |
 | `CW-ServiceBoard` | ConnectWise, when the request has no ticket and `PSA-ServiceQueue` isn't set | The board for the new onboarding ticket. |
-| `Onboarding-NotifySender` | No | A mailbox to send the first sign-in email and the manager's email from. Without it nothing is emailed, and the password is only in the internal note. |
+| `Onboarding-NotifySender` | No | A mailbox to send the first sign-in email and the manager's email from. Without it nothing is emailed, and the password is only in its internal note on the ticket. |
 | `Onboarding-AllowExternalPasswordRecipient` | No | `true` lets the temporary password go to an address that isn't the manager, the requester or on the client's domains. |
 | `Onboarding-ProtectedGroupPatterns` | No | Extra comma-separated group name patterns to never add, on top of `admin`, `administrator`, `privileged` and `global`. |
 | `Onboarding-DefaultLicenceSku` | No | The licence to use when the form says a licence is needed but none is chosen. Same values as `m365License`. Without it, the account gets no licence and a warning. |
@@ -342,7 +344,7 @@ Every input is optional apart from the name, and each has a default.
 - It never assigns a directory role. It skips any group that is role-assignable or whose name matches a protected pattern, and lists it for a technician.
 - It skips distribution lists, mail-enabled security groups and on-premises synced groups, which Graph can't change, and lists them for a technician.
 - It never buys a licence. If the licence isn't in the tenant or has no free seat, the run stops before anything is created.
-- The temporary password is emailed only to the approved recipient (see [First sign-in email](#first-sign-in-email)). Of the outputs, it appears only in `internal_note`, which is also posted to the ticket as an internal note. It's never in `public_note`, `message` or a manager email that isn't the recipient's. Node outputs in the run history also carry it between steps, so limit who can see workflow runs.
+- The temporary password goes only to its own internal note on the ticket and to the approved recipient's email (see [First sign-in email](#first-sign-in-email)). It's never in any output, including `internal_note`, `public_note` and `message`, or in the node outputs that carry state between steps, so it never reaches the run history. A manager who isn't the recipient never gets it.
 - It warns when the requester isn't a portal admin for the client (`requestedByIsAdmin` is false).
 
 ### Output
@@ -351,7 +353,7 @@ Every input is optional apart from the name, and each has a default.
 |---|---|
 | `status` | `success`, `pending_confirmation` (preview), `incomplete` (partly done or missing input), `rejected` (a safety check failed) or `error` |
 | `message`, `public_note` | Client-safe summary. No password, but it says who the sign-in details were emailed to. |
-| `internal_note` | For technicians: what ran, the result, what needs a technician, warnings, and the temporary password when an account was created. |
+| `internal_note` | For technicians: what ran, the result, what needs a technician, warnings, and where the temporary password went (never the password itself). |
 | `ticket_id` | The form's ticket, or the one created |
 | `upn`, `user_id` | The new account |
 | `plan` | What the run would do (filled on a preview) |

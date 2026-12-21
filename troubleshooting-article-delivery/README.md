@@ -2,6 +2,12 @@
 
 When a new ticket matches one of your knowledge base articles, your client gets that article right away. If it solves the problem and they reply "fixed", the ticket closes on its own, with no technician needed.
 
+## See it in action
+
+| What the run was given | The real run |
+|---|---|
+| ![Run input: a demo ticket, its contact, the matched article's title and link, confidence 0.92 and dry run off](media/01-run-request.png) | ![Result: the article was sent to the demo contact as a public note, with an internal note recording the match and why it was sent](media/02-run-result.png) |
+
 ## What happens
 
 **A ticket comes in.** ServiceAI triage spots that it matches a published article in your knowledge base. Your client gets an email update on the ticket with the article's title and link, plus "Reply 'fixed' and we'll close this ticket. If it doesn't help, just reply and a technician will carry on."
@@ -22,7 +28,7 @@ When a new ticket matches one of your knowledge base articles, your client gets 
 
 ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk.
 
-- **Replies:** not yet confirmed live. Closing depends on ServiceAI triage running when a client replies, not only on new tickets.
+- **Replies:** the reply check has run live on ConnectWise, but closing the ticket and the automatic trigger have not. Closing depends on ServiceAI triage running when a client replies, not only on new tickets.
 - **Autotask and HaloPSA:** some of the note and closing steps have not been tested live yet.
 
 ## What you need
@@ -123,6 +129,8 @@ By name only. Use the same names as the catalog extensions, so one set serves bo
 
 **ServiceAI Secrets manager:** `aai_send_troubleshooting_article`, the workflow's webhook secret, sent as `X-Crauto-Webhook-Secret: {{secret.aai_send_troubleshooting_article}}`.
 
+**CloudRadial keys come from the step's Company.** If the keys are stored against a company in AutomationAI, pick that company under **Company** on the "Check the ticket and the article" step. If it's left blank and the run reads another tenant's keys, it stops with `no-company`.
+
 ## Required Graph permissions
 
 None. This workflow doesn't call Microsoft Graph. The CloudRadial API keys need read access to companies, articles and users, and the PSA account needs to read tickets and notes, add public and internal notes, and change ticket status. A key without access stops the run with the CloudRadial or PSA error (for example `HTTP 403`) before anything is sent.
@@ -190,8 +198,16 @@ None. This workflow doesn't call Microsoft Graph. The CloudRadial API keys need 
 
 > Webhook secrets are stripped from this export, so AutomationAI issues a new URL and secret on import. The step logic lives in `src/`: edit `parse.ps1`, `check.ps1` or `act.ps1`, run `node src/build.js` (it also pastes the PSA and CloudRadial code from `_shared/`), then `pwsh -NoProfile -File src/test.ps1` (strict mode, mocked CloudRadial and PSAs). Never edit the `.yml` by hand.
 
+### Proven live
+
+**Proven on a ConnectWise sandbox (2026-12-21), with Test draft runs on one demo ticket:**
+
+- **Send:** a dry run, then a real send. The ticket's company was matched to its CloudRadial company, the article was found by the id in its link, and the public and internal notes were both saved.
+- **Reply:** "Fixed, thanks! Scanning to email works again." was left for a technician, because "again" counts as a hedge. "Fixed, thanks!" was read as a confirmed fix. That run had `autoClose: false`, so it wrote an internal note and left the ticket open.
+
 ### Not yet proven live
 
+- Closing the ticket on a confirmed reply (`autoClose: true`), and the repeat-send check (`already-sent`).
 - Whether ServiceAI triage fires an Action on a customer **reply** (not only on a new ticket). If it doesn't, the reply entry point needs another caller (for example a PSA workflow rule).
 - The shape of `GET /v2/article/{id}` (a bare article or wrapped in `data`; both are read), and how MSP-wide articles are stored (company 0 is assumed; `mspCompanyId` covers a partner company).
 - The portal's article link format. Links with `/kb/article/<id>`, `/article/<id>` or `?articleId=<id>` are matched by id; others need `allowedLinkHosts`.

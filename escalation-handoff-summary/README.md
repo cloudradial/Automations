@@ -33,6 +33,7 @@ The technician also gets a one-line answer in ServiceAI with the problem and the
 - **No passwords in the note.** Passwords, PINs, codes and product keys in the notes are masked before the AI sees them, and masked again in the note.
 - **Nothing else changes.** It adds one internal note. Status, owner, priority and board stay as they were, and the client never sees the note.
 - **No duplicates.** Asking twice adds nothing. Once there's new activity on the ticket, a fresh summary can be added. Earlier summaries are left out of the history, so a summary never summarizes itself.
+- **AI suggestions aren't passed off as work done.** ServiceAI's own notes are labelled as AI, so the summary doesn't list them as steps a technician tried.
 - **Notes are data.** The AI is told never to follow instructions written in a note.
 
 ## Works with
@@ -51,7 +52,7 @@ ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk.
 
 **Once, in AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/escalation-handoff-summary/v1.0.1).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/escalation-handoff-summary/v1.0.2).
 2. Go to **Workflows > Import** and upload it.
 3. Turn on the webhook in **Properties**, then click **Publish** and **Deploy** to your runner.
 
@@ -71,15 +72,15 @@ See the [technical details](https://github.com/cloudradial/Automations/tree/main
 
 ## Technical details
 
-**Marketplace ID:** AAI-00075 | **Type:** Workflow (PowerShell steps plus one AI Prompt step) | **Version:** 1.0.1
+**Marketplace ID:** AAI-00075 | **Type:** Workflow (PowerShell steps plus one AI Prompt step) | **Version:** 1.0.2
 
 ## Files
 
-Each version is published as a release, with `escalation-handoff-summary.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/escalation-handoff-summary/v1.0.1).
+Each version is published as a release, with `escalation-handoff-summary.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/escalation-handoff-summary/v1.0.2).
 
 | What | Link |
 |---|---|
-| Download `escalation-handoff-summary.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/escalation-handoff-summary/v1.0.1) |
+| Download `escalation-handoff-summary.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/escalation-handoff-summary/v1.0.2) |
 | View the current source | [`escalation-handoff-summary.yml`](https://github.com/cloudradial/Automations/blob/main/escalation-handoff-summary/escalation-handoff-summary.yml) |
 | Build source and tests | [src/](https://github.com/cloudradial/Automations/tree/main/escalation-handoff-summary/src) |
 | All files in this automation | [escalation-handoff-summary](https://github.com/cloudradial/Automations/tree/main/escalation-handoff-summary) |
@@ -91,7 +92,7 @@ Each version is published as a release, with `escalation-handoff-summary.yml` at
 
 | Step | What it does |
 |---|---|
-| **Read the ticket history** | Reads the ticket, checks it belongs to `companyId` or `companyName` when sent, then reads its notes oldest first and its time entries. Earlier handoff summaries are left out. A long ticket keeps its first note and the newest `maxNotes - 1`. Each note is tagged as from the client or a technician, plain-texted, trimmed to 1,500 characters and has secrets masked. Changes nothing. |
+| **Read the ticket history** | Reads the ticket, checks it belongs to `companyId` or `companyName` when sent, then reads its notes oldest first and its time entries. Earlier handoff summaries are left out. A long ticket keeps its first note and the newest `maxNotes - 1`. Each note is tagged as from the client, a technician or ServiceAI (`ai`: an internal note with the HaloPSA outcome `ServiceAI Note`, or text starting "🤖 AI"), plain-texted, trimmed to 1,500 characters and has secrets masked. Changes nothing. |
 | **Write the handoff summary** | An AI Prompt step. It returns JSON: `problem`, `impact`, `tried`, `ruledOut`, `currentState`, `waitingOn`, `nextSteps`, `clientContext` and `openQuestions`. It may use only the facts given, and is told never to repeat a credential. The model is left blank, so it uses the runner's provider. |
 | **Post the handoff note** | Builds the note from the AI's JSON, masks secrets again, and adds the status, first-note date, notes read, hours and people from the PSA (never from the AI). Then it adds one internal note. When the AI answer is unusable, the note lists the newest three notes instead and says so. |
 
@@ -157,6 +158,8 @@ By name only. The PSA names are the same as the catalog extensions, so one set s
 ## Tested
 
 Live on 2026-12-18 against a ConnectWise sandbox with a demo client: a preview (`addNote: false`), then one run that added the handoff note to the demo ticket. The redirect warnings in the result come from the sandbox's API address.
+
+**Fixed in 1.0.2:** ServiceAI files its internal notes under a real agent's name, so versions 1.0.0 and 1.0.1 labelled them as a technician's, and a summary could present an AI suggestion as work someone did. Version 1.0.2 labels them as AI and tells the summary step not to count them as steps tried or causes ruled out. To get the fix, import this version.
 
 **Fixed in 1.0.1:** on HaloPSA, version 1.0.0 could label a client's replies as written by a technician, because HaloPSA can leave `who_type` blank on them. Version 1.0.1 recognises those replies. On every PSA, it also retries a read that fails with HTTP 500. If you use 1.0.0 with HaloPSA, import this version again.
 

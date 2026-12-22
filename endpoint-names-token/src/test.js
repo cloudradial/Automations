@@ -35,6 +35,13 @@ ok(JSON.stringify(c.properties.rules) === JSON.stringify([{ left: '{{ nodes.node
 ok(next('check-write-approval', 'true') === 'write-company-tokens' && next('check-write-approval', 'false') === 'end-no-write', 'gate branches');
 ok(d.connections.filter((x) => x.target === 'write-company-tokens').length === 1, 'write step is reached only through the gate');
 
+for (const a of d.activities.filter((x) => x.type === 'powershell-script')) {
+  try {
+    execFileSync('pwsh', ['-NoProfile', '-File', path.join(__dirname, 'test-parse.ps1')], { input: a.properties.script, encoding: 'utf8' });
+    ok(true, `${a.id} parses`);
+  } catch (e) { ok(false, `${a.id} parses: ${e.stdout || e.message}`); }
+}
+
 try {
   const out = execFileSync('pwsh', ['-NoProfile', '-File', path.join(__dirname, 'test-settings.ps1')], { encoding: 'utf8' });
   const m = out.match(/(\d+) passed, 0 failed/);

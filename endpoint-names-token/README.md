@@ -95,6 +95,8 @@ Optional values in the Run input, for example `{"tokenName": "endpoint_list", "a
 
 ## Fixed in 1.0.1
 
+The **Build Endpoint Token Payloads** script in 1.0.0 had a PowerShell syntax error in a log message, so PowerShell rejects the whole script. It now parses, and the tests check every script in the workflow.
+
 Version 1.0.0 read `tokenName` and `approvedToWrite` straight from the Start step. In another automation, a live run failed because an agent's goal could not read the Start step's output. That failure has not been seen here, where the values feed a script and a condition, but this version no longer depends on it: a **Run Settings** step reads the Run input first. No new value approves a write. Version 1.0.1 has not been run live.
 
 ## Developing

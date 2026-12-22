@@ -263,7 +263,7 @@ definition:
           $allEndpointNames = [System.Collections.Generic.List[string]]::new()
 
           while (-not [string]::IsNullOrWhiteSpace($nextUri)) {
-            Write-Information "Fetching endpoints page for companyId $companyId: $nextUri"
+            Write-Information "Fetching endpoints page for companyId ${companyId}: $nextUri"
             $endpointResponse = Invoke-RestMethod -Method Get -Uri $nextUri -Headers $headers
 
             foreach ($endpoint in @($endpointResponse.value)) {

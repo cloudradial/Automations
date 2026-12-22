@@ -19,6 +19,16 @@ function Get-AcrPublicMarker { param([string]$Tag, $Since) return "auto-close-re
 # $true for this workflow's own public final notice (our wording plus the opaque Ref line), so step 1 doesn't
 # count it as a person's note.
 function Test-AcrOwnPublic { param($n) $t = [string]$n.text; return ((-not $n.internal) -and (-not $n.fromClient) -and $t -match '(?i)(?<![0-9a-z])Ref:\s*[0-9a-f]{8}(?![0-9a-f])' -and $t -match '(?s)^\s*Hello,\s+We marked ticket #') }
+# $true for a note a machine added, not a person: HaloPSA's ServiceAI writes hidden notes (outcome "ServiceAI Note",
+# text starting with a robot emoji and "AI") under an agent's name seconds after a client replies, and HaloPSA's System
+# and Automation add their own actions. Step 1 skips them, so they neither hide a client's reply nor count as activity.
+# A technician's own internal note still counts.
+function Test-AcrMachineNote {
+    param($n)
+    if ($n.internal -and ([string]$n.title).Trim() -ieq 'ServiceAI Note') { return $true }
+    if ($n.internal -and ([string]$n.text).TrimStart().StartsWith([char]::ConvertFromUtf32(0x1F916) + ' AI ', [StringComparison]::Ordinal)) { return $true }
+    return ($PsaState.Conn.Psa -eq 'halopsa' -and ([string](Get-PsaProp $n.raw 'who_type')).Trim() -ne '1' -and ([string](Get-PsaProp $n.raw 'who')).Trim() -in @('System', 'Automation'))
+}
 function Get-AcrPlural { param([int]$n, [string]$One, [string]$Many) if ($n -eq 1) { return "1 $One" }; return "$n $Many" }
 
 function ConvertTo-AcrHash {

@@ -51,7 +51,7 @@ ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk.
 
 **Once, in AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/escalation-handoff-summary/v1.0.0).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/escalation-handoff-summary/v1.0.1).
 2. Go to **Workflows > Import** and upload it.
 3. Turn on the webhook in **Properties**, then click **Publish** and **Deploy** to your runner.
 
@@ -71,15 +71,15 @@ See the [technical details](https://github.com/cloudradial/Automations/tree/main
 
 ## Technical details
 
-**Marketplace ID:** AAI-00075 | **Type:** Workflow (PowerShell steps plus one AI Prompt step) | **Version:** 1.0.0
+**Marketplace ID:** AAI-00075 | **Type:** Workflow (PowerShell steps plus one AI Prompt step) | **Version:** 1.0.1
 
 ## Files
 
-Each version is published as a release, with `escalation-handoff-summary.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/escalation-handoff-summary/v1.0.0).
+Each version is published as a release, with `escalation-handoff-summary.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/escalation-handoff-summary/v1.0.1).
 
 | What | Link |
 |---|---|
-| Download `escalation-handoff-summary.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/escalation-handoff-summary/v1.0.0) |
+| Download `escalation-handoff-summary.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/escalation-handoff-summary/v1.0.1) |
 | View the current source | [`escalation-handoff-summary.yml`](https://github.com/cloudradial/Automations/blob/main/escalation-handoff-summary/escalation-handoff-summary.yml) |
 | Build source and tests | [src/](https://github.com/cloudradial/Automations/tree/main/escalation-handoff-summary/src) |
 | All files in this automation | [escalation-handoff-summary](https://github.com/cloudradial/Automations/tree/main/escalation-handoff-summary) |
@@ -157,6 +157,8 @@ By name only. The PSA names are the same as the catalog extensions, so one set s
 ## Tested
 
 Live on 2026-12-18 against a ConnectWise sandbox with a demo client: a preview (`addNote: false`), then one run that added the handoff note to the demo ticket. The redirect warnings in the result come from the sandbox's API address.
+
+**Fixed in 1.0.1:** on HaloPSA, version 1.0.0 could label a client's replies as written by a technician, because HaloPSA can leave `who_type` blank on them. Version 1.0.1 recognises those replies. On every PSA, it also retries a read that fails with HTTP 500. If you use 1.0.0 with HaloPSA, import this version again.
 
 ## Developing
 

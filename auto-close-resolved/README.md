@@ -34,7 +34,7 @@ ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk.
 
 **In AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/auto-close-resolved/v1.0.0).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/auto-close-resolved/v1.0.1).
 2. Go to **Workflows > Import** and upload it.
 3. Click **Publish**, then **Deploy**.
 4. **Preview it.** Run it once from **Test** with preview turned on (the test input is already set). It lists what it would do and changes nothing. If it finds nothing, set the status name to the exact name your team uses.
@@ -53,16 +53,16 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/aut
 
 ## Technical details
 
-**Formerly:** Auto-Close Resolved (tracker 10.5) | **Marketplace ID:** AAI-00063 | **Type:** Workflow (PowerShell, no AI, runs on a schedule) | **Version:** 1.0.0
+**Formerly:** Auto-Close Resolved (tracker 10.5) | **Marketplace ID:** AAI-00063 | **Type:** Workflow (PowerShell, no AI, runs on a schedule) | **Version:** 1.0.1
 
 ## Files
 
-Each version is published as a release, with this automation's `.yml` file(s) attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/auto-close-resolved/v1.0.0).
+Each version is published as a release, with this automation's `.yml` file(s) attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/auto-close-resolved/v1.0.1).
 
 | What | Link |
 |---|---|
 | View `auto-close-resolved.yml` | [GitHub](https://github.com/cloudradial/Automations/blob/main/auto-close-resolved/auto-close-resolved.yml) |
-| Download `auto-close-resolved.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/auto-close-resolved/v1.0.0) |
+| Download `auto-close-resolved.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/auto-close-resolved/v1.0.1) |
 | All files in this automation | [auto-close-resolved](https://github.com/cloudradial/Automations/tree/main/auto-close-resolved) |
 | Build source (`src/`) | [auto-close-resolved/src](https://github.com/cloudradial/Automations/tree/main/auto-close-resolved/src) |
 | Change history | [Commits](https://github.com/cloudradial/Automations/commits/main/auto-close-resolved) |
@@ -76,7 +76,7 @@ A Routine runs the workflow once a day. It works in ConnectWise PSA, Autotask, H
 `Start → Find resolved tickets past threshold → Send final notice → Close with internal note → End`
 
 1. **Find resolved tickets past threshold** lists the tickets in the resolved status (`Resolved` by default, `solved` in Zendesk) that nobody has touched for at least `resolved_days`, and reads each ticket's notes. It changes nothing.
-   - **Left open:** a ticket whose newest note is from the client (they replied after it was resolved). The run lists these in its warnings.
+   - **Left open:** a ticket whose newest note is from the client (they replied after it was resolved). The run lists these in its warnings. Notes added by ServiceAI, or by HaloPSA's own System and Automation, are skipped when finding the newest note. A technician's internal note still counts.
    - **Left alone:** tickets last touched more than `max_resolved_days` ago (30 by default). Without this, the first run would email clients about tickets resolved months ago. Raise it on purpose if you want to clear an old backlog.
 2. **Send final notice** posts a short notice as a **public note**, so the PSA emails the client: the ticket is being closed, and they can reply if the problem isn't fixed. If the notice can't be posted, the ticket stays resolved.
 3. **Close with internal note** writes a technician-only note, then closes the ticket, then returns the run summary. The note goes first because Zendesk refuses notes on a closed ticket. If the close fails, a second internal note says so.
@@ -89,7 +89,7 @@ It only ever touches tickets whose status is exactly the resolved status, and it
 
 ## Download & import
 
-**Download the workflow:** [`auto-close-resolved.yml`](https://github.com/cloudradial/Automations/releases/tag/auto-close-resolved/v1.0.0)
+**Download the workflow:** [`auto-close-resolved.yml`](https://github.com/cloudradial/Automations/releases/tag/auto-close-resolved/v1.0.1)
 
 Then in AutomationAI: **Workflows → Import**, upload the `.yml`, add the [required runner secrets](#required-runner-key-vault-secrets), **Publish**, **Deploy** to the runner that holds the secrets, and attach a daily **Routine** (the schedule isn't part of the export). Full steps are under [Import & test](#import--test).
 
@@ -164,6 +164,10 @@ node build.js                         # writes ../auto-close-resolved.yml
 pwsh -NoProfile -File test.ps1        # runs the shipped steps against the mock PSAs
 ```
 
+## Version history
+
+**Fixed in 1.0.1:** on HaloPSA, version 1.0.0 could close a ticket after the client had replied to say it wasn't fixed. It didn't recognise client replies that HaloPSA returns with a blank `who_type`, and the hidden notes ServiceAI adds after a reply also hid it. Version 1.0.1 fixes both, and skips ServiceAI's notes on every PSA. It also retries a read that fails with HTTP 500. If you use 1.0.0, import this version again.
+
 ## Not yet proven live
 
 The list calls and some note fields aren't in the build kit's PSA reference yet. Each has an `Unverified` comment in `_shared/psa-tickets.ps1` (`Find-PsaTickets`) or `_shared/psa.ps1` (`Get-PsaTicketNotes`, `Close-PsaTicket`). Check them on the first preview run in each PSA:
@@ -171,7 +175,7 @@ The list calls and some note fields aren't in the build kit's PSA reference yet.
 - **Default status names** are common defaults, not read from your PSA. In Autotask, HaloPSA and Kaseya BMS a wrong name stops the run with a list of the statuses that do exist; in the others the run just finds nothing.
 - **ConnectWise:** the `lastUpdated` conditions; a note with a contact and no member counts as the client's.
 - **Autotask:** `Resolved` isn't an out-of-box status; the `TicketNotes` query and `createdByContactID` as the client marker; `lastActivityDate` as the update date.
-- **HaloPSA:** the `status_id` list filter, `GET /api/Status`, `GET /api/Actions?ticket_id=`, and `who_type` 2 meaning the end user. Halo has no date filter here, so dates are checked after listing.
+- **HaloPSA:** the `status_id` list filter, `GET /api/Status`, `GET /api/Actions?ticket_id=`, and how a client's reply is told apart: `who_type` 2, or a blank `who_type` with no agent id. The blank form was read back from a HaloPSA sandbox on 2026-12-21; this workflow itself hasn't run live there yet. Halo has no date filter here, so dates are checked after listing.
 - **Kaseya BMS:** the notes API doesn't say who wrote a note, so a client reply after resolution restarts the clock instead of stopping the close. Most setups reopen a ticket when the client replies, which takes it out of Resolved.
 - **Syncro:** a visible comment with no `user_id` counts as the client's.
 - **Zendesk:** setting status `closed` through the API, and `organization:<id>` in search.

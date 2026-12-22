@@ -36,7 +36,7 @@ ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk.
 
 **In AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/waiting-on-client-nudge/v1.0.0).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/waiting-on-client-nudge/v1.0.1).
 2. Go to **Workflows > Import** and upload it.
 3. Click **Publish**, then **Deploy** to the runner that holds your PSA connection.
 4. **Preview first.** Open **Test** and run it with preview turned on (the first step's test input already does this). It lists which tickets would get a reminder or be closed, and changes nothing.
@@ -54,16 +54,16 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/wai
 
 ## Technical details
 
-**Formerly:** Waiting-on-Client Nudge (tracker 9.3) | **Marketplace ID:** AAI-00060 | **Type:** Workflow (PowerShell, no AI, runs on a schedule) | **Version:** 1.0.0
+**Formerly:** Waiting-on-Client Nudge (tracker 9.3) | **Marketplace ID:** AAI-00060 | **Type:** Workflow (PowerShell, no AI, runs on a schedule) | **Version:** 1.0.1
 
 ## Files
 
-Each version is published as a release, with this automation's `.yml` file(s) attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/waiting-on-client-nudge/v1.0.0).
+Each version is published as a release, with this automation's `.yml` file(s) attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/waiting-on-client-nudge/v1.0.1).
 
 | What | Link |
 |---|---|
 | View `waiting-on-client-nudge.yml` | [GitHub](https://github.com/cloudradial/Automations/blob/main/waiting-on-client-nudge/waiting-on-client-nudge.yml) |
-| Download `waiting-on-client-nudge.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/waiting-on-client-nudge/v1.0.0) |
+| Download `waiting-on-client-nudge.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/waiting-on-client-nudge/v1.0.1) |
 | All files in this automation | [waiting-on-client-nudge](https://github.com/cloudradial/Automations/tree/main/waiting-on-client-nudge) |
 | Build source (`src/`) | [waiting-on-client-nudge/src](https://github.com/cloudradial/Automations/tree/main/waiting-on-client-nudge/src) |
 | Change history | [Commits](https://github.com/cloudradial/Automations/commits/main/waiting-on-client-nudge) |
@@ -80,12 +80,12 @@ A Routine runs the workflow once a day. It works in ConnectWise PSA, Autotask, H
    - **A reminder** on each reminder day (2 and 4 by default). A missed day isn't made up: if the run was off and the ticket is now on day 5, it gets one reminder, not two.
    - **The closing notice and close** on the close day (7 by default).
    - **A hold** for P1 and P2 (critical and high priority) tickets that reach the close day. They are never closed automatically; a technician gets an internal note instead.
-   - **Nothing** if the client wrote the newest note on the ticket. The run lists these in its warnings so someone can move the ticket on.
+   - **Nothing** if the client wrote the newest note on the ticket. The run lists these in its warnings so someone can move the ticket on. Notes added by ServiceAI, or by HaloPSA's own System and Automation, are skipped when finding the newest note.
 2. **Send reminders** posts each reminder as a **public note**, so the PSA emails the client. The reminder is short and polite, and says the date the ticket will close.
 3. **Close with notice** posts the closing notice as a public note, then closes the ticket. If the notice can't be posted, the ticket stays open. If the close fails after the notice went out, the next run retries the close without sending the notice again.
 4. **Internal note per action** writes a technician-only note on every ticket that had an action, including failures and holds, and returns the run summary.
 
-**How it counts the days, and why it never sends the same reminder twice.** Every internal note this workflow writes ends with a marker such as `[waiting-nudge: day 2, waiting since 2026-10-05T16:49Z]`. The client never sees it: the public reminder and closing notice end with only an opaque `Ref: 1a2b3c4d` line, and the workflow writes the internal note with the marker right after each one. The wait starts at the latest of the ticket's newest note, its last update and (in Kaseya BMS) its last status change. After the first reminder, later runs read the start date from the marker, so the workflow's own notes don't restart the clock. A reminder for a day that already has a marker isn't sent again. A new note from a technician or the client starts a new wait. Don't edit or delete the markers.
+**How it counts the days, and why it never sends the same reminder twice.** Every internal note this workflow writes ends with a marker such as `[waiting-nudge: day 2, waiting since 2026-10-05T16:49Z]`. The client never sees it: the public reminder and closing notice end with only an opaque `Ref: 1a2b3c4d` line, and the workflow writes the internal note with the marker right after each one. The wait starts at the latest of the ticket's newest note, its last update and (in Kaseya BMS) its last status change. After the first reminder, later runs read the start date from the marker, so the workflow's own notes don't restart the clock. A reminder for a day that already has a marker isn't sent again. A new note from a technician or the client starts a new wait; a note from ServiceAI doesn't. Don't edit or delete the markers.
 
 **Safe to run again.** Because every run reads the markers first, rerunning the workflow (an Action Runs **Retry**, or the next Routine) never sends a reminder or closing notice twice and never closes a ticket twice. The public reminder and the closing notice also go through `Add-PsaNote -Marker`, which checks the ticket once more just before writing (for the opaque `Ref` line), so two runs that overlap still send the client one copy.
 
@@ -93,7 +93,7 @@ It only ever touches tickets whose status is exactly the waiting status. Tickets
 
 ## Download & import
 
-**Download the workflow:** [`waiting-on-client-nudge.yml`](https://github.com/cloudradial/Automations/releases/tag/waiting-on-client-nudge/v1.0.0)
+**Download the workflow:** [`waiting-on-client-nudge.yml`](https://github.com/cloudradial/Automations/releases/tag/waiting-on-client-nudge/v1.0.1)
 
 Then in AutomationAI: **Workflows → Import**, upload the `.yml`, add the [required runner secrets](#required-runner-key-vault-secrets), **Publish**, **Deploy** to the runner that holds the secrets, and attach a daily **Routine** (the schedule isn't part of the export). Full steps are under [Import & test](#import--test).
 
@@ -168,6 +168,10 @@ node build.js                         # writes ../waiting-on-client-nudge.yml
 pwsh -NoProfile -File test.ps1        # runs the shipped steps against the mock PSAs
 ```
 
+## Version history
+
+**Fixed in 1.0.1:** on HaloPSA, version 1.0.0 could remind a client who had already replied, and then close the ticket. It didn't recognise client replies that HaloPSA returns with a blank `who_type`, and the hidden notes ServiceAI adds after a reply also hid it. A ServiceAI note could also restart the wait, so the same reminder went out twice. Version 1.0.1 fixes these, and skips ServiceAI's notes on every PSA. It also retries a read that fails with HTTP 500. If you use 1.0.0, import this version again.
+
 ## Not yet proven live
 
 The list calls and some note fields aren't in the build kit's PSA reference yet. Each has an `Unverified` comment in `_shared/psa-tickets.ps1` (`Find-PsaTickets`) or `_shared/psa.ps1` (`Get-PsaTicketNotes`, `Close-PsaTicket`). Check them on the first preview run in each PSA:
@@ -175,7 +179,7 @@ The list calls and some note fields aren't in the build kit's PSA reference yet.
 - **Default status names** are common defaults, not read from your PSA. In Autotask, HaloPSA and Kaseya BMS a wrong name stops the run with a list of the statuses that do exist; in the others the run just finds nothing.
 - **ConnectWise:** the `dateEntered` condition; a note with a contact and no member counts as the client's.
 - **Autotask:** the `TicketNotes` query and `createdByContactID` as the client marker; `lastActivityDate` as the update date.
-- **HaloPSA:** the `status_id` list filter, `GET /api/Status`, `GET /api/Actions?ticket_id=`, and `who_type` 2 meaning the end user.
+- **HaloPSA:** the `status_id` list filter, `GET /api/Status`, `GET /api/Actions?ticket_id=`, and how a client's reply is told apart: `who_type` 2, or a blank `who_type` with no agent id. The blank form was read back from a HaloPSA sandbox on 2026-12-21; this workflow itself hasn't run live there yet.
 - **Kaseya BMS:** the notes API doesn't say who wrote a note, so a client reply restarts the wait instead of being flagged.
 - **Syncro:** a visible comment with no `user_id` counts as the client's.
 - **Zendesk:** `organization:<id>` in search (results are re-checked anyway).

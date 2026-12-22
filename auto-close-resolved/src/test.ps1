@@ -178,4 +178,24 @@ Check 'shared warning: $PsaState.Warnings reaches the output warnings, once' (@(
 Check 'shared warning: the internal-note summary lists it' ($out.internal_note.Contains("Warning: $want")) $out.internal_note
 ${function:Invoke-RestMethod} = $MockIrm
 
+# ---- 10. Machine notes after a client reply don't hide the reply ----
+# HaloPSA's ServiceAI adds hidden notes seconds after every client reply, and its automations add status changes.
+$robot = [char]::ConvertFromUtf32(0x1F916)
+foreach ($psa in @('halopsa', 'connectwise')) {
+    Reset-World $psa
+    $r = $Resolved[$psa]
+    $fixed = @{ d = 8; who = 'tech'; text = 'Fixed: VPN profile updated.' }
+    $reply = @{ d = 5; who = 'client'; text = 'It is still not connecting.' }
+    $ai = @{ d = 4.99; who = 'serviceai'; internal = $true; text = "$robot AI Triage Results: not spam." }
+    $null = Add-WorldTicket 211 $r -Created 10 -Notes @($fixed, $reply, $ai)
+    $null = Add-WorldTicket 212 $r -Created 10 -Notes @($fixed, $reply, $ai, @{ d = 4.5; who = 'tech'; internal = $true; text = 'Called Pat, it connects now.' })
+    $null = Add-WorldTicket 213 $r -Created 10 -Notes @($fixed, @{ d = 4.99; who = 'serviceai'; internal = $true; text = "$robot AI Technical Summary" })
+    if ($psa -eq 'halopsa') { $null = Add-WorldTicket 214 $r -Created 10 -Notes @($fixed, $reply, @{ d = 4.9; who = 'automation'; text = 'Status changed.' }) }
+    $out = Invoke-Workflow $null
+    $left = @($out.skipped | Where-Object { $_.reason -eq 'client replied' } | ForEach-Object { [string]$_.ticketId } | Sort-Object) -join ','
+    Check "$psa machine notes: a client reply still stops the close" ($left -eq $(if ($psa -eq 'halopsa') { '211,214' } else { '211' }) -and (Get-WorldTicket 211).status -eq $r) "$left / $((Get-WorldTicket 211).status)"
+    Check "$psa machine notes: a technician's internal note after the reply still lets it close" ((Get-WorldTicket 212).status -eq 'Closed') (Get-WorldTicket 212).status
+    Check "$psa machine notes: a ticket with no client reply still closes" ((Get-WorldTicket 213).status -eq 'Closed') (Get-WorldTicket 213).status
+}
+
 Complete-Test

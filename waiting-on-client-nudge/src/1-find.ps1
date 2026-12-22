@@ -93,7 +93,7 @@ foreach ($t in $found) {
         if (Test-NudgeOwnPublic $n) { continue }
         $m = [regex]::Match($n.text, $NudgeMarkerPattern)
         if ($m.Success) { $ours += , @{ created = $n.created; tag = $m.Groups['tag'].Value.Trim().ToLowerInvariant(); since = (ConvertTo-PsaDate $m.Groups['since'].Value.Trim()) } }
-        else { $others += , $n }
+        elseif (-not (Test-NudgeMachineNote $n)) { $others += , $n }
     }
     $lastOther = if ($others.Count) { $others[-1] } else { $null }
     $lastOtherAt = if ($null -ne $lastOther) { $lastOther.created } else { $null }

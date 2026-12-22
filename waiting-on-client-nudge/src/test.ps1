@@ -181,4 +181,25 @@ $NudgeRedirect.on = $false
 $sw = @(@($out.warnings) | Where-Object { $_ -match '^ConnectWise answered the note on ticket 101 with a redirect; reading the ticket back showed the note was saved' })
 Check 'shared warning: a redirected note POST that was saved is in the output warnings once and in the summary note' ($out.status -eq 'success' -and $sw.Count -eq 1 -and @(@($out.warnings) | Select-Object -Unique).Count -eq @($out.warnings).Count -and $out.internal_note -match 'Warning: ConnectWise answered the note on ticket 101 with a redirect') "$($out.status) / $(@($out.warnings) -join ' | ')"
 
+# ---- 10. Machine notes don't hide a client reply or restart the wait ----
+# HaloPSA's ServiceAI adds hidden notes seconds after every client reply, and its automations add status changes.
+$robot = [char]::ConvertFromUtf32(0x1F916)
+foreach ($psa in @('halopsa', 'connectwise')) {
+    Reset-World $psa
+    $w = $Waiting[$psa]
+    $ask = @{ d = 6; who = 'tech'; text = 'Can you confirm the user name?' }
+    $reply = @{ d = 3; who = 'client'; text = 'It is pat@contoso.example.' }
+    $ai = @{ d = 2.99; who = 'serviceai'; internal = $true; text = "$robot AI Triage Results: not spam." }
+    $null = Add-WorldTicket 111 $w -Created 10 -Notes @($ask, $reply, $ai)
+    $null = Add-WorldTicket 112 $w -Created 10 -Notes @($ask, $reply, $ai, @{ d = 2.5; who = 'tech'; internal = $true; text = 'Called Pat, waiting for the new laptop name.' })
+    # Day 2 went out for a wait that began 5 days ago; a later machine note must not start a new wait.
+    $null = Add-WorldTicket 113 $w -Created 12 -Notes @(@{ d = 5; who = 'tech'; text = 'Which printer is it?' }, @{ d = 3; who = 'marker'; text = (Get-PubReminder 113) }, @{ d = 3; who = 'marker'; internal = $true; text = (Get-IntMarker 'day 2' 5) }, @{ d = 2.5; who = 'serviceai'; internal = $true; text = "$robot AI Technical Summary" })
+    if ($psa -eq 'halopsa') { $null = Add-WorldTicket 114 $w -Created 10 -Notes @($ask, $reply, @{ d = 2.9; who = 'automation'; text = 'Status changed.' }) }
+    $out = Invoke-Workflow ([pscustomobject]@{ preview = $true })
+    $left = @($out.skipped | Where-Object { $_.reason -eq 'client replied' } | ForEach-Object { [string]$_.ticketId } | Sort-Object) -join ','
+    Check "$psa machine notes: no reminder after a client reply" ($left -eq $(if ($psa -eq 'halopsa') { '111,114' } else { '111' }) -and $null -eq (Get-Action $out 111)) "$left"
+    Check "$psa machine notes: a technician's internal note after the reply still starts a new wait" ($null -ne (Get-Action $out 112)) ($out.skipped | ConvertTo-Json -Compress)
+    Check "$psa machine notes: the wait isn't restarted, so day 4 is due" (((Get-Action $out 113) | ConvertTo-Json -Compress) -match 'day 4|"day":4') ((Get-Action $out 113) | ConvertTo-Json -Compress)
+}
+
 Complete-Test

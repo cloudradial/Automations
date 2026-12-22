@@ -2,6 +2,12 @@
 
 When a service goes down, a technician tells ServiceAI what is down and what to say. Every affected client then sees the notice in their portal, without your team updating each portal one at a time.
 
+## See it in action
+
+| What the technician sends | The real run |
+|---|---|
+| ![Run input: Contoso Hosted PBX is down, a plain message for clients, one demo company, the problem ticket on Autotask, desktop notices and email off, confirm on](media/01-run-request.png) | ![Result: the outage notice posted to one demo company with 3 changes made, the client wording, and the full internal note for the problem ticket](media/02-run-result.png) |
+
 ## What happens
 
 **Your technician asks once.** They tell ServiceAI which service is down and the message for clients. First they see a preview listing every client it will reach, and nothing changes until they say yes.
@@ -29,7 +35,7 @@ ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk, for the prob
 
 - **Zendesk:** nobody is emailed, because Zendesk has no primary contact for a company.
 - **Primary contact emails:** not yet proven live on every PSA, so test them on yours first.
-- **Portal banner:** setting and clearing each client's banner hasn't been proven in a live run yet, so broadcast to one test company first.
+- **Portal banner:** setting and clearing a client's banner text worked in a live run for one demo company on 2026-12-22, so broadcast to one test company of yours first.
 
 ## What you need
 
@@ -188,10 +194,21 @@ Add `"problemTicketId": "<ticket number>"` to the body (and as an optional param
 
 > Webhook secrets are stripped from this export, so AutomationAI issues a new URL and secret on import. The step logic lives in `src/`: edit `parse.ps1`, `identify.ps1` or `broadcast.ps1`, run `node src/build.js` (it also pastes the PSA, Postmark, CloudRadial and plan code from `_shared/`), then `pwsh -NoProfile -File src/test.ps1` (strict mode, mocked CloudRadial, PSAs and Postmark). Never edit the `.yml` by hand.
 
+### Proven live
+
+On 2026-12-22, on an Autotask sandbox with one demo company (`signal: false`, `emailContacts: false`):
+
+- A preview changed nothing and listed the planned changes.
+- With `confirm: true`, the company's `@ServiceStatus` token was set, the Service Status article was published and pinned, and the internal note was added to the Autotask ticket. The token and the article were read back through the CloudRadial API.
+- With `mode: resolved`, the token was emptied, the article was renamed `(resolved)` and unpinned, and a second internal note was added.
+
+If your CloudRadial keys belong to a company in AutomationAI instead of the runner, open **Find the affected companies** and **Post the notice and record it** and set **Company** on the Settings tab before you publish. This run needed it.
+
+**Known issue:** every broadcast plans "Create the partner-level `@ServiceStatus` token", even when that token exists. The step looks for it under company id 0, and in this run the API listed it under company id 1. The token is set to empty again each time, so don't keep a default message in it.
+
 ### Not yet proven live
 
-- The token write body (`type: "String"`) and that an empty `value` clears a company token.
+- How the banner looks on the portal home page, Signal desktop notices, and email to primary contacts.
 - That a company `service` row always carries its `companyId` (the installing endpoint's company is the fallback), and that the OData `contains(tolower(name), ...)` filter works on `service`.
-- That the OData `token` list accepts a `name eq` filter.
 - Every PSA's primary-contact lookup (`Get-PsaPrimaryContact` in `_shared/psa-tickets.ps1`, marked `Unverified` or `Vendor docs` there).
 - The ServiceAI field that names the signed-in technician.

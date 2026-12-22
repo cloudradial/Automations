@@ -2,6 +2,14 @@
 
 Lets any automation finish by opening a ticket in your PSA, sending an email or handing the result back to ServiceAI, without rebuilding that step each time.
 
+## See it in action
+
+| What the calling automation hands over | The preview |
+|---|---|
+| ![Run input: a ticket for a demo client in Autotask, with the queue, a priority map, a due date, the client wording and an internal note](media/01-run-request.png) | ![Preview result: the exact Autotask ticket it would create, with nothing created and no note posted](media/02-run-result.png) |
+
+This is a preview, which is how it starts: no ticket was created.
+
 ## What happens
 
 This is a building block other automations use as their last step. When an automation has something to report (an audit, a briefing, an alert), it hands the result to this step and says where it should go:
@@ -25,6 +33,7 @@ Because every automation hands off to the same step, switching PSAs or moving fr
 ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk, plus Postmark for email and ServiceAI.
 
 - **ConnectWise PSA, Autotask and Kaseya BMS** need a board or queue set before tickets can be created.
+- **Autotask** also needs a due date from the automation that calls it, and a goal that tells it to use your ids as they are. See the technical details.
 - **Kaseya BMS** also needs your note type for internal notes. Without it, the ticket is created and the note is skipped. Kaseya BMS tickets haven't been proven on a live PSA yet.
 
 ## What you need
@@ -103,6 +112,25 @@ A reusable **agent** that other automations call as their last step, so they don
    - `priorityMap`: see below.
    - `noteTypeId`: Kaseya BMS only, the tenant's note type id for internal notes. Without it the ticket is created and the note is skipped with a message.
    - `fromEmail` (a verified Postmark sender; empty uses `Postmark-FromEmail`) and `messageStream` (default `outbound`) for email.
+
+## Autotask: what the calling step needs
+
+Tested in preview on an Autotask sandbox on 2026-12-22, with agent 0.3.0 installed. Three of four runs failed, and nothing was created in any of them:
+
+| What the calling step passed | Result |
+|---|---|
+| Queue name, no due date | `failed`: Autotask's create-ticket tool needs `dueDateTime` |
+| Due date added | Stopped at the 25-turn limit |
+| Queue id and `priorityMap` added | The model's context window was exceeded |
+| The same, with a goal that says not to look anything up | `preview`, with the exact ticket |
+
+Until the agent handles this itself, on Autotask:
+
+1. Bind `dueDateTime` (ISO 8601, for example `2026-12-29T17:00:00Z`) as an extra input.
+2. Pass ids: `companyId`, the queue id in `defaultBoard`, and priority ids in `priorityMap`.
+3. Add this to the Agent node's goal: `The company, queue (defaultBoard), priority and due date in your inputs are final Autotask ids and values: use them as they are, use status 1 (New), and do not look up ticket fields, picklists or other tickets.` Use your own id for New if it isn't 1.
+
+Creating a real Autotask ticket hasn't been tested yet.
 
 ## Confirm in your tenant
 

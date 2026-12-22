@@ -46,9 +46,20 @@ definition:
               $crB = (Sec 'CloudRadial-BaseUrl').Trim().TrimEnd('/'); $crPu = (Sec 'CloudRadial-PublicKey').Trim(); $crPr = (Sec 'CloudRadial-PrivateKey').Trim()
               $crH = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("$($crPu):$($crPr)")); Accept = 'application/json' }
               $coId = [string](P (P $trig 'company') 'id'); if (-not $coId) { $coId = [string](P (P $trig 'Company') 'CompanyId') }
-              foreach ($cid in @($(if ($coId -match '^\d+$') { $coId }), '0')) { if (-not $cid) { continue }
-                  $tk = @((Invoke-RestMethod -Method Get -Uri "$crB/v2/odata/token?`$filter=$([uri]::EscapeDataString("name eq 'TicketTriageSettings' and companyId eq $cid"))" -Headers $crH).value) | Select-Object -First 1
-                  if ($tk -and [string]$tk.value) { $j = [string]$tk.value | ConvertFrom-Json; foreach ($k in @('board', 'priority', 'aiType', 'note')) { $pv = P $j $k; if ($null -ne $pv -and [string]$pv -ne '') { $cfg[$k] = $pv } }; $cfg.source = $(if ($cid -eq '0') { 'partner settings' } else { 'client settings' }); break } }
+              $raw = ''; $from = ''
+              if ($coId -match '^\d+$' -and [int64]$coId -gt 0) {
+                  $tk = @((Invoke-RestMethod -Method Get -Uri "$crB/v2/odata/token?`$filter=$([uri]::EscapeDataString("name eq 'TicketTriageSettings' and companyId eq $coId"))" -Headers $crH).value) | Select-Object -First 1
+                  $raw = [string](P $tk 'value'); $from = 'client settings'
+              }
+              # /v2/odata/token lists company tokens only. The partner-wide token is read on its own, and a 404 means there is none.
+              if (-not $raw) {
+                  try {
+                      $r = Invoke-RestMethod -Method Get -Uri "$crB/v2/token/TicketTriageSettings?companyId=0" -Headers $crH
+                      $d = P $r 'data'; if ($null -eq $d) { $d = $r }   # the reply can be { data: token } or the token itself
+                      $raw = [string](P $d 'value'); $from = 'partner settings'
+                  } catch { if ([int](P (P $_.Exception 'Response') 'StatusCode') -ne 404) { throw } }
+              }
+              if ($raw) { $j = $raw | ConvertFrom-Json; foreach ($k in @('board', 'priority', 'aiType', 'note')) { $pv = P $j $k; if ($null -ne $pv -and [string]$pv -ne '') { $cfg[$k] = $pv } }; $cfg.source = $from }
           } catch { $cfg.source = "defaults (settings could not be read: $($_.Exception.Message))" }
           $boardName = [string](P $trig 'board'); if (-not $boardName) { $boardName = [string]$cfg.board }
           $tid = [string](P (P $trig 'ticket') 'id'); if (-not $tid) { $tid = [string](P (P $trig 'Ticket') 'TicketId') }; if (-not $tid) { $tid = [string](P $trig 'ticketId') }

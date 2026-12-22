@@ -129,12 +129,22 @@ function Hide-EhsSecret {
 }
 function Get-EhsClean { param([string]$s, [int]$Max) return (Get-PsaText (Hide-EhsSecret (ConvertTo-PsaPlainText $s).Trim()) $Max) }
 
+# $true for a note ServiceAI wrote. It files hidden notes under a real agent's name (HaloPSA outcome "ServiceAI Note",
+# or text starting with a robot emoji and "AI"), so the author alone makes an AI suggestion look like a person's work.
+function Test-EhsAiNote {
+    param($n)
+    if (-not $n['internal'] -or $n['fromClient']) { return $false }
+    if (([string]$n['title']).Trim() -ieq 'ServiceAI Note') { return $true }
+    return ([string]$n['text']).TrimStart().StartsWith([char]::ConvertFromUtf32(0x1F916) + ' AI ', [StringComparison]::Ordinal)
+}
+
 $kbmsWho = $conn.Psa -eq 'kaseyabms'
 $noteRows = @(foreach ($n in $history) {
-        $who = if ($n['fromClient']) { 'client' } elseif ($kbmsWho) { 'unknown' } else { 'technician' }
+        $isAi = Test-EhsAiNote $n
+        $who = if ($n['fromClient']) { 'client' } elseif ($isAi) { 'ai' } elseif ($kbmsWho) { 'unknown' } else { 'technician' }
         [ordered]@{
             when = $(if ($n['created']) { ([datetime]$n['created']).ToUniversalTime().ToString('yyyy-MM-dd HH:mm') + ' UTC' } else { '' })
-            from = $who; author = [string]$n['author']; visibility = $(if ($n['internal']) { 'internal' } else { 'public' })
+            from = $who; author = $(if ($isAi) { 'ServiceAI' } else { [string]$n['author'] }); visibility = $(if ($n['internal']) { 'internal' } else { 'public' })
             text = (Get-EhsClean ([string]$n['text']) 1500)
         }
     })

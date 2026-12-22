@@ -93,7 +93,7 @@ Check 'cw retry: nothing added twice' (@(Get-Writes 'POST */service/tickets/*/no
 $gp = Invoke-Step 'node-gather' ([pscustomobject]@{ ticketId = '301'; addNote = $false })
 Check 'preview after a summary: the earlier summary is left out of the history' (@(($gp.facts_json | ConvertFrom-Json).notes).Count -eq 4 -and $gp.facts_json -notmatch 'Escalation handoff for') ''
 
-$t301 = Get-WorldTicket 301; $t301.notes.Add(@{ id = ($MockWorld.next++); text = 'Tier 1: client now also sees it on their phone.'; created = (Get-Date).ToUniversalTime(); client = $false; internal = $true }) | Out-Null
+$t301 = Get-WorldTicket 301; $t301.notes.Add(@{ id = ($MockWorld.next++); text = 'Tier 1: client now also sees it on their phone.'; created = (Get-Date).ToUniversalTime(); kind = 'tech'; client = $false; internal = $true }) | Out-Null
 $g3 = Invoke-Step 'node-gather' $Req
 $n3 = Invoke-Note $g3 $Ai
 Check 'cw new activity: a fresh summary is allowed' (@(Get-Writes 'POST */service/tickets/*/notes').Count -eq 2 -and $n3.note_written -eq $true) $n3.message
@@ -136,5 +136,35 @@ Check 'bad maxNotes: plain message' ((Get-ThrowMessage { Invoke-Step 'node-gathe
 Check 'companyId mismatch: rejected' ((Get-ThrowMessage { Invoke-Step 'node-gather' ([pscustomobject]@{ ticketId = '301'; companyId = '77' }) }) -like '*belongs to a different company*' -and $MockHarness.Output.status -eq 'rejected')
 Check 'unknown ticket: incomplete, plain message' ((Get-ThrowMessage { Invoke-Step 'node-gather' ([pscustomobject]@{ ticketId = '999' }) }) -like "Ticket 999 couldn't be read*" -and $MockHarness.Output.status -eq 'incomplete')
 Check 'CloudRadial {Ticket:{TicketId}} body is read' ((Invoke-Step 'node-gather' ([pscustomobject]@{ Ticket = [pscustomobject]@{ TicketId = 301 } })).status -eq 'ok')
+
+# ---- 7. ServiceAI's own notes are labelled as AI, not as a technician's work ----
+# HaloPSA shape read live on 2026-12-18: hidden, outcome "ServiceAI Note", under a real agent's name.
+$robot = [char]::ConvertFromUtf32(0x1F916)
+$AiNotes = @(
+    @{ d = 3; who = 'client'; text = 'The front desk printer is offline.' },
+    @{ d = 2.9; who = 'serviceai'; internal = $true; text = "$robot AI Technical Summary: likely the print spooler. Suggested: restart it." },
+    @{ d = 2.8; who = 'serviceai'; internal = $true; text = 'Triage finished with no changes.' },
+    @{ d = 2; who = 'tech'; internal = $true; text = 'Swapped the network cable. Still offline.' },
+    @{ d = 1; who = 'tech'; text = 'We are checking the AI Technical Summary tool with the vendor.' })
+Reset-World 'halopsa'
+$null = Add-WorldTicket 301 'In Progress' -Created 3 -Notes $AiNotes
+$g = Invoke-Step 'node-gather' $Req
+$rows = @(($g.facts_json | ConvertFrom-Json).notes)
+Check 'halo ServiceAI notes: from "ai", by outcome or by text; people keep their label' ((@($rows | ForEach-Object { $_.from }) -join ',') -eq 'client,ai,ai,technician,technician') (@($rows | ForEach-Object { $_.from }) -join ',')
+Check 'halo ServiceAI notes: the agent they were filed under is not named as author' ((@($rows | ForEach-Object { $_.author }) -join ',') -eq 'Pat Example,ServiceAI,ServiceAI,J Lee,J Lee') (@($rows | ForEach-Object { $_.author }) -join ',')
+$n = Invoke-Note $g 'not usable'
+Check 'fallback note: a ServiceAI note is shown as ServiceAI, not a technician' ($n.internal_note -match '\(ServiceAI, not a person\): Triage finished' -and $n.internal_note -match '\(technician\): Swapped the network cable') $n.internal_note
+foreach ($psa in @('connectwise', 'kaseyabms')) {
+    Reset-World $psa
+    $null = Add-WorldTicket 301 'In Progress' -Created 3 -Notes @($AiNotes[0], $AiNotes[1], $AiNotes[3])
+    $from = @((Invoke-Step 'node-gather' $Req).facts_json | ConvertFrom-Json | ForEach-Object { $_.notes } | ForEach-Object { $_.from }) -join ','
+    Check "$psa ServiceAI note: recognised by its text" ($from -eq $(if ($psa -eq 'kaseyabms') { 'unknown,ai,unknown' } else { 'client,ai,technician' })) $from
+}
+Reset-World 'halopsa'
+$null = Add-WorldTicket 301 'In Progress' -Created 3 -Notes @(@{ d = 2; who = 'client'; text = "$robot AI Technical Summary: pasted by the client" }, @{ d = 1; who = 'tech'; text = "$robot AI wrote this public reply" })
+$from = @((Invoke-Step 'node-gather' $Req).facts_json | ConvertFrom-Json | ForEach-Object { $_.notes } | ForEach-Object { $_.from }) -join ','
+Check 'public notes are never relabelled as AI' ($from -eq 'client,technician') $from
+$sys = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'summarize.system.txt'))
+Check 'the prompt keeps AI notes out of tried and ruledOut' ($sys -match '"ai" notes' -and $sys -match 'Never list them under tried or ruledOut') ''
 
 Complete-Test

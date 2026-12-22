@@ -80,7 +80,7 @@ else {
     if ($desc) { $null = $lines.Add("Reported: $desc") }
     $null = $lines.Add('The AI summary was not available. Newest notes, oldest first:')
     $facts = Read-EhsJson (Get-NodeInput -Name 'facts')
-    foreach ($n in @(@(Get-PsaProp $facts 'notes') | Where-Object { $null -ne $_ } | Select-Object -Last 3)) { $null = $lines.Add("- $(Get-PsaProp $n 'when') ($(Get-PsaProp $n 'from')): $(Get-EhsLine (Get-PsaProp $n 'text') 400)") }
+    foreach ($n in @(@(Get-PsaProp $facts 'notes') | Where-Object { $null -ne $_ } | Select-Object -Last 3)) { $null = $lines.Add("- $(Get-PsaProp $n 'when') ($(if ((Get-PsaProp $n 'from') -eq 'ai') { 'ServiceAI, not a person' } else { Get-PsaProp $n 'from' })): $(Get-EhsLine (Get-PsaProp $n 'text') 400)") }
 }
 
 # ---- facts from the PSA, never from the AI ----

@@ -59,7 +59,7 @@ function Reset-World {
     param([string]$Psa)
     $MockWorld.psa = $Psa; $MockWorld.tickets.Clear(); $MockWorld.writes.Clear(); $MockWorld.calls.Clear(); $MockWorld.fail = ''; $MockWorld.now = (Get-Date).ToUniversalTime()
 }
-# Notes: @{ d = days ago; who = 'tech' | 'client' | 'marker'; text; internal }
+# Notes: @{ d = days ago; who = 'tech' | 'client' | 'marker' | 'serviceai'; text; internal }
 function Add-WorldTicket {
     param([int]$Id, [string]$Status, [string]$Prio = 'medium', [double]$Created = 10, [double]$Updated = -1, [array]$Notes = @(), [int]$CompanyId = 42, [string]$CompanyName = 'Contoso', [array]$Time = @(), [string]$Summary = '')
     $t = @{ id = $Id; status = $Status; prio = $Prio; created = (Get-Ago $Created); updated = $null; companyId = $CompanyId; companyName = $CompanyName; summary = $(if ($Summary) { $Summary } else { "Contoso request $Id" }); notes = (New-Object System.Collections.ArrayList); time = (New-Object System.Collections.ArrayList) }
@@ -68,7 +68,7 @@ function Add-WorldTicket {
     $last = $t.created
     foreach ($n in $Notes) {
         $at = Get-Ago $n.d
-        $null = $t.notes.Add(@{ id = ($MockWorld.next++); text = $n.text; created = $at; client = ($n.who -eq 'client'); internal = [bool]$(if ($n.Contains('internal')) { $n.internal } else { $false }) })
+        $null = $t.notes.Add(@{ id = ($MockWorld.next++); text = $n.text; created = $at; kind = $n.who; client = ($n.who -eq 'client'); internal = [bool]$(if ($n.Contains('internal')) { $n.internal } else { $false }) })
         if ($at -gt $last) { $last = $at }
     }
     $t.updated = $(if ($Updated -ge 0) { Get-Ago $Updated } else { $last })
@@ -81,7 +81,7 @@ function Add-WorldNote {
     param($Id, [string]$Text, [bool]$Internal)
     $t = Get-WorldTicket $Id
     if ($null -eq $t) { New-HttpError 404 'no such ticket' }
-    $null = $t.notes.Add(@{ id = ($MockWorld.next++); text = $Text; created = (Get-Date).ToUniversalTime(); client = $false; internal = $Internal })
+    $null = $t.notes.Add(@{ id = ($MockWorld.next++); text = $Text; created = (Get-Date).ToUniversalTime(); kind = 'tech'; client = $false; internal = $Internal })
     $t.updated = (Get-Date).ToUniversalTime()
 }
 function Set-WorldStatus { param($Id, [string]$Name) $t = Get-WorldTicket $Id; $t.status = $Name; $t.updated = (Get-Date).ToUniversalTime(); $t.statusChanged = $t.updated }
@@ -186,7 +186,7 @@ function Invoke-RestMethod {
             }
             if ($m -eq 'GET' -and $u.StartsWith("$api/Actions?")) {
                 $t = Get-WorldTicket (Get-Query $u)['ticket_id']
-                return [pscustomobject]@{ actions = @($t.notes | ForEach-Object { [pscustomobject]@{ id = $_.id; note = $_.text; datetime = (Get-Iso $_.created); hiddenfromuser = $_.internal; who_type = $(if ($_.client) { '' } else { 1 }); who_agentid = $(if ($_.client) { -1 } else { 7 }); who = $(if ($_.client) { 'Pat Example' } else { 'J Lee' }) } }) }
+                return [pscustomobject]@{ actions = @($t.notes | ForEach-Object { [pscustomobject]@{ id = $_.id; note = $_.text; datetime = (Get-Iso $_.created); hiddenfromuser = $_.internal; who_type = $(if ($_.client) { '' } else { 1 }); who_agentid = $(if ($_.client) { -1 } else { 7 }); who = $(if ($_.client) { 'Pat Example' } else { 'J Lee' }); outcome = $(if ($_.kind -eq 'serviceai') { 'ServiceAI Note' } else { 'Private Note' }) } }) }
             }
             if ($m -eq 'POST' -and $u -eq "$api/Actions") { Add-WorldNote $b[0].ticket_id $b[0].note ([bool]$b[0].hiddenfromuser); return , @([pscustomobject]@{ id = 1 }) }
             if ($m -eq 'POST' -and $u -eq "$api/Tickets") { if ($b[0].PSObject.Properties['status_id']) { Set-WorldStatus $b[0].id $MockHaloStatus[[string]$b[0].status_id] }; return , @([pscustomobject]@{ id = $b[0].id }) }

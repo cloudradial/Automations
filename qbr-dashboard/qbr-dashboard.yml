@@ -299,7 +299,8 @@ definition:
           }
 
           # One call to the connected PSA. Path is relative to the API base (or a full URL).
-          # Retries 429 (and 502, 503, 504 on GET) honoring Retry-After; other errors throw a plain message.
+          # Retries 429 (and 500, 502, 503, 504 on GET) honoring Retry-After; other errors throw a plain message.
+          # A write that fails with 500 is not retried, because the PSA may have saved it (see Add-PsaNote's read-back).
           # A JSON array reply comes back as its items (Invoke-RestMethod itself hands it over as ONE [object[]], which
           # "@(...) | Where-Object" would see as a single record), so a one-item list is just that item.
           # Redirects are never followed blindly: a GET follows up to 3 to a safe https address (Get-PsaRedirectTarget);
@@ -341,7 +342,7 @@ definition:
                       throw "$(Get-PsaName) $Method $Path was answered with a redirect$codeText instead of a result, so the change may or may not have been saved. It was not sent again. Set the API URL secret to the address the PSA uses."
                   }
                   $code = Get-PsaHttpStatus $err
-                  if (($code -eq 429 -or ($isRead -and $code -in @(502, 503, 504))) -and $i -lt $PsaState.MaxRetries) { Start-Sleep -Seconds (Get-PsaRetryAfter $err $i); continue }
+                  if (($code -eq 429 -or ($isRead -and $code -in @(500, 502, 503, 504))) -and $i -lt $PsaState.MaxRetries) { Start-Sleep -Seconds (Get-PsaRetryAfter $err $i); continue }
                   throw "$(Get-PsaName) $Method $Path failed$(if ($code) { " (HTTP $code)" }): $(Get-PsaErrorText $err)"
               }
           }
@@ -1101,12 +1102,20 @@ definition:
                       }
                   }
                   'halopsa' {
-                      # Unverified: GET /api/Actions?ticket_id= returns { actions } with note (or note_html), hiddenfromuser and
-                      # datetime; who_type 2 is taken to mean the end user wrote it.
+                      # GET /api/Actions?ticket_id= returns { actions } with note (or note_html), hiddenfromuser and datetime.
+                      # Who wrote it (seen on a live HaloPSA tenant, 2026-12): agent and system actions carry who_type 0 or 1, and
+                      # an agent's note has a real who_agentid. An end user's reply (portal or API) had no who_type, who_agentid -1
+                      # and who = the user's name. So a visible note is the client's when who_type is 2, or when who_type is blank,
+                      # there is no agent id and who isn't System or Automation.
                       $r = Invoke-PsaRead "/Actions?ticket_id=$Id&excludesys=true&count=500" $what
                       $rows = @(Get-PsaListReply $r @('actions'))
                       foreach ($n in @($rows | Where-Object { $null -ne $_ })) {
-                          & $add (Get-PsaProp $n 'id') (ConvertTo-PsaPlainText ([string](Get-PsaFirst $n @('note', 'note_html')))) ([string](Get-PsaProp $n 'outcome')) (Get-PsaFirst $n @('datetime', 'actiondatecreated')) ((Get-PsaProp $n 'hiddenfromuser') -eq $true) ([string](Get-PsaProp $n 'who_type') -eq '2') ([string](Get-PsaProp $n 'who')) $n
+                          $hidden = (Get-PsaProp $n 'hiddenfromuser') -eq $true
+                          $whoType = ([string](Get-PsaProp $n 'who_type')).Trim()
+                          $who = [string](Get-PsaProp $n 'who')
+                          $agentId = 0; $null = [long]::TryParse(([string](Get-PsaProp $n 'who_agentid')).Trim(), [ref]$agentId)
+                          $client = (-not $hidden) -and ($whoType -eq '2' -or ($whoType -eq '' -and $agentId -le 0 -and $who.Trim() -notmatch '^(?i)(system|automation)\b'))
+                          & $add (Get-PsaProp $n 'id') (ConvertTo-PsaPlainText ([string](Get-PsaFirst $n @('note', 'note_html')))) ([string](Get-PsaProp $n 'outcome')) (Get-PsaFirst $n @('datetime', 'actiondatecreated')) $hidden $client $who $n
                       }
                   }
                   'kaseyabms' {

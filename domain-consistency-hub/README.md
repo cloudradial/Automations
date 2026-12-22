@@ -2,6 +2,14 @@
 
 Once a month, this automation reads one client's domains from your PSA, which it treats as the source of truth, and checks them against the client's domains in CloudRadial and in your documentation tool. It adds the domains CloudRadial is missing, fills in blank registrar, hosting and expiry details, adds the domains Hudu or IT Glue is missing, and puts anything that needs a person on one Planner card and in an internal note.
 
+## See it in action
+
+| What the run was given | What it did |
+|---|---|
+| ![Run input: one CloudRadial company, Autotask as the PSA, no documentation tool, a Planner category, a ticket and confirm on](media/01-run-request.png) | ![Result: five domains compared, the hosting company filled in on four CloudRadial domains, one difference left for review, the Planner card updated and an internal note written on the ticket](media/02-run-result.png) |
+
+This was a live run on an Autotask sandbox with a demo client.
+
 ## What happens
 
 1. A Routine runs it for one client, once a month.
@@ -37,8 +45,8 @@ Once a month, this automation reads one client's domains from your PSA, which it
 
 ## Set it up
 
-1. **Download** the files from the [release](https://github.com/cloudradial/Automations/releases/tag/domain-consistency-hub/v1.0.0).
-2. Import the agent for your PSA on **Agents > Custom > Import**: `domain-consistency-autotask.agent.yml`, `domain-consistency-connectwise.agent.yml` or `domain-consistency-halo.agent.yml`.
+1. **Download** the files from the [release](https://github.com/cloudradial/Automations/releases/tag/domain-consistency-hub/v1.0.1).
+2. Import the agent for your PSA: on **Agents > Custom**, choose **AI Generate**, then **Author manually or import a .yml**, and upload `domain-consistency-autotask.agent.yml`, `domain-consistency-connectwise.agent.yml` or `domain-consistency-halo.agent.yml`.
 3. Import `domain-consistency-hub.yml` on **Workflows > Import**, publish it and deploy it to your runner.
 4. Run it once by hand for one client with `{"cloudradialCompanyId": 42, "docTool": "hudu"}` and read the preview in the run output.
 5. Create one **Routine** per client that runs it monthly with an input such as `{"cloudradialCompanyId": 42, "docTool": "hudu", "plannerCategoryId": 7, "ticketId": "12345", "confirm": true}`.
@@ -51,11 +59,11 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/dom
 
 ## Technical details
 
-**Formerly:** Domain Consistency Hub (CloudRadial in the Middle) 1.0.0 (agent only) | **Marketplace ID:** [AAI-00104](https://automations.cloudradial.com/marketplace/AAI-00104) | **Type:** Workflow plus agent | **Version:** 1.0.0 (agents 1.0.0)
+**Formerly:** Domain Consistency Hub (CloudRadial in the Middle) 1.0.0 (agent only) | **Marketplace ID:** [AAI-00104](https://automations.cloudradial.com/marketplace/AAI-00104) | **Type:** Workflow plus agent | **Version:** 1.0.1 (agents 1.0.1)
 
 ## Files
 
-Each version is published as a release, with this automation's `.yml` files attached. Download them from the [**release**](https://github.com/cloudradial/Automations/releases/tag/domain-consistency-hub/v1.0.0).
+Each version is published as a release, with this automation's `.yml` files attached. Download them from the [**release**](https://github.com/cloudradial/Automations/releases/tag/domain-consistency-hub/v1.0.1).
 
 | What | Link |
 |---|---|
@@ -63,7 +71,7 @@ Each version is published as a release, with this automation's `.yml` files atta
 | View the Autotask agent | [GitHub](https://github.com/cloudradial/Automations/blob/main/domain-consistency-hub/domain-consistency-autotask.agent.yml) |
 | View the ConnectWise agent | [GitHub](https://github.com/cloudradial/Automations/blob/main/domain-consistency-hub/domain-consistency-connectwise.agent.yml) |
 | View the HaloPSA agent | [GitHub](https://github.com/cloudradial/Automations/blob/main/domain-consistency-hub/domain-consistency-halo.agent.yml) |
-| Download all files | [Release](https://github.com/cloudradial/Automations/releases/tag/domain-consistency-hub/v1.0.0) |
+| Download all files | [Release](https://github.com/cloudradial/Automations/releases/tag/domain-consistency-hub/v1.0.1) |
 | Change history | [Commits](https://github.com/cloudradial/Automations/commits/main/domain-consistency-hub) |
 
 ## How it works
@@ -101,22 +109,25 @@ Counts are from the catalog on 2026-12-12.
 | `psa` | No | the `PSA-Type` secret | Override the PSA: `autotask`, `connectwise` or `halopsa`. |
 | `companyName` | No | from CloudRadial | Name used to find the client in the PSA and the documentation tool. |
 
-Domain names are compared in lowercase without `http(s)://`, `www.`, a path or a trailing dot. IP addresses and `*.onmicrosoft.com` tenant names are skipped.
+Registrar, hosting company, contact name and phone are compared without case, spaces or punctuation, so "Example Inc." and "Example Inc" match. Domain names are compared in lowercase without `http(s)://`, `www.`, a path or a trailing dot. IP addresses and `*.onmicrosoft.com` tenant names are skipped.
 
 ## Tested
 
 - Mocked strict-mode test of the PowerShell steps: preview writes nothing; with confirm it adds a missing domain, fills blank fields with two PATCH calls, lists a differing value without overwriting it, lists a domain only in CloudRadial, creates the Planner card, writes nothing to CloudRadial when the PSA client isn't found, stops when the agent returns nothing, and stops for an unsupported or missing PSA.
 - Preview run in a test tenant on 2026-12-14 (ConnectWise runner, IT Glue): every step succeeded and nothing was written. The ConnectWise branch ran; the agent matched the client in ConnectWise, found no Domain configuration type, and reported IT Glue as not connected (no IT Glue secret on the runner). The run never paused for approval.
-- Live run on an Autotask sandbox on 2026-12-22, with a demo client, five domain configuration items and `docTool: none`:
-  - **Worked:** the agent matched the client by name and read all five domains with registrar, hosting company and expiry. With `confirm: true`, the missing domain was added to CloudRadial, the different expiry date was listed and left alone, and the Planner card was created.
-  - **Failed: filling in blank details.** All four updates to existing CloudRadial domains were refused with HTTP 400, "The JSON patch document was malformed", and are listed under Failed on the card. See Known issues.
-  - **One of three runs stopped early.** The preview, with `domainConfigType` set to `Domain`, finished. The first confirmed run with the same setting stopped at the agent's 25-turn limit and wrote nothing. The next, with `Domain Registration`, finished. Both names exist in that sandbox, and one run each doesn't show whether the name made the difference.
-- Not yet tested: the HaloPSA branch, a connected Hudu or IT Glue, `overwriteDifferences`, and the PSA ticket note.
+- Mocked test of the 1.0.1 report step for all three PSAs, 63 checks: blank fields are filled in with a JSON Patch list, real differences are still listed and only replaced with `overwriteDifferences`, the note goes only to the PSA in the run input, and an existing card is updated in every Planner status.
+- Live runs on an Autotask sandbox on 2026-12-22, with a demo client, five domain configuration items, `docTool: none` and `psa: autotask`:
+  - **1.0.0:** the missing domain was added and the Planner card created, but all four updates to existing domains failed, and one of three runs stopped at the agent's 25-turn limit and wrote nothing.
+  - **1.0.1:** the hosting company was filled in on all four domains and read back in CloudRadial, the different expiry date was listed and left alone, the existing Planner card was updated, and the internal note was written on the Autotask ticket. A repeat run on the released files changed no domains, kept the one real difference on the card and didn't post the note again. The agent finished within its turn limit in all five 1.0.1 runs.
+- Not yet tested: the HaloPSA branch, a connected Hudu or IT Glue, `overwriteDifferences` on a live portal, `createTicket`, and the PSA ticket note on ConnectWise or HaloPSA.
 
-## Known issues in 1.0.0
+## Fixed in 1.0.1
 
-- **Existing CloudRadial domains can't be updated.** `PATCH /v2/domain/{id}` is sent a plain object, and CloudRadial needs a JSON Patch list. This stops both filling in blanks and `overwriteDifferences`. The preview still lists these changes as if they will work. Adding missing domains isn't affected.
-- **The `psa` run input doesn't reach the PSA note.** The last step connects with the `PSA-Type` secret only. Set that secret on the runner before you use `ticketId` or `createTicket`; without it, the note can go to the wrong PSA.
-- **A domain that is only missing from CloudRadial can also be listed as ambiguous.** The agent did this for the domain it was about to add, so the card asked for a review that wasn't needed.
+- **Existing CloudRadial domains can be updated.** 1.0.0 sent the changes in a form CloudRadial refuses (HTTP 400), so blanks were never filled in and `overwriteDifferences` had no effect.
+- **The note goes to the PSA in the run input.** 1.0.0 used only the `PSA-Type` secret, so without that secret an Autotask or HaloPSA note was sent to ConnectWise.
+- **A second run no longer stops at the Planner card.** 1.0.0 couldn't read the card's status once the card existed, so every later run failed at the last step.
+- **The card's summary keeps up.** It now shows the current number of items instead of the number from the first run.
+- **Fewer false alarms.** Punctuation alone no longer counts as a difference, and the agents are told not to list a domain as ambiguous only because CloudRadial or the documentation tool is missing it.
+- **The agents are told to finish within their 25-turn limit.** 1.0.0 asked for up to 40 tool calls.
 
 If your CloudRadial keys are saved under a company in AutomationAI instead of on the runner, set **Company** on the "Prepare client" and "Update CloudRadial, card and note" steps.

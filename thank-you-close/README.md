@@ -39,7 +39,7 @@ ConnectWise PSA, Autotask, HaloPSA, Syncro and Zendesk.
 
 ## Set it up
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/thank-you-close/v1.0.0).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/thank-you-close/v1.0.1).
 2. Go to **Workflows > Import** and upload it.
 3. Click **Publish**, then **Deploy** to your runner.
 4. Add a **Routine** that runs it every hour.
@@ -54,15 +54,15 @@ See the [technical details](https://github.com/cloudradial/Automations/tree/main
 
 ## Technical details
 
-**Marketplace ID:** AAI-00078 | **Type:** Workflow (one PowerShell step) | **Version:** 1.0.0
+**Marketplace ID:** AAI-00078 | **Type:** Workflow (one PowerShell step) | **Version:** 1.0.1
 
 ## Files
 
-Each version is published as a release, with `thank-you-close.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/thank-you-close/v1.0.0).
+Each version is published as a release, with `thank-you-close.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/thank-you-close/v1.0.1).
 
 | What | Link |
 |---|---|
-| Download `thank-you-close.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/thank-you-close/v1.0.0) |
+| Download `thank-you-close.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/thank-you-close/v1.0.1) |
 | View the current source | [`thank-you-close.yml`](https://github.com/cloudradial/Automations/blob/main/thank-you-close/thank-you-close.yml) |
 | Build source and tests | [src/](https://github.com/cloudradial/Automations/tree/main/thank-you-close/src) |
 | All files in this automation | [thank-you-close](https://github.com/cloudradial/Automations/tree/main/thank-you-close) |
@@ -119,3 +119,5 @@ The harness runs the step in strict mode, the way the runner does, against mock 
 ### Proven live
 
 **Proven on a HaloPSA sandbox (2026-12-21):** finding tickets in `With User` and `End-User Responded` (that tenant's names, passed as `statuses`), reading the client's portal reply past HaloPSA ServiceAI's hidden notes, leaving a reply that also says "again" for a technician, closing the ticket to HaloPSA's Closed status (id 9) and adding the internal note. A preview first, then one real run. HaloPSA refuses to close a ticket with unfinished To-do items: the run reports that as a warning and leaves the ticket as it was.
+
+**Fixed in 1.0.1:** on HaloPSA, version 1.0.0 could miss every thank-you. It didn't recognise client replies that HaloPSA returns with a blank `who_type`, and it stopped at the hidden notes HaloPSA's ServiceAI adds after each reply. Version 1.0.1 fixes both. On every PSA, it also ignores internal notes when finding the newest reply, and retries a read that fails with HTTP 500. If you use 1.0.0, import this version again.

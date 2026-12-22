@@ -41,7 +41,7 @@ ConnectWise PSA, Autotask, HaloPSA, Syncro and Zendesk.
 
 ## Set it up
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/frustrated-client-alert/v1.0.0).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/frustrated-client-alert/v1.0.1).
 2. Go to **Workflows > Import** and upload it.
 3. Add the `Sentiment-AlertEmail` secret to your runner with the address to alert, such as your service manager.
 4. Click **Publish**, then **Deploy** to your runner.
@@ -57,15 +57,15 @@ See the [technical details](https://github.com/cloudradial/Automations/tree/main
 
 ## Technical details
 
-**Marketplace ID:** AAI-00077 | **Type:** Workflow (PowerShell steps plus one AI Prompt step) | **Version:** 1.0.0
+**Marketplace ID:** AAI-00077 | **Type:** Workflow (PowerShell steps plus one AI Prompt step) | **Version:** 1.0.1
 
 ## Files
 
-Each version is published as a release, with `frustrated-client-alert.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/frustrated-client-alert/v1.0.0).
+Each version is published as a release, with `frustrated-client-alert.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/frustrated-client-alert/v1.0.1).
 
 | What | Link |
 |---|---|
-| Download `frustrated-client-alert.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/frustrated-client-alert/v1.0.0) |
+| Download `frustrated-client-alert.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/frustrated-client-alert/v1.0.1) |
 | View the current source | [`frustrated-client-alert.yml`](https://github.com/cloudradial/Automations/blob/main/frustrated-client-alert/frustrated-client-alert.yml) |
 | Build source and tests | [src/](https://github.com/cloudradial/Automations/tree/main/frustrated-client-alert/src) |
 | All files in this automation | [frustrated-client-alert](https://github.com/cloudradial/Automations/tree/main/frustrated-client-alert) |
@@ -124,3 +124,5 @@ The harness runs both PowerShell steps in strict mode, the way the runner does, 
 ### Proven live
 
 **Proven on a HaloPSA sandbox (2026-12-21):** reading a client's reply posted from the CloudRadial portal (HaloPSA leaves `who_type` blank on these, which the shared notes reader now handles), scoring it high with the AI step, writing the internal frustration note on the ticket and emailing the alert through Postmark. A preview first, then one real run, for one demo client (`company`). On this tenant HaloPSA's own ServiceAI adds hidden notes after each reply; they don't affect this item.
+
+**Fixed in 1.0.1:** on HaloPSA, version 1.0.0 could miss every client reply, because HaloPSA can leave `who_type` blank on them. Version 1.0.1 recognises those replies. On every PSA, it also retries a read that fails with HTTP 500. If you use 1.0.0 with HaloPSA, import this version again.

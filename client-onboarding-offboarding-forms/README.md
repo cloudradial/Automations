@@ -2,6 +2,12 @@
 
 This automation reads one client's past PSA tickets and documentation, works out how that client really onboards and offboards employees, and builds two request forms in the client's CloudRadial portal: "Onboard a New Employee" and "Offboard an Employee". Each form asks the standard questions plus the ones this client needs (their apps, offices, equipment), and carries the checklist as ticket tasks.
 
+## See it in action
+
+| What the run was given | The real run |
+|---|---|
+| ![Run input: the demo client's name in CloudRadial and in Autotask, both forms, 24 months of tickets, confirm on](media/01-run-request.png) | ![Result: two portal forms created with their questions and ticket tasks, and the Autotask tickets each recommendation came from](media/02-run-result.png) |
+
 ## What happens
 
 1. You run it by hand for one client, with the client's name.
@@ -102,4 +108,7 @@ Standard Field IDs: onboarding `firstName`, `lastName`, `jobTitle`, `department`
 
 - Mocked strict-mode test of the PowerShell steps: the request step rejects a missing input and lists every bad value; preview writes nothing, cleans the agent's questions (duplicate, invalid and one-choice questions) and pre-fills the email domain; with confirm it creates a new form with all its questions, the tasks and the Action question, and skips a form that already exists; it stops without the agent's checklists, when the company isn't found and when the name matches more than one company.
 - Preview run in a test tenant on 2026-12-14 (ConnectWise runner): every step succeeded and nothing was written. The agent matched the client in ConnectWise and returned 10 onboarding and 8 offboarding tasks and 7 extra onboarding questions (office, reference user, VPN, email, computer, printers and more). IT Glue was reported as not connected (no IT Glue secret on the runner).
-- Not yet tested: the `confirm: true` writes in a portal, a client with a connected IT Glue, and Autotask, HaloPSA or Hudu.
+- Live run on 2026-12-22 (Autotask sandbox, demo client, `connectwise-manage` replaced with `autotask-psa`, installed agent 0.1.1): the preview wrote nothing, then `confirm: true` created "Onboard a New Employee" (14 questions, 8 ticket tasks) and "Offboard an Employee" (9 questions, 9 ticket tasks), visible to Admin only. Both forms and their tasks were read back through the CloudRadial API. IT Glue wasn't connected and was reported as a gap.
+- When several PSA companies share a name, put the PSA company id in `psaCompanyName`. The sandbox has four demo companies with the same name, and the first preview read a different one than intended.
+- If your CloudRadial keys belong to a company in AutomationAI instead of the runner, open **Build the portal forms** and set **Company** on the Settings tab before you publish. This run needed it.
+- Not yet tested: submitting the created forms, a client with a connected IT Glue, and HaloPSA or Hudu.

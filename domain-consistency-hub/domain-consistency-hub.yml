@@ -3879,7 +3879,8 @@ definition:
           if ($psaStatus -eq 'connected') { foreach ($d in @(Get-CrProp $a 'psaDomains' | Where-Object { $_ })) { $n = Get-Domain (Get-CrProp $d 'name'); if ($n -and -not $src.Contains($n)) { $src[$n] = $d } } }
           $docDomains = @(Get-CrProp $a 'docToolDomains' | ForEach-Object { Get-Domain $_ } | Where-Object { $_ } | Sort-Object -Unique)
 
-          # Compare and write CloudRadial
+          # Compare and write CloudRadial. Case, spaces and punctuation don't count as a difference ("Example Inc." and "Example Inc"), except in an email address.
+          $plain = { param($field, $t) if ($field -eq 'contactEmail') { $t } else { $x = $t -replace '[^\p{L}\p{N}]', ''; if ($x) { $x } else { $t } } }
           $created = @(); $updated = @(); $notCreated = @(); $differences = @(); $failed = @(); $creates = 0
           if ($psaStatus -eq 'connected') { $null = Connect-Cr }
           foreach ($n in $src.Keys) {
@@ -3905,13 +3906,15 @@ definition:
                       continue
                   }
                   if (-not $cv) { $patch[$f] = $sv; $changes += "$($fields[$f]) set" }
-                  elseif ($cv -ne $sv) { if ($overwrite) { $patch[$f] = $sv; $changes += "$($fields[$f]) changed" } else { $differences += "${n}: $($fields[$f]) is '$cv' in CloudRadial, '$sv' in the PSA" } }
+                  elseif ((& $plain $f $cv) -ne (& $plain $f $sv)) { if ($overwrite) { $patch[$f] = $sv; $changes += "$($fields[$f]) changed" } else { $differences += "${n}: $($fields[$f]) is '$cv' in CloudRadial, '$sv' in the PSA" } }
               }
               if (-not $patch.Count) { continue }
               $id = [int](Get-CrProp $c 'id')
               if (-not $confirm) { $updated += "$n ($($changes -join ', '))"; continue }
               if ($id -le 0) { $failed += "$n (no CloudRadial domain id to update)"; continue }
-              try { $null = Invoke-CrApi -Path "/v2/domain/$($id)?companyId=$cid" -Method 'PATCH' -Body $patch; $updated += "$n ($($changes -join ', '))" } catch { $failed += "$n (update failed: $($_.Exception.Message))" }
+              # CloudRadial takes a JSON Patch list here; a plain object is refused with HTTP 400.
+              $ops = @($patch.GetEnumerator() | ForEach-Object { @{ op = 'replace'; path = "/$($_.Key)"; value = $_.Value } })
+              try { $null = Invoke-CrApi -Path "/v2/domain/$($id)?companyId=$cid" -Method 'PATCH' -Body $ops -ContentType 'application/json-patch+json'; $updated += "$n ($($changes -join ', '))" } catch { $failed += "$n (update failed: $($_.Exception.Message))" }
           }
           $crOnly = @(); if ($psaStatus -eq 'connected') { $crOnly = @($cr.Keys | Where-Object { -not $src.Contains($_) } | Sort-Object) }
 
@@ -3941,10 +3944,13 @@ definition:
           $existing = $null
           try { $null = Connect-Cr; $existing = @(Get-CrAll -Path "/v2/odata/product?`$filter=companyId eq $cid") } catch { $warn += "Couldn't read the Planner cards: $($_.Exception.Message)" }
           if ($null -ne $existing) {
-              $isOld = @($existing | Where-Object { ([string](Get-CrProp $_ 'subject')).Trim() -ieq $cardSubject -and [int](Get-CrProp $_ 'status') -lt 40 }).Count -gt 0
+              # CloudRadial returns a card's status as a word (Proposed, In_Planning, Completed ...); older replies used a number, 40 and up being closed.
+              $isClosed = { param($st) $t = ([string]$st).Trim(); if ($t -match '^\d+$') { [int]$t -ge 40 } else { $t -in @('Completed', 'Client_Declined', 'Archive') } }
+              $isOld = @($existing | Where-Object { ([string](Get-CrProp $_ 'subject')).Trim() -ieq $cardSubject -and -not (& $isClosed (Get-CrProp $_ 'status')) }).Count -gt 0
               if ($needsPerson -or $isOld) {
                   if (-not $isOld -and -not $pcid) { $warn += 'No plannerCategoryId in the input, so the new Planner card is previewed only.' }
-                  $cf = if ($isOld) { @{ body = $body } } else { @{ body = $body; summary = "$needsPerson domain item(s) need review"; category = 'Documentation'; productCategoryId = $pcid; priority = 0 } }
+                  $sum = if ($needsPerson) { "$needsPerson domain item(s) need review" } else { 'All domains are in step' }
+                  $cf = if ($isOld) { @{ body = $body; summary = $sum } } else { @{ body = $body; summary = $sum; category = 'Documentation'; productCategoryId = $pcid; priority = 0 } }
                   $preview = (-not $confirm) -or (-not $isOld -and -not $pcid)
                   try { $res = Set-CrPlannerCard -CompanyId $cid -Subject $cardSubject -Fields $cf -Existing $existing -Preview:$preview; $delivery += "Planner: $($res.action) '$cardSubject'" } catch { $warn += "Planner card '$cardSubject' failed: $($_.Exception.Message)" }
               }
@@ -3967,7 +3973,7 @@ definition:
               if (-not $confirm) { $delivery += $(if ($ticketId) { "Would add the internal note to ticket $ticketId" } else { "Would open a ticket for PSA company $psaCompany (domains need review) and add the internal note" }) }
               else {
                   try {
-                      $null = Connect-Psa
+                      $null = Connect-Psa -Psa $psaKind
                       if (-not $ticketId) { $t = New-PsaTicket -CompanyId $psaCompany -Summary "Domain consistency review - $cname - $period" -Description $head -Priority 'low'; $ticketId = [string]$t.id }
                       $w = Add-PsaNote -Id $ticketId -Text $note -Title 'Domain Consistency Hub' -Marker "domain-consistency: company $cid $period"
                       $delivery += "Internal note on ticket $ticketId ($w)"
@@ -5909,7 +5915,8 @@ definition:
           if ($psaStatus -eq 'connected') { foreach ($d in @(Get-CrProp $a 'psaDomains' | Where-Object { $_ })) { $n = Get-Domain (Get-CrProp $d 'name'); if ($n -and -not $src.Contains($n)) { $src[$n] = $d } } }
           $docDomains = @(Get-CrProp $a 'docToolDomains' | ForEach-Object { Get-Domain $_ } | Where-Object { $_ } | Sort-Object -Unique)
 
-          # Compare and write CloudRadial
+          # Compare and write CloudRadial. Case, spaces and punctuation don't count as a difference ("Example Inc." and "Example Inc"), except in an email address.
+          $plain = { param($field, $t) if ($field -eq 'contactEmail') { $t } else { $x = $t -replace '[^\p{L}\p{N}]', ''; if ($x) { $x } else { $t } } }
           $created = @(); $updated = @(); $notCreated = @(); $differences = @(); $failed = @(); $creates = 0
           if ($psaStatus -eq 'connected') { $null = Connect-Cr }
           foreach ($n in $src.Keys) {
@@ -5935,13 +5942,15 @@ definition:
                       continue
                   }
                   if (-not $cv) { $patch[$f] = $sv; $changes += "$($fields[$f]) set" }
-                  elseif ($cv -ne $sv) { if ($overwrite) { $patch[$f] = $sv; $changes += "$($fields[$f]) changed" } else { $differences += "${n}: $($fields[$f]) is '$cv' in CloudRadial, '$sv' in the PSA" } }
+                  elseif ((& $plain $f $cv) -ne (& $plain $f $sv)) { if ($overwrite) { $patch[$f] = $sv; $changes += "$($fields[$f]) changed" } else { $differences += "${n}: $($fields[$f]) is '$cv' in CloudRadial, '$sv' in the PSA" } }
               }
               if (-not $patch.Count) { continue }
               $id = [int](Get-CrProp $c 'id')
               if (-not $confirm) { $updated += "$n ($($changes -join ', '))"; continue }
               if ($id -le 0) { $failed += "$n (no CloudRadial domain id to update)"; continue }
-              try { $null = Invoke-CrApi -Path "/v2/domain/$($id)?companyId=$cid" -Method 'PATCH' -Body $patch; $updated += "$n ($($changes -join ', '))" } catch { $failed += "$n (update failed: $($_.Exception.Message))" }
+              # CloudRadial takes a JSON Patch list here; a plain object is refused with HTTP 400.
+              $ops = @($patch.GetEnumerator() | ForEach-Object { @{ op = 'replace'; path = "/$($_.Key)"; value = $_.Value } })
+              try { $null = Invoke-CrApi -Path "/v2/domain/$($id)?companyId=$cid" -Method 'PATCH' -Body $ops -ContentType 'application/json-patch+json'; $updated += "$n ($($changes -join ', '))" } catch { $failed += "$n (update failed: $($_.Exception.Message))" }
           }
           $crOnly = @(); if ($psaStatus -eq 'connected') { $crOnly = @($cr.Keys | Where-Object { -not $src.Contains($_) } | Sort-Object) }
 
@@ -5971,10 +5980,13 @@ definition:
           $existing = $null
           try { $null = Connect-Cr; $existing = @(Get-CrAll -Path "/v2/odata/product?`$filter=companyId eq $cid") } catch { $warn += "Couldn't read the Planner cards: $($_.Exception.Message)" }
           if ($null -ne $existing) {
-              $isOld = @($existing | Where-Object { ([string](Get-CrProp $_ 'subject')).Trim() -ieq $cardSubject -and [int](Get-CrProp $_ 'status') -lt 40 }).Count -gt 0
+              # CloudRadial returns a card's status as a word (Proposed, In_Planning, Completed ...); older replies used a number, 40 and up being closed.
+              $isClosed = { param($st) $t = ([string]$st).Trim(); if ($t -match '^\d+$') { [int]$t -ge 40 } else { $t -in @('Completed', 'Client_Declined', 'Archive') } }
+              $isOld = @($existing | Where-Object { ([string](Get-CrProp $_ 'subject')).Trim() -ieq $cardSubject -and -not (& $isClosed (Get-CrProp $_ 'status')) }).Count -gt 0
               if ($needsPerson -or $isOld) {
                   if (-not $isOld -and -not $pcid) { $warn += 'No plannerCategoryId in the input, so the new Planner card is previewed only.' }
-                  $cf = if ($isOld) { @{ body = $body } } else { @{ body = $body; summary = "$needsPerson domain item(s) need review"; category = 'Documentation'; productCategoryId = $pcid; priority = 0 } }
+                  $sum = if ($needsPerson) { "$needsPerson domain item(s) need review" } else { 'All domains are in step' }
+                  $cf = if ($isOld) { @{ body = $body; summary = $sum } } else { @{ body = $body; summary = $sum; category = 'Documentation'; productCategoryId = $pcid; priority = 0 } }
                   $preview = (-not $confirm) -or (-not $isOld -and -not $pcid)
                   try { $res = Set-CrPlannerCard -CompanyId $cid -Subject $cardSubject -Fields $cf -Existing $existing -Preview:$preview; $delivery += "Planner: $($res.action) '$cardSubject'" } catch { $warn += "Planner card '$cardSubject' failed: $($_.Exception.Message)" }
               }
@@ -5997,7 +6009,7 @@ definition:
               if (-not $confirm) { $delivery += $(if ($ticketId) { "Would add the internal note to ticket $ticketId" } else { "Would open a ticket for PSA company $psaCompany (domains need review) and add the internal note" }) }
               else {
                   try {
-                      $null = Connect-Psa
+                      $null = Connect-Psa -Psa $psaKind
                       if (-not $ticketId) { $t = New-PsaTicket -CompanyId $psaCompany -Summary "Domain consistency review - $cname - $period" -Description $head -Priority 'low'; $ticketId = [string]$t.id }
                       $w = Add-PsaNote -Id $ticketId -Text $note -Title 'Domain Consistency Hub' -Marker "domain-consistency: company $cid $period"
                       $delivery += "Internal note on ticket $ticketId ($w)"
@@ -7939,7 +7951,8 @@ definition:
           if ($psaStatus -eq 'connected') { foreach ($d in @(Get-CrProp $a 'psaDomains' | Where-Object { $_ })) { $n = Get-Domain (Get-CrProp $d 'name'); if ($n -and -not $src.Contains($n)) { $src[$n] = $d } } }
           $docDomains = @(Get-CrProp $a 'docToolDomains' | ForEach-Object { Get-Domain $_ } | Where-Object { $_ } | Sort-Object -Unique)
 
-          # Compare and write CloudRadial
+          # Compare and write CloudRadial. Case, spaces and punctuation don't count as a difference ("Example Inc." and "Example Inc"), except in an email address.
+          $plain = { param($field, $t) if ($field -eq 'contactEmail') { $t } else { $x = $t -replace '[^\p{L}\p{N}]', ''; if ($x) { $x } else { $t } } }
           $created = @(); $updated = @(); $notCreated = @(); $differences = @(); $failed = @(); $creates = 0
           if ($psaStatus -eq 'connected') { $null = Connect-Cr }
           foreach ($n in $src.Keys) {
@@ -7965,13 +7978,15 @@ definition:
                       continue
                   }
                   if (-not $cv) { $patch[$f] = $sv; $changes += "$($fields[$f]) set" }
-                  elseif ($cv -ne $sv) { if ($overwrite) { $patch[$f] = $sv; $changes += "$($fields[$f]) changed" } else { $differences += "${n}: $($fields[$f]) is '$cv' in CloudRadial, '$sv' in the PSA" } }
+                  elseif ((& $plain $f $cv) -ne (& $plain $f $sv)) { if ($overwrite) { $patch[$f] = $sv; $changes += "$($fields[$f]) changed" } else { $differences += "${n}: $($fields[$f]) is '$cv' in CloudRadial, '$sv' in the PSA" } }
               }
               if (-not $patch.Count) { continue }
               $id = [int](Get-CrProp $c 'id')
               if (-not $confirm) { $updated += "$n ($($changes -join ', '))"; continue }
               if ($id -le 0) { $failed += "$n (no CloudRadial domain id to update)"; continue }
-              try { $null = Invoke-CrApi -Path "/v2/domain/$($id)?companyId=$cid" -Method 'PATCH' -Body $patch; $updated += "$n ($($changes -join ', '))" } catch { $failed += "$n (update failed: $($_.Exception.Message))" }
+              # CloudRadial takes a JSON Patch list here; a plain object is refused with HTTP 400.
+              $ops = @($patch.GetEnumerator() | ForEach-Object { @{ op = 'replace'; path = "/$($_.Key)"; value = $_.Value } })
+              try { $null = Invoke-CrApi -Path "/v2/domain/$($id)?companyId=$cid" -Method 'PATCH' -Body $ops -ContentType 'application/json-patch+json'; $updated += "$n ($($changes -join ', '))" } catch { $failed += "$n (update failed: $($_.Exception.Message))" }
           }
           $crOnly = @(); if ($psaStatus -eq 'connected') { $crOnly = @($cr.Keys | Where-Object { -not $src.Contains($_) } | Sort-Object) }
 
@@ -8001,10 +8016,13 @@ definition:
           $existing = $null
           try { $null = Connect-Cr; $existing = @(Get-CrAll -Path "/v2/odata/product?`$filter=companyId eq $cid") } catch { $warn += "Couldn't read the Planner cards: $($_.Exception.Message)" }
           if ($null -ne $existing) {
-              $isOld = @($existing | Where-Object { ([string](Get-CrProp $_ 'subject')).Trim() -ieq $cardSubject -and [int](Get-CrProp $_ 'status') -lt 40 }).Count -gt 0
+              # CloudRadial returns a card's status as a word (Proposed, In_Planning, Completed ...); older replies used a number, 40 and up being closed.
+              $isClosed = { param($st) $t = ([string]$st).Trim(); if ($t -match '^\d+$') { [int]$t -ge 40 } else { $t -in @('Completed', 'Client_Declined', 'Archive') } }
+              $isOld = @($existing | Where-Object { ([string](Get-CrProp $_ 'subject')).Trim() -ieq $cardSubject -and -not (& $isClosed (Get-CrProp $_ 'status')) }).Count -gt 0
               if ($needsPerson -or $isOld) {
                   if (-not $isOld -and -not $pcid) { $warn += 'No plannerCategoryId in the input, so the new Planner card is previewed only.' }
-                  $cf = if ($isOld) { @{ body = $body } } else { @{ body = $body; summary = "$needsPerson domain item(s) need review"; category = 'Documentation'; productCategoryId = $pcid; priority = 0 } }
+                  $sum = if ($needsPerson) { "$needsPerson domain item(s) need review" } else { 'All domains are in step' }
+                  $cf = if ($isOld) { @{ body = $body; summary = $sum } } else { @{ body = $body; summary = $sum; category = 'Documentation'; productCategoryId = $pcid; priority = 0 } }
                   $preview = (-not $confirm) -or (-not $isOld -and -not $pcid)
                   try { $res = Set-CrPlannerCard -CompanyId $cid -Subject $cardSubject -Fields $cf -Existing $existing -Preview:$preview; $delivery += "Planner: $($res.action) '$cardSubject'" } catch { $warn += "Planner card '$cardSubject' failed: $($_.Exception.Message)" }
               }
@@ -8027,7 +8045,7 @@ definition:
               if (-not $confirm) { $delivery += $(if ($ticketId) { "Would add the internal note to ticket $ticketId" } else { "Would open a ticket for PSA company $psaCompany (domains need review) and add the internal note" }) }
               else {
                   try {
-                      $null = Connect-Psa
+                      $null = Connect-Psa -Psa $psaKind
                       if (-not $ticketId) { $t = New-PsaTicket -CompanyId $psaCompany -Summary "Domain consistency review - $cname - $period" -Description $head -Priority 'low'; $ticketId = [string]$t.id }
                       $w = Add-PsaNote -Id $ticketId -Text $note -Title 'Domain Consistency Hub' -Marker "domain-consistency: company $cid $period"
                       $delivery += "Internal note on ticket $ticketId ($w)"

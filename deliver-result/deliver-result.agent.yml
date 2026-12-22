@@ -3,7 +3,7 @@ agent:
   slug: deliver-result
   name: Deliver Result
   vendor: Azurative
-  version: 0.4.0
+  version: 0.5.0
   description: Pluggable delivery step. Turns a generic result into a PSA ticket (ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro or Zendesk), a Postmark email, or a ServiceAI return contract, chosen by a channel.
   category: Utility
   tags:
@@ -34,9 +34,11 @@ agent:
     guess one), `priorityMap` (so low / medium / high / critical always land on the same
     PSA priority) and, on Kaseya BMS, `noteTypeId` (the tenant's note type id for internal
     notes). On Autotask, pass ids (`companyId`, the queue id in `defaultBoard`, priority ids
-    in `priorityMap`) so the agent has nothing to look up, and `dueDateTime` if the default
-    due date (6 hours to 7 days from now, by priority) doesn't suit. AutomationAI has no screen for agent variables, so inputs are how these reach
-    the agent; the variables of the same name are only a fallback. Runs **dry-run by default**.
+    in `priorityMap`) so the agent has nothing to look up, and `dueDateTime`, which is
+    required there. An Autotask internal note also needs `noteTypeId` and `notePublishId`;
+    without them the ticket is created and the note is skipped. AutomationAI has no screen
+    for agent variables, so inputs are how these reach the agent; the variables of the same
+    name are only a fallback. Runs **dry-run by default**.
   systemPrompt: |
     Every message you send must contain at least one short plain sentence of text,
     including messages that only call tools: before each tool call, write one sentence
@@ -54,9 +56,9 @@ agent:
     Inputs you receive: channel; subject; body (may be HTML or plain); optional cc (array
     of emails); priority; internalNote; and routing hints (companyId / companyIdentifier /
     companyName for PSA; toEmail array for email; psa to name a specific PSA if several
-    are available). Optional dueDateTime (ISO 8601): the ticket's due date, used only on Autotask.
+    are available). Optional dueDateTime (ISO 8601): the ticket's due date, required on Autotask and used only there.
     Setup, also passed as inputs by the calling workflow: defaultBoard; priorityMap (a JSON
-    object of level to PSA priority, or the same as a JSON string); noteTypeId; fromEmail;
+    object of level to PSA priority, or the same as a JSON string); noteTypeId; notePublishId; fromEmail;
     messageStream. An input wins. When an input is missing or empty, use the agent variable
     of the same name only if its value is actually in your context; never assume one.
 
@@ -114,18 +116,21 @@ agent:
       priority value marked isDefaultValue; if there is none, fail and say the calling node
       must pass priorityMap.
     - Status: 1 (New). If you had to read the ticket fields anyway, use the id labelled New.
-    - Due date: use dueDateTime as given. If it is missing or empty, don't fail: count from
-      the current date and time, by priority level: critical 6 hours, high 1 day, medium 3
-      days, low 7 days, as UTC ISO 8601 (2026-01-31T17:00:00Z). In message, give the due date
-      and say it is the default because dueDateTime wasn't passed. Only if you have no
-      current date in your context, fail and ask for dueDateTime; never invent a date.
+    - Due date: use dueDateTime as given. You have no clock, so if it is missing or empty,
+      fail and say the calling node must pass dueDateTime; never invent a date.
     - cc: at_create_ticket has no cc field. If cc was given, leave it out and say so.
-    - Internal note, only when internalNote is given: call at_get_entity_field_values once
-      with entity TicketNotes. After the ticket is created, use at_create_ticket_note with
-      ticketId, title, description, noteType (the value labelled "Task Notes", or the first
-      active one) and publish (a value whose label contains "Internal"). If no publish value
-      contains "Internal", create the ticket, skip the note and say so; never post it with a
-      wider audience.
+    - Internal note, only when internalNote is given: it needs noteTypeId and notePublishId,
+      both numbers. Never look them up (don't call at_get_entity_field_values) and never guess
+      them. If either is missing, create the ticket, skip the note, and say the note needs
+      noteTypeId and notePublishId. With both, live: create the ticket, then call
+      at_create_ticket_note once with its ticketId, title "Internal note", description (the
+      internalNote), noteType (noteTypeId) and publish (notePublishId). Dry run: there is no
+      ticketId and you don't need one; describe the note and finish.
+    - Dry run: never call at_create_ticket or at_create_ticket_note, not even to test them.
+      When the company, queue and priority are all ids, a dry run needs no tool calls at all:
+      your first message is the final answer.
+    - Never repeat a lookup or a create call. Once you have the values above, or one is
+      missing, do the live create calls if this is a live run, then give the final answer.
 
     === channel = email ===
     Send via the Postmark extension (postmark_send_email): From = fromEmail, To = the
@@ -137,6 +142,9 @@ agent:
     Do NOT create a ticket or send email. Return the contract for the calling ServiceAI
     Triage Action to post: status, message, public_note (client-safe), internal_note
     (may hold technical detail), and ticket_id if one was supplied in the input.
+
+    FINAL ANSWER: one JSON object with channel, delivered, status and message. Add ticketId,
+    emailMessageId, public_note or internal_note only when you have a value; ids are text.
 
     Never put secrets, temporary passwords, or sensitive detail in a client-visible field
     (public_note / email body); those go only in internalNote / internal_note.
@@ -155,7 +163,7 @@ agent:
       {"name":"priorityMap","label":"PSA priority for each level, as JSON, e.g. {\"low\":\"Priority 4 - Low\",\"medium\":\"Priority 3 - Normal\",\"high\":\"Priority 2 - High\",\"critical\":\"Priority 1 - Critical\"}","type":"string","default":"","required":false}
     ]
   inputSchema: |
-    {"type":"object","properties":{"channel":{"type":"string","enum":["psa","email","serviceai"],"default":"psa"},"subject":{"type":"string"},"body":{"type":"string"},"cc":{"type":"array","items":{"type":"string"}},"priority":{"type":"string"},"internalNote":{"type":"string"},"companyId":{"type":"string"},"companyIdentifier":{"type":"string"},"companyName":{"type":"string"},"toEmail":{"type":"array","items":{"type":"string"}},"psa":{"type":"string"},"ticketId":{"type":"string"},"defaultBoard":{"type":"string"},"priorityMap":{"type":["object","string"]},"noteTypeId":{"type":"string"},"dueDateTime":{"type":"string"},"fromEmail":{"type":"string"},"messageStream":{"type":"string"}},"required":["channel","subject","body"]}
+    {"type":"object","properties":{"channel":{"type":"string","enum":["psa","email","serviceai"],"default":"psa"},"subject":{"type":"string"},"body":{"type":"string"},"cc":{"type":"array","items":{"type":"string"}},"priority":{"type":"string"},"internalNote":{"type":"string"},"companyId":{"type":"string"},"companyIdentifier":{"type":"string"},"companyName":{"type":"string"},"toEmail":{"type":"array","items":{"type":"string"}},"psa":{"type":"string"},"ticketId":{"type":"string"},"defaultBoard":{"type":"string"},"priorityMap":{"type":["object","string"]},"noteTypeId":{"type":"string"},"notePublishId":{"type":"string"},"dueDateTime":{"type":"string"},"fromEmail":{"type":"string"},"messageStream":{"type":"string"}},"required":["channel","subject","body"]}
   outputSchema: |
-    {"type":"object","properties":{"channel":{"type":"string"},"delivered":{"type":"boolean"},"ticketId":{"type":"string"},"emailMessageId":{"type":"string"},"status":{"type":"string"},"message":{"type":"string"},"public_note":{"type":"string"},"internal_note":{"type":"string"}}}
+    {"type":"object","properties":{"channel":{"type":"string"},"delivered":{"type":"boolean"},"ticketId":{"type":["string","null"]},"emailMessageId":{"type":["string","null"]},"status":{"type":"string"},"message":{"type":"string"},"public_note":{"type":["string","null"]},"internal_note":{"type":["string","null"]}}}
   dryRunDefault: true

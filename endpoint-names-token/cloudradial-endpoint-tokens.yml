@@ -11,11 +11,76 @@ definition:
       y: 80
     properties:
       webhookEnabled: false
+  - id: node-settings
+    name: Run Settings
+    type: powershell-script
+    position:
+      x: 320
+      y: 80
+    properties:
+      script: |
+        # CloudRadial Endpoint Tokens: run settings (first step, left unbound).
+        # Run input (all optional): {"tokenName": "endpoint_list", "approvedToWrite": true}
+        # approvedToWrite comes out as 'yes' only for true, "true", "True", 1, "1", "yes" or "Yes".
+        # Anything else, or nothing, comes out as 'no' and the run ends without writing.
+        $ErrorActionPreference = 'Stop'
+
+        function Find-EntProp {
+            # Returns the property itself, so a one-item list is never unwrapped into its value.
+            param($Obj, [string]$Name)
+            if ($null -eq $Obj) { return $null }
+            if ($Obj -is [System.Collections.IDictionary]) {
+                foreach ($k in $Obj.Keys) { if ("$k" -ceq $Name) { return @{ Value = $Obj[$k] } } }
+                return $null
+            }
+            foreach ($p in $Obj.PSObject.Properties) { if ($p.Name -ceq $Name) { return @{ Value = $p.Value } } }
+            return $null
+        }
+
+        function Test-EntApproved {
+            param($Obj)
+            $p = Find-EntProp $Obj 'approvedToWrite'
+            if ($null -eq $p) { return $false }
+            $v = $p.Value
+            if ($v -is [bool]) { return $v }
+            if ($v -is [int] -or $v -is [long]) { return ($v -eq 1) }
+            if ($v -is [string]) { return ($v -cin @('true', 'True', '1', 'yes', 'Yes')) }
+            return $false
+        }
+
+        $in = Get-NodeInput
+        $outer = $in
+        $t = Find-EntProp $in 'trigger'
+        $wrapped = $null -ne $t -and $null -ne $t.Value
+        if ($wrapped) { $in = $t.Value }
+        if ($in -is [string]) {
+            $s = $in.Trim()
+            if ($s.StartsWith('{')) { $in = $s | ConvertFrom-Json } else { $in = $null }
+        }
+
+        $approved = Test-EntApproved $in
+        # Two answers that disagree are unclear, so they never write.
+        if ($wrapped -and $null -ne (Find-EntProp $outer 'approvedToWrite') -and -not (Test-EntApproved $outer)) { $approved = $false }
+
+        $name = Find-EntProp $in 'tokenName'
+        $tokenName = if ($null -ne $name) { "$($name.Value)".Trim() } else { '' }
+
+        Set-NodeOutput ([ordered]@{
+            status          = 'success'
+            message         = if ($approved) { 'Write approval is on: company tokens will be written.' } else { 'Write approval is off: nothing will be written.' }
+            tokenName       = $tokenName
+            approvedToWrite = if ($approved) { 'yes' } else { 'no' }
+        })
+      timeoutSeconds: 60
+      retryCount: 0
+      parameters: []
+      aiExtensions: []
+      testInput: '{"tokenName": "endpoint_list", "approvedToWrite": false}'
   - id: resolve-token-name
     name: Resolve Token Name
     type: powershell-script
     position:
-      x: 320
+      x: 560
       y: 80
     properties:
       script: |
@@ -43,13 +108,13 @@ definition:
       retryCount: 0
       parameters:
       - name: tokenName
-        expression: '{{ nodes.start.output.tokenName }}'
+        expression: '{{ nodes.node-settings.output.tokenName }}'
       aiExtensions: []
   - id: list-companies
     name: List CloudRadial Companies
     type: powershell-script
     position:
-      x: 560
+      x: 800
       y: 80
     properties:
       script: |
@@ -120,7 +185,7 @@ definition:
     name: Build Endpoint Token Payloads
     type: powershell-script
     position:
-      x: 800
+      x: 1040
       y: 80
     properties:
       script: |
@@ -198,7 +263,7 @@ definition:
           $allEndpointNames = [System.Collections.Generic.List[string]]::new()
 
           while (-not [string]::IsNullOrWhiteSpace($nextUri)) {
-            Write-Information "Fetching endpoints page for companyId $companyId: $nextUri"
+            Write-Information "Fetching endpoints page for companyId ${companyId}: $nextUri"
             $endpointResponse = Invoke-RestMethod -Method Get -Uri $nextUri -Headers $headers
 
             foreach ($endpoint in @($endpointResponse.value)) {
@@ -248,31 +313,19 @@ definition:
     name: Check Write Approval
     type: condition
     position:
-      x: 1040
+      x: 1280
       y: 80
     properties:
       match: any
       rules:
-      - left: '{{ nodes.start.output.approvedToWrite }}'
-        operator: equals
-        right: 'true'
-      - left: '{{ nodes.start.output.approvedToWrite }}'
-        operator: equals
-        right: 'True'
-      - left: '{{ nodes.start.output.approvedToWrite }}'
-        operator: equals
-        right: '1'
-      - left: '{{ nodes.start.output.approvedToWrite }}'
+      - left: '{{ nodes.node-settings.output.approvedToWrite }}'
         operator: equals
         right: 'yes'
-      - left: '{{ nodes.start.output.approvedToWrite }}'
-        operator: equals
-        right: 'Yes'
   - id: write-company-tokens
     name: Write Company Tokens
     type: powershell-script
     position:
-      x: 1280
+      x: 1520
       y: 80
     properties:
       script: |
@@ -428,7 +481,7 @@ definition:
     name: Summarize Processing Results
     type: powershell-script
     position:
-      x: 1520
+      x: 1760
       y: 80
     properties:
       script: |
@@ -508,16 +561,19 @@ definition:
     name: End Without Writing
     type: end
     position:
-      x: 1280
+      x: 1520
       y: 80
   - id: end
     name: End
     type: end
     position:
-      x: 1760
+      x: 2000
       y: 80
   connections:
   - source: start
+    target: node-settings
+    sourceHandle: null
+  - source: node-settings
     target: resolve-token-name
     sourceHandle: null
   - source: resolve-token-name

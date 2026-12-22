@@ -31,7 +31,7 @@ Microsoft 365 and the CloudRadial portal. One Pulsar per client.
 
 **1. Add the agent and your settings.**
 
-1. **Download** the agent and workflow from the [release](https://github.com/cloudradial/Automations/releases/tag/secure-score-reviewer/v0.2.0), and upload the agent on **Agents > Custom**.
+1. **Download** the agent and workflow from the [release](https://github.com/cloudradial/Automations/releases/tag/secure-score-reviewer/v0.2.1), and upload the agent on **Agents > Custom**.
 2. Fill in the **Secure Score Settings** template for the client: its CloudRadial company id, your Planner product category id, your MFA enforcement group, service accounts to leave alone and any accepted-risk controls.
 3. In **Knowledge**, create a folder called **Secure Score - Contoso** (use the client's name) and upload the document to it.
 
@@ -64,15 +64,15 @@ See the [technical details](https://github.com/cloudradial/Automations/tree/main
 
 ## Technical details
 
-**Marketplace ID:** AAI-00097 | **Type:** Pulsar (custom agent plus a goal workflow) | **Version:** 0.2.0
+**Marketplace ID:** AAI-00097 | **Type:** Pulsar (custom agent plus a goal workflow) | **Version:** 0.2.1
 
 ## Files
 
-Each version is published as a release, with the agent and the goal workflow attached. Download them from the [**release**](https://github.com/cloudradial/Automations/releases/tag/secure-score-reviewer/v0.2.0).
+Each version is published as a release, with the agent and the goal workflow attached. Download them from the [**release**](https://github.com/cloudradial/Automations/releases/tag/secure-score-reviewer/v0.2.1).
 
 | What | Link |
 |---|---|
-| Download the agent and workflow | [Release](https://github.com/cloudradial/Automations/releases/tag/secure-score-reviewer/v0.2.0) |
+| Download the agent and workflow | [Release](https://github.com/cloudradial/Automations/releases/tag/secure-score-reviewer/v0.2.1) |
 | Agent | [`secure-score-reviewer.agent.yml`](https://github.com/cloudradial/Automations/blob/main/secure-score-reviewer/secure-score-reviewer.agent.yml) |
 | Goal workflow | [`secure-score-reviewer.yml`](https://github.com/cloudradial/Automations/blob/main/secure-score-reviewer/secure-score-reviewer.yml) |
 | Knowledge template | [knowledge/](https://github.com/cloudradial/Automations/tree/main/secure-score-reviewer/knowledge) |
@@ -101,6 +101,14 @@ The score, controls, MFA registration, risky users and Conditional Access reads 
 - `requiredExtensionSlugs`: `microsoft-365-security`, `microsoft-entra-id`, `cloudradial-v2-services`, `cloudradial-v2-compliance`, `cloudradial-v2-feedback`. That is 112 tools in total, under OpenAI's 128-tool limit.
 - `dryRunDefault` is true. The goal workflow's agent node has `autoApprove: false`, `allowedExtensions` set to the same five extensions, and its webhook ships off.
 
+### Goal workflow
+
+**Start**, then **Run settings** (PowerShell, no bound parameters: reads `companyId` from the Run input and stops with a message if it isn't a whole number above 0), then the agent. The agent's goal reads `companyId` from **Run settings**.
+
+### Fixed in 0.2.1
+
+The goal workflow's agent read `companyId` straight from the Start step. In another automation built the same way, a live run failed with "Failed to resolve binding for the agent goal: Node 'start' has no recorded output", and a settings step fixed it. This version adds that step. The agent's instructions are unchanged. If you use the **Microsoft Secure Score Review** workflow, import this version.
+
 ### Changes from 0.1.0
 
 - **Extensions:** 0.1.0 also required `microsoft-365` and `cloudradial-v2-companies`, 197 tools in all, which OpenAI rejects. Both are dropped. So the "require MFA re-registration" fix (`m365_reset_mfa`) is no longer proposed; it stays a recommendation on the card.
@@ -109,15 +117,15 @@ The score, controls, MFA registration, risky users and Conditional Access reads 
 
 ### Not yet proven live
 
-0.1.0 was saved as a Pulsar draft in a test tenant but never ran a check-in. Whether documents in the notes folder are read at every check-in (the support article says recent notes are) is also unproven; without them it asks for the Planner category id.
+The goal workflow, including the 0.2.1 settings step, has not been run live. 0.1.0 was saved as a Pulsar draft in a test tenant but never ran a check-in. Whether documents in the notes folder are read at every check-in (the support article says recent notes are) is also unproven; without them it asks for the Planner category id.
 
 ## Build and test
 
-Edit `src/prompt.md`, `src/build.js` or `src/tools-snapshot.json`. Never edit the generated `.yml` files.
+Edit `src/prompt.md`, `src/settings.ps1`, `src/build.js` or `src/tools-snapshot.json`. Never edit the generated `.yml` files.
 
 ```
 node secure-score-reviewer/src/build.js
 node secure-score-reviewer/src/test.js
 ```
 
-`test.js` checks that both files parse (and every embedded JSON string), the marker, slug and version, a blank model, the empty-message rule, that every tool the prompt names is in the snapshot and every write is an allowed proposal, the total tool count, `autoApprove: false`, the webhook off, no dashes, the README setup questions, and that the generated files are current.
+`test.js` checks that both files parse (and every embedded JSON string), the marker, slug and version, a blank model, the empty-message rule, that every tool the prompt names is in the snapshot and every write is an allowed proposal, the total tool count, `autoApprove: false`, the webhook off, that nothing binds the Start step's output, no dashes, the README setup questions, and that the generated files are current. It also runs `src/test-settings.ps1`, the strict-mode harness for the settings step (needs `pwsh`).

@@ -5,7 +5,7 @@ agent:
   slug: secure-score-reviewer
   name: Microsoft Secure Score Reviewer
   vendor: CloudRadial
-  version: 0.2.0
+  version: 0.2.1
   description: Reviews one client's Microsoft Secure Score each check-in, ranks the improvement actions by points and user impact, keeps a Planner card per open action and a Secure Score asset current in the CloudRadial portal, and proposes the fixes it can make safely.
   category: Security
   tags:

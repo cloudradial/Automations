@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds the Microsoft Secure Score Reviewer agent and its goal workflow from src/prompt.md.
+// Builds the Microsoft Secure Score Reviewer agent and its goal workflow from src/prompt.md and src/settings.ps1.
 // Edit the sources, then run:  node secure-score-reviewer/src/build.js
 // --check fails when a generated file is out of date.
 'use strict';
@@ -14,9 +14,10 @@ const yaml = (() => {
 })();
 
 const SLUG = 'secure-score-reviewer';
-const VERSION = '0.2.0';
+const VERSION = '0.2.1';
 const ROOT = path.resolve(__dirname, '..');
 const prompt = fs.readFileSync(path.join(__dirname, 'prompt.md'), 'utf8').replace(/\r\n/g, '\n');
+const settings = fs.readFileSync(path.join(__dirname, 'settings.ps1'), 'utf8').replace(/\r\n/g, '\n');
 const snapshot = JSON.parse(fs.readFileSync(path.join(__dirname, 'tools-snapshot.json'), 'utf8'));
 const EXTENSIONS = Object.keys(snapshot.extensions);
 
@@ -90,9 +91,20 @@ const workflow = {
     activities: [
       { id: 'start', name: 'Start', type: 'start', position: { x: 100, y: 120 }, properties: { webhookEnabled: false } },
       {
-        id: 'node-review', name: 'Secure Score check-in', type: 'agent', position: { x: 340, y: 120 },
+        id: 'node-settings', name: 'Run settings', type: 'powershell-script', position: { x: 340, y: 120 },
         properties: {
-          goal: 'Do one Secure Score check-in for the client with CloudRadial companyId {{ nodes.start.output.companyId }}: review the score and improvement actions, rank the gaps, propose Planner card and Secure Score asset updates for the top gaps, and propose at most 5 safe fixes. Every change waits for approval.',
+          script: settings,
+          timeoutSeconds: 60,
+          retryCount: 0,
+          parameters: [],
+          aiExtensions: [],
+          testInput: '{"companyId": 12}',
+        },
+      },
+      {
+        id: 'node-review', name: 'Secure Score check-in', type: 'agent', position: { x: 580, y: 120 },
+        properties: {
+          goal: 'Do one Secure Score check-in for the client with CloudRadial companyId {{ nodes.node-settings.output.companyId }}: review the score and improvement actions, rank the gaps, propose Planner card and Secure Score asset updates for the top gaps, and propose at most 5 safe fixes. Every change waits for approval.',
           model: '',
           allowedExtensions: EXTENSIONS,
           timeoutSeconds: 600,
@@ -103,10 +115,11 @@ const workflow = {
           inputBindingsJson: '{}',
         },
       },
-      { id: 'end', name: 'End', type: 'end', position: { x: 580, y: 120 } },
+      { id: 'end', name: 'End', type: 'end', position: { x: 820, y: 120 } },
     ],
     connections: [
-      { source: 'start', target: 'node-review', sourceHandle: null },
+      { source: 'start', target: 'node-settings', sourceHandle: null },
+      { source: 'node-settings', target: 'node-review', sourceHandle: null },
       { source: 'node-review', target: 'end', sourceHandle: null },
     ],
     startActivityId: 'start',

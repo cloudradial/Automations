@@ -35,7 +35,7 @@ Any CloudRadial portal. It reads computers already in CloudRadial, so no PSA con
 
 **Once, in AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/endpoint-names-token/v1.0.0).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/endpoint-names-token/v1.0.1).
 2. Go to **Workflows > Import** and upload it.
 3. Click **Publish**, then **Deploy**.
 4. Run it with **Test**. Leave write approval off the first time to see what it would save, then run it again with write approval set to yes.
@@ -55,16 +55,17 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/end
 
 ## Technical details
 
-**Formerly:** Endpoint Names Token | **Marketplace ID:** AAI-00005 | **Type:** Workflow | **Version:** 1.0.0
+**Formerly:** Endpoint Names Token | **Marketplace ID:** AAI-00005 | **Type:** Workflow | **Version:** 1.0.1
 
 ## Files
 
-Each version is published as a release, with `cloudradial-endpoint-tokens.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/endpoint-names-token/v1.0.0).
+Each version is published as a release, with `cloudradial-endpoint-tokens.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/endpoint-names-token/v1.0.1).
 
 | What | Link |
 |---|---|
-| Download `cloudradial-endpoint-tokens.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/endpoint-names-token/v1.0.0) |
+| Download `cloudradial-endpoint-tokens.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/endpoint-names-token/v1.0.1) |
 | View the current source | [`cloudradial-endpoint-tokens.yml`](https://github.com/cloudradial/Automations/blob/main/endpoint-names-token/cloudradial-endpoint-tokens.yml) |
+| Settings step and tests | [src/](https://github.com/cloudradial/Automations/tree/main/endpoint-names-token/src) |
 | All files in this automation | [endpoint-names-token](https://github.com/cloudradial/Automations/tree/main/endpoint-names-token) |
 | Change history | [Commits](https://github.com/cloudradial/Automations/commits/main/endpoint-names-token) |
 | Marketplace listing | [AAI-00005](https://automations.cloudradial.com/marketplace/AAI-00005) |
@@ -75,19 +76,31 @@ A CloudRadial **AutomationAI workflow** that builds a sorted, de-duplicated, com
 
 ## Download & import
 
-**Download the workflow:** [`cloudradial-endpoint-tokens.yml`](https://github.com/cloudradial/Automations/releases/tag/endpoint-names-token/v1.0.0)
+**Download the workflow:** [`cloudradial-endpoint-tokens.yml`](https://github.com/cloudradial/Automations/releases/tag/endpoint-names-token/v1.0.1)
 
 In AutomationAI: **Workflows → Import**, upload the `.yml`, add the [required runner secrets](#required-runner-key-vault-secrets), then **Publish** and **deploy** it to your runner. Run it on demand with **Test**, or attach a **Routine**.
 
 ## Settings
 
-Optional values supplied on the Start node's output:
+Optional values in the Run input, for example `{"tokenName": "endpoint_list", "approvedToWrite": true}`. The first step, **Run Settings**, reads them and passes them on:
 
 | Field | Default | What it does |
 |---|---|---|
 | `tokenName` | `endpoint_list` | Name of the company token to create/update. |
-| `approvedToWrite` | *(empty)* | Safety gate, must be `true`/`1`/`yes` to actually write tokens; otherwise the run is read-only and ends without writing. |
+| `approvedToWrite` | *(empty)* | Safety gate, must be `true`, `1` or `yes` to actually write tokens (as text, only `true`, `True`, `1`, `yes` and `Yes` count). Anything else, or nothing, keeps the run read-only and it ends without writing. |
 
 ## Required Runner Key Vault secrets
 
 `CloudRadial-BaseUrl`, `CloudRadial-PublicKey`, `CloudRadial-PrivateKey` (from CloudRadial **Settings → API**).
+
+## Fixed in 1.0.1
+
+Version 1.0.0 read `tokenName` and `approvedToWrite` straight from the Start step. In another automation, a live run failed because an agent's goal could not read the Start step's output. That failure has not been seen here, where the values feed a script and a condition, but this version no longer depends on it: a **Run Settings** step reads the Run input first. No new value approves a write. Version 1.0.1 has not been run live.
+
+## Developing
+
+The workflow file has no build script. `src/settings.ps1` is the source of the **Run Settings** step: after changing it, copy it into the `.yml`, then run the checks (needs `pwsh` and `js-yaml`; set `JS_YAML_PATH` if node can't find it):
+
+```
+node endpoint-names-token/src/test.js
+```

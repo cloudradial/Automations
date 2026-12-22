@@ -13,7 +13,7 @@ const yaml = (() => {
 })();
 
 const SLUG = 'secure-score-reviewer';
-const VERSION = '0.2.0';
+const VERSION = '0.2.1';
 const ROOT = path.resolve(__dirname, '..');
 const snapshot = JSON.parse(fs.readFileSync(path.join(__dirname, 'tools-snapshot.json'), 'utf8'));
 const EXT = Object.keys(snapshot.extensions);
@@ -65,7 +65,11 @@ ok(node && node.properties.agentSlug === SLUG, 'node uses the agent');
 ok(node && node.properties.model === '', 'node model blank');
 ok(node && node.properties.autoApprove === false, 'node autoApprove false');
 ok(node && JSON.stringify(node.properties.allowedExtensions) === JSON.stringify(EXT), 'allowedExtensions match');
-ok(node && /\{\{ nodes\.start\.output\.companyId \}\}/.test(node.properties.goal), 'goal binds nodes.start.output.companyId');
+ok(node && node.properties.goal.includes('{{ nodes.node-settings.output.companyId }}'), 'goal binds nodes.node-settings.output.companyId');
+ok(!/nodes\.start\.output/.test(wfText), "nothing binds the Start step's output");
+const settings = d.activities.find((x) => x.id === 'node-settings');
+ok(settings && settings.type === 'powershell-script' && settings.properties.parameters.length === 0 && !settings.properties.script.includes('{{'), 'settings step is unbound');
+ok(d.connections.map((c) => `${c.source}>${c.target}`).join() === 'start>node-settings,node-settings>node-review,node-review>end', 'settings step runs before the agent');
 ok(!/\{\{\s*input\./.test(wfText), 'no input.* bindings');
 for (const f of ['inputSchema', 'outputSchema', 'inputBindingsJson']) {
   try { JSON.parse(node.properties[f]); ok(true, `node ${f} JSON`); } catch (e) { ok(false, `node ${f} JSON: ${e.message}`); }
@@ -83,6 +87,14 @@ for (const q of ["Who's doing the work?", "What's the goal?", 'When should it ch
   ok(readme.includes(q), `README has "${q}"`);
 }
 ok(readme.indexOf('## Technical details') > readme.indexOf('## Set it up'), 'Technical details after the setup');
+
+// Settings step in strict mode
+try {
+  const out = execFileSync('pwsh', ['-NoProfile', '-File', path.join(__dirname, 'test-settings.ps1')], { encoding: 'utf8' });
+  const m = out.match(/(\d+) passed, 0 failed/);
+  ok(m, 'settings.ps1 harness');
+  if (m) pass += Number(m[1]);
+} catch (e) { ok(false, `settings.ps1 harness: ${e.stdout || e.message}`); }
 
 // Generated files are current
 try { execFileSync(process.execPath, [path.join(__dirname, 'build.js'), '--check'], { stdio: 'pipe' }); ok(true, 'build --check current'); }

@@ -33,7 +33,7 @@ Because every automation hands off to the same step, switching PSAs or moving fr
 ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk, plus Postmark for email and ServiceAI.
 
 - **ConnectWise PSA, Autotask and Kaseya BMS** need a board or queue set before tickets can be created.
-- **Autotask** also needs a due date from the automation that calls it, and a goal that tells it to use your ids as they are. See the technical details.
+- **Autotask** works best when the automation passes ids for the company, queue and priorities. If it doesn't pass a due date, the ticket gets a default one based on its priority. See the technical details. The Autotask handling in this version hasn't been run on a live Autotask yet.
 - **Kaseya BMS** also needs your note type for internal notes. Without it, the ticket is created and the note is skipped. Kaseya BMS tickets haven't been proven on a live PSA yet.
 
 ## What you need
@@ -45,7 +45,7 @@ ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk, plus Postmar
 
 ## Set it up
 
-1. **Download** the [agent file](https://github.com/cloudradial/Automations/releases/tag/deliver-result/v1.2.1).
+1. **Download** the [agent file](https://github.com/cloudradial/Automations/releases/tag/deliver-result/v1.3.0).
 2. Go to **Agents > Custom > Import** and upload it.
 3. Connect your PSA's extension, and Postmark if you'll send email.
 4. In the automation that uses it, open the step that runs **Deliver Result** and allow your PSA (and Postmark for email).
@@ -68,11 +68,11 @@ See the [technical details](https://github.com/cloudradial/Automations/tree/main
 
 ## Technical details
 
-**Formerly:** Deliver Result | **Marketplace ID:** AAI-00039 | **Type:** Agent | **Version:** 1.2.1
+**Formerly:** Deliver Result | **Marketplace ID:** AAI-00039 | **Type:** Agent | **Version:** 1.3.0
 
 ## Files
 
-Each version is published as a release, with this automation's `.yml` file(s) attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/deliver-result/v1.2.1).
+Each version is published as a release, with this automation's `.yml` file(s) attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/deliver-result/v1.3.0).
 
 **Import** [`deliver-result.agent.yml`](https://github.com/cloudradial/Automations/blob/main/deliver-result/deliver-result.agent.yml) on **Agents → Custom → Import**. An agent only runs from a workflow that gives it a goal; these automations run this one:
 
@@ -81,7 +81,7 @@ Each version is published as a release, with this automation's `.yml` file(s) at
 | What | Link |
 |---|---|
 | View `deliver-result.agent.yml` | [GitHub](https://github.com/cloudradial/Automations/blob/main/deliver-result/deliver-result.agent.yml) |
-| Download `deliver-result.agent.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/deliver-result/v1.2.1) |
+| Download `deliver-result.agent.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/deliver-result/v1.3.0) |
 | Used by | [Get a Weekly List of Warranty and Ownership Gaps](https://github.com/cloudradial/Automations/tree/main/weekly-fleet-audit) |
 | All files in this automation | [deliver-result](https://github.com/cloudradial/Automations/tree/main/deliver-result) |
 | Change history | [Commits](https://github.com/cloudradial/Automations/commits/main/deliver-result) |
@@ -100,7 +100,7 @@ A reusable **agent** that other automations call as their last step, so they don
 
 | File | Type | Role |
 |---|---|---|
-| [`deliver-result.agent.yml`](https://github.com/cloudradial/Automations/blob/main/deliver-result/deliver-result.agent.yml) | `automationsAgent` | Slug `deliver-result`, v0.3.1. Requires only `postmark`; the PSA extension comes from the calling node. Keeps secrets and technical detail out of client-visible fields. Dry-run by default. |
+| [`deliver-result.agent.yml`](https://github.com/cloudradial/Automations/blob/main/deliver-result/deliver-result.agent.yml) | `automationsAgent` | Slug `deliver-result`, v0.4.0. Requires only `postmark`; the PSA extension comes from the calling node. Keeps secrets and technical detail out of client-visible fields. Dry-run by default. |
 
 ## Install / run
 
@@ -110,12 +110,30 @@ A reusable **agent** that other automations call as their last step, so they don
 4. In the calling workflow, add an **Agent** node with `agentSlug: deliver-result` and set its `allowedExtensions` to the partner's PSA and/or `postmark`. In its input bindings pass `channel`, `subject`, `body`, the routing (`companyId` / `companyIdentifier` / `companyName` for PSA, `toEmail` for email), and the setup:
    - `defaultBoard`: the board / queue / group for new tickets. Required on ConnectWise PSA, Autotask and Kaseya BMS, where the agent fails rather than guess a board.
    - `priorityMap`: see below.
+   - `dueDateTime`: Autotask only, the ticket's due date (ISO 8601). Without it the agent uses a default and says so. See [Autotask](#autotask-what-the-calling-step-needs).
    - `noteTypeId`: Kaseya BMS only, the tenant's note type id for internal notes. Without it the ticket is created and the note is skipped with a message.
    - `fromEmail` (a verified Postmark sender; empty uses `Postmark-FromEmail`) and `messageStream` (default `outbound`) for email.
 
 ## Autotask: what the calling step needs
 
-Tested in preview on an Autotask sandbox on 2026-12-22, with agent 0.3.0 installed. Three of four runs failed, and nothing was created in any of them:
+Agent 0.4.0 has its own Autotask rules, written against the catalog `autotask-psa` extension 2.5.7. **They haven't been run on a live Autotask yet**, in preview or for real. Run one preview before you rely on them.
+
+| Input | Pass | If you don't |
+|---|---|---|
+| `companyId` | The Autotask company id | Looks up `companyName` with one or two small searches; fails unless exactly one company matches |
+| `defaultBoard` | The queue id | A queue name works, but needs the large lookup below |
+| `priorityMap` | Priority ids, for example `{"low":"3","medium":"2","high":"1","critical":"4"}` with your own ids | Needs the large lookup below, then uses the priority whose name matches the level, or Autotask's default priority |
+| `dueDateTime` | ISO 8601, for example `2026-12-29T17:00:00Z` | Critical 6 hours, high 1 day, medium 3 days, low 7 days from now, and the output says the default was used |
+
+- **Pass ids where you can.** The extension's ticket field lookup (`at_get_ticket_field_values`) takes no filter: it always returns every ticket field with all its values. The agent calls it at most once, and only for a queue or priority that isn't an id. On a tenant with long lists, that one call may still be too much for the model.
+- **Ids aren't checked.** The agent uses them as they are, so a wrong id shows up when the ticket is created, not in preview.
+- **Status** is 1 (New).
+- **Internal notes** need a note type and an internal publish setting, which the agent reads from the ticket note fields. If your Autotask has no publish option with "Internal" in its name, the ticket is created and the note is skipped.
+- **CC** isn't available in the extension's create-ticket tool, so the agent leaves it out and says so.
+
+### What was tested before 0.4.0
+
+In preview on an Autotask sandbox on 2026-12-22, with agent 0.3.0 installed. Three of four runs failed, and nothing was created in any of them:
 
 | What the calling step passed | Result |
 |---|---|
@@ -124,11 +142,7 @@ Tested in preview on an Autotask sandbox on 2026-12-22, with agent 0.3.0 install
 | Queue id and `priorityMap` added | The model's context window was exceeded |
 | The same, with a goal that says not to look anything up | `preview`, with the exact ticket |
 
-Until the agent handles this itself, on Autotask:
-
-1. Bind `dueDateTime` (ISO 8601, for example `2026-12-29T17:00:00Z`) as an extra input.
-2. Pass ids: `companyId`, the queue id in `defaultBoard`, and priority ids in `priorityMap`.
-3. Add this to the Agent node's goal: `The company, queue (defaultBoard), priority and due date in your inputs are final Autotask ids and values: use them as they are, use status 1 (New), and do not look up ticket fields, picklists or other tickets.` Use your own id for New if it isn't 1.
+The large field lookup is the likely cause of the middle two, but the run history didn't show the tool calls, so that isn't proven. If you're still on 0.3.x, bind `dueDateTime`, pass ids, and add this to the Agent node's goal: `The company, queue (defaultBoard), priority and due date in your inputs are final Autotask ids and values: use them as they are, use status 1 (New), and do not look up ticket fields, picklists or other tickets.`
 
 Creating a real Autotask ticket hasn't been tested yet.
 
@@ -136,13 +150,13 @@ Creating a real Autotask ticket hasn't been tested yet.
 
 - `requiredExtensionSlugs` lists only `postmark`. Up to 0.1.2 it also required `connectwise-manage`, so partners on another PSA had to edit the file before importing. Now the PSA comes from the calling node's `allowedExtensions`; if that has no PSA extension, a `psa` delivery fails and says so.
 - **Kaseya BMS** uses the catalog `kaseya-bms` extension (1.1.0, made executable on 2026-10-28; before that it was a starter with no working tools). Ticket ids for account, queue, priority and status are resolved with `kaseya_bms_list_accounts` and `kaseya_bms_lookup`. Not yet proven by a live run.
-- **Priority** is set the same way on every run. The `priority` input becomes one level (low; medium, also normal or empty; high; critical, also urgent or emergency). The level is looked up in `priorityMap`, a JSON object of level to PSA priority name or id, for example `{"low":"Priority 4 - Low","medium":"Priority 3 - Normal","high":"Priority 2 - High","critical":"Priority 1 - Critical"}`. Without a map, the agent uses the one PSA priority whose name contains the level word; if there isn't exactly one, it sets no priority, so the PSA's default applies. Up to 0.2.0 the agent chose a priority itself, and the same input could land on different priorities from run to run.
+- **Priority** is set the same way on every run. The `priority` input becomes one level (low; medium, also normal or empty; high; critical, also urgent or emergency). The level is looked up in `priorityMap`, a JSON object of level to PSA priority name or id, for example `{"low":"Priority 4 - Low","medium":"Priority 3 - Normal","high":"Priority 2 - High","critical":"Priority 1 - Critical"}`. Without a map, the agent uses the one PSA priority whose name contains the level word; if there isn't exactly one, it sets no priority, so the PSA's default applies (Autotask requires a priority, so there the agent sets Autotask's default itself). Up to 0.2.0 the agent chose a priority itself, and the same input could land on different priorities from run to run.
 - The catalog **Postmark** extension (1.0.0) is the one to use; there's no need for a custom Postmark extension.
 - The agent runs **dry-run by default**, see [Dry run and going live](#dry-run-and-going-live).
 
 ## Dry run and going live
 
-`deliver-result.agent.yml` ships with `dryRunDefault: true`. In dry run the agent describes the ticket or email it *would* send, but sends nothing. A setup problem still fails in dry run: a missing `defaultBoard`, a PSA that isn't available, or a `priorityMap` value the PSA doesn't have returns `status: failed` with the reason, so a preview run shows what would break when you go live. AutomationAI has **no dry-run switch** on the workflow's Agent node, the deployment, or the agent's page. The setting lives only in the agent file, so going live means re-importing it:
+`deliver-result.agent.yml` ships with `dryRunDefault: true`. In dry run the agent describes the ticket or email it *would* send, but sends nothing. A setup problem still fails in dry run: a missing `defaultBoard`, a PSA that isn't available, or a `priorityMap` value the PSA doesn't have (except Autotask ids, which aren't checked) returns `status: failed` with the reason, so a preview run shows what would break when you go live. AutomationAI has **no dry-run switch** on the workflow's Agent node, the deployment, or the agent's page. The setting lives only in the agent file, so going live means re-importing it:
 
 1. Open `deliver-result.agent.yml` and change `dryRunDefault: true` to `dryRunDefault: false`.
 2. On **Agents → Custom → Import**, upload the edited file. It replaces the installed agent in place.

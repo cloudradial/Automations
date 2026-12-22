@@ -2,6 +2,14 @@
 
 In your UCP portal, clients ask for access to a shared mailbox, group, distribution list or Team. Once the person's manager or the group's owner approves, they get exactly that access in Microsoft 365 and the ticket is closed, with no technician needed.
 
+## See it in action
+
+| What the run was given | What it did |
+|---|---|
+| ![Run input: a user asks to join a Microsoft 365 group, with an Autotask ticket](media/01-run-request.png) | ![Result: the request waits for the manager's approval, one internal note is added and nothing is changed](media/02-run-result.png) |
+
+This was a live run against a Microsoft 365 test account and an Autotask sandbox ticket. Nobody had approved the request, so it waited. Names and email domains in the images are masked.
+
 ## What your clients see in the portal
 
 **A Mailbox or Group Access form.** The client says who needs access, to which mailbox, group, list or Team, and what kind, such as full access to a shared mailbox or membership of a Team. A ticket is created, as with any other request.
@@ -23,7 +31,8 @@ In your UCP portal, clients ask for access to a shared mailbox, group, distribut
 Microsoft 365 (Exchange Online and Entra ID). The notes go on the ticket in ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro or Zendesk.
 
 - **Proven live:** full access to a shared mailbox, with ConnectWise PSA.
-- **Not yet run against a real account:** groups, Teams, distribution lists, send as, the approval email and the other five PSAs. They pass the same tests, so try one of each on a test account first.
+- **Also proven live:** holding a group request for approval, with the note on an Autotask ticket.
+- **Not yet run against a real account:** granting access to groups, Teams and distribution lists, send as, the approval email and the other four PSAs. They pass the same tests, so try one of each on a test account first.
 
 ## What you need
 
@@ -36,7 +45,7 @@ Microsoft 365 (Exchange Online and Entra ID). The notes go on the ticket in Conn
 
 **Once, in AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/mailbox-group-access/v1.0.0).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/mailbox-group-access/v1.0.1).
 2. Go to **Workflows > Import** and upload it.
 3. Click **Publish**, then **Deploy** to the runner that holds the client's Microsoft 365 connection.
 4. Optionally, to email managers for approval, add a mailbox to send from to that runner. The [technical details](https://github.com/cloudradial/Automations/tree/main/mailbox-group-access#required-runner-key-vault-secrets) list exactly what to add.
@@ -64,16 +73,16 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/mai
 
 ## Technical details
 
-**Formerly:** Mailbox / Group Access Request (tracker 10.2) | **Marketplace ID:** AAI-00067 | **Type:** Workflow (PowerShell, no AI) | **Version:** 1.0.0
+**Formerly:** Mailbox / Group Access Request (tracker 10.2) | **Marketplace ID:** AAI-00067 | **Type:** Workflow (PowerShell, no AI) | **Version:** 1.0.1
 
 ## Files
 
-Each version is published as a release, with this automation's `.yml` file attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/mailbox-group-access/v1.0.0).
+Each version is published as a release, with this automation's `.yml` file attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/mailbox-group-access/v1.0.1).
 
 | What | Link |
 |---|---|
 | View `mailbox-group-access.yml` | [GitHub](https://github.com/cloudradial/Automations/blob/main/mailbox-group-access/mailbox-group-access.yml) |
-| Download `mailbox-group-access.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/mailbox-group-access/v1.0.0) |
+| Download `mailbox-group-access.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/mailbox-group-access/v1.0.1) |
 | Source, build script and test harness | [src/](https://github.com/cloudradial/Automations/tree/main/mailbox-group-access/src) |
 | All files in this automation | [mailbox-group-access](https://github.com/cloudradial/Automations/tree/main/mailbox-group-access) |
 | Change history | [Commits](https://github.com/cloudradial/Automations/commits/main/mailbox-group-access) |
@@ -161,7 +170,7 @@ All six PSAs are supported: ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Sync
 
 ## Download & import
 
-**Download the workflow:** [`mailbox-group-access.yml`](https://github.com/cloudradial/Automations/releases/tag/mailbox-group-access/v1.0.0)
+**Download the workflow:** [`mailbox-group-access.yml`](https://github.com/cloudradial/Automations/releases/tag/mailbox-group-access/v1.0.1)
 
 Then in AutomationAI: **Workflows → Import**, upload the `.yml`, add the [secrets](#required-runner-key-vault-secrets), grant the [permissions](#required-microsoft-graph-permissions), then publish and deploy. Full steps are under [Import & test](#import--test).
 
@@ -276,11 +285,15 @@ On 2026-10-29 the workflow ran in AutomationAI against a real Microsoft 365 test
 3. **Rerun.** The same input again returned `success` with `alreadyHadAccess` 1. It wrote no notes and didn't close the ticket again.
 4. **Note redirect.** ConnectWise answered the note calls with a redirect. The workflow read the ticket back to check the notes were there, and didn't send them again.
 
+On 2026-12-22 it ran against a Microsoft 365 test account and an Autotask sandbox. A user asked to join a Microsoft 365 group with `confirm` true and no approver. The run returned `pending_approval`, wrote one internal note on the Autotask ticket naming the user's manager, sent no email and changed nothing.
+
+**Fixed in 1.0.1:** Exchange Online can put the reason for an error in its details instead of its main message. The workflow now reads both, so it recognizes "couldn't be found" and carries on instead of stopping. The live runs above used 1.0.0.
+
 ## Not yet proven live
 
 Everything below passes the strict-mode mock harness, but hasn't been run against a real tenant yet:
 
-- **The other five PSAs.** Notes, the rerun check and closing the ticket are proven only on ConnectWise PSA. Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk haven't been run live, and several of their close calls in `_shared/psa.ps1` carry `Unverified` comments.
+- **The other PSAs.** The rerun check and closing the ticket are proven only on ConnectWise PSA. On Autotask, only the internal note has been written live. HaloPSA, Kaseya BMS, Syncro and Zendesk haven't been run live, and several of their close calls in `_shared/psa.ps1` carry `Unverified` comments.
 - **The approval email** through Graph `sendMail` from `Access-NotifySender`. It wasn't set in the live test.
 - **Microsoft 365 groups, Teams, security groups and distribution lists.** Only a shared mailbox has been granted live.
 - **Send as and send on behalf.** Only full access has been granted live.

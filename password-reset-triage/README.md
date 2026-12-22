@@ -2,6 +2,14 @@
 
 Password reset tickets close on their own when the person asking owns the account, and wait for a quick confirmation when someone else asked.
 
+## See it in action
+
+| What the run was given | What it did |
+|---|---|
+| ![Run input: a ticket where the front desk asks for another person's password to be reset](media/01-run-request.png) | ![Result: the reset is held for confirmation, with a client note and an internal note, and no password is changed](media/02-run-result.png) |
+
+This was a live run against a Microsoft 365 test account, with a ticket number from an Autotask sandbox. Someone else asked for the reset, so it was held and nothing was changed. ServiceAI posts the two notes to the ticket. Email domains in the images are masked.
+
 ## What happens
 
 When a password reset ticket comes in, ServiceAI hands it to this automation during triage. It checks who signed in to send the request and whose account needs resetting.

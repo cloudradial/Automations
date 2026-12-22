@@ -39,6 +39,8 @@ function Get-OfErrorText {
             $m = Get-OfProp $j 'error_description'
             if (-not $m) { $m = $(if ($e -is [string]) { $e } else { Get-OfProp $e 'message' }) }
             if (-not $m) { $m = Get-OfProp $j 'message' }
+            # Exchange often puts only "Error executing cmdlet" in the message and the real reason in "details".
+            foreach ($x in @(Get-OfProp $e 'details')) { $dm = [string](Get-OfProp $x 'message'); if ($dm -and -not ([string]$m).Contains($dm)) { $m = "$m $dm".Trim() } }
             if ($m) { return [string]$m }
         } catch { }
         return [string]$d

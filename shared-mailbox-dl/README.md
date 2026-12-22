@@ -34,7 +34,7 @@ Microsoft 365 (Exchange Online). The notes go on the ticket in ConnectWise PSA, 
 
 **Once, in AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/shared-mailbox-dl/v1.0.0).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/shared-mailbox-dl/v1.0.1).
 2. Go to **Workflows > Import** and upload it.
 3. Click **Publish**, then **Deploy** to the runner that holds the client's Microsoft 365 connection.
 4. Give the Microsoft 365 app the permissions in the [technical details](https://github.com/cloudradial/Automations/tree/main/shared-mailbox-dl#required-microsoft-graph-permissions).
@@ -62,16 +62,16 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/sha
 
 ## Technical details
 
-**Formerly:** Shared mailbox / distribution list request | **Marketplace ID:** TBD | **Type:** Workflow | **Version:** 1.0.0
+**Formerly:** Shared mailbox / distribution list request | **Marketplace ID:** TBD | **Type:** Workflow | **Version:** 1.0.1
 
 ## Files
 
-Each version is published as a release, with this automation's `.yml` file attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/shared-mailbox-dl/v1.0.0).
+Each version is published as a release, with this automation's `.yml` file attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/shared-mailbox-dl/v1.0.1).
 
 | What | Link |
 |---|---|
 | View `shared-mailbox-dl.yml` | [GitHub](https://github.com/cloudradial/Automations/blob/main/shared-mailbox-dl/shared-mailbox-dl.yml) |
-| Download `shared-mailbox-dl.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/shared-mailbox-dl/v1.0.0) |
+| Download `shared-mailbox-dl.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/shared-mailbox-dl/v1.0.1) |
 | Source, build script and test harness | [src/](https://github.com/cloudradial/Automations/tree/main/shared-mailbox-dl/src) |
 | All files in this automation | [shared-mailbox-dl](https://github.com/cloudradial/Automations/tree/main/shared-mailbox-dl) |
 | Change history | [Commits](https://github.com/cloudradial/Automations/commits/main/shared-mailbox-dl) |

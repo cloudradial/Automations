@@ -29,7 +29,7 @@ Reset-Mock $RestSec.Clone() {
     switch ($b.CmdletInput.CmdletName) {
         'Get-Recipient' { if ($b.CmdletInput.Parameters.Identity -like 'ghost*') { New-HttpError 404 '{"error":{"code":"NotFound","message":"The operation couldn''t be performed because object ''ghost@contoso.com'' couldn''t be found."}}' }; return [pscustomobject]@{ value = @([pscustomobject]@{ PrimarySmtpAddress = 'sales@contoso.com'; RecipientTypeDetails = 'SharedMailbox' }) } }
         'Get-MailboxStatistics' { return [pscustomobject]@{ value = @([pscustomobject]@{ TotalItemSize = '1.5 GB (1,610,612,736 bytes)' }) } }
-        'Get-Mailbox' { return [pscustomobject]@{ value = @([pscustomobject]@{ PrimarySmtpAddress = 'sam.doe@contoso.com' }) } }
+        'Get-Mailbox' { if ($b.CmdletInput.Parameters.Identity -like 'ghost*') { New-HttpError 404 '{"error":{"code":"NotFound","message":"Error executing cmdlet","details":[{"code":"Context","target":"","message":"Ex6F9304|Microsoft.Exchange.Configuration.Tasks.ManagementObjectNotFoundException|The operation couldn''t be performed because object ''ghost@contoso.com'' couldn''t be found."}]}}' }; return [pscustomobject]@{ value = @([pscustomobject]@{ PrimarySmtpAddress = 'sam.doe@contoso.com' }) } }
         default { return [pscustomobject]@{ value = @() } }
     }
 }
@@ -48,6 +48,7 @@ Invoke-WithLib @('exchange.ps1') {
     Check 'Get-OfRecipient: returns the one recipient' ($r.RecipientTypeDetails -eq 'SharedMailbox') "$r"
     Check 'Get-OfRecipient: not found returns $null' ($null -eq (Get-OfRecipient 'ghost@contoso.com')) (Show-Calls)
     Check 'Get-OfMailbox: returns the mailbox' ((Get-OfMailbox 'sam.doe@contoso.com').PrimarySmtpAddress -eq 'sam.doe@contoso.com') ''
+    Check 'Get-OfMailbox: not found in the error details returns $null' ($null -eq (Get-OfMailbox 'ghost@contoso.com')) (Show-Calls)
     $bytes = Get-OfMailboxBytes 'sam.doe@contoso.com'
     Check 'Get-OfMailboxBytes: reads the byte count out of TotalItemSize' ($bytes -eq 1610612736) "$bytes"
 }

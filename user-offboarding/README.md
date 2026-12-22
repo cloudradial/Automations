@@ -2,6 +2,14 @@
 
 When someone leaves, a client asks in your UCP portal and the plan lands on the ticket. Once a technician has checked it, one run locks the person's Microsoft 365 account, signs them out, removes their groups and licences, and keeps their mailbox as a shared mailbox.
 
+## See it in action
+
+| What the run was given | What it did |
+|---|---|
+| ![Run input: the departing user, an Autotask ticket, and confirm off](media/01-run-request.png) | ![Result: a plan of seven changes is added to the ticket and nothing is changed](media/02-run-result.png) |
+
+This was a live preview of a Microsoft 365 test account, with the plan noted on an Autotask sandbox ticket. Names and email domains in the images are masked.
+
 ## What your clients see in the portal
 
 **An Offboard a User form.** The client says who is leaving and, if they want, who should get that person's new email. A ticket is created, as with any other request.
@@ -23,7 +31,8 @@ When someone leaves, a client asks in your UCP portal and the plan lands on the 
 
 Microsoft 365 (Entra ID and Exchange Online). The notes go on the ticket in ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro or Zendesk.
 
-- **Not yet run against a real account.** Every step and the form path pass the tests, with ConnectWise PSA, Autotask and HaloPSA notes tested directly, so try it on a disposable test user first.
+- **Proven live:** the preview, with the plan noted on an Autotask ticket, for a test user with no mailbox.
+- **Not yet run against a real account:** making the changes, and the mailbox steps. They pass the tests, so try them on a disposable test user first.
 
 ## What you need
 
@@ -36,7 +45,7 @@ Microsoft 365 (Entra ID and Exchange Online). The notes go on the ticket in Conn
 
 **Once, in AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/user-offboarding/v1.1.1).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/user-offboarding/v1.1.2).
 2. Go to **Workflows > Import** and upload it.
 3. Click **Publish**, then **Deploy** to the runner that holds the client's Microsoft 365 connection.
 4. Give the Microsoft 365 app the permissions and role in the [technical details](https://github.com/cloudradial/Automations/tree/main/user-offboarding#required-microsoft-graph-permissions).
@@ -63,16 +72,16 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/use
 
 ## Technical details
 
-**Formerly:** User offboarding | **Marketplace ID:** AAI-00068 | **Type:** Workflow (two PowerShell steps, no AI) | **Version:** 1.1.1
+**Formerly:** User offboarding | **Marketplace ID:** AAI-00068 | **Type:** Workflow (two PowerShell steps, no AI) | **Version:** 1.1.2
 
 ## Files
 
-Each version is published as a release, with this automation's `.yml` file attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/user-offboarding/v1.1.1).
+Each version is published as a release, with this automation's `.yml` file attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/user-offboarding/v1.1.2).
 
 | What | Link |
 |---|---|
 | View `user-offboarding.yml` | [GitHub](https://github.com/cloudradial/Automations/blob/main/user-offboarding/user-offboarding.yml) |
-| Download `user-offboarding.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/user-offboarding/v1.1.1) |
+| Download `user-offboarding.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/user-offboarding/v1.1.2) |
 | Source, build script and test harness | [src/](https://github.com/cloudradial/Automations/tree/main/user-offboarding/src) |
 | All files in this automation | [user-offboarding](https://github.com/cloudradial/Automations/tree/main/user-offboarding) |
 | Change history | [Commits](https://github.com/cloudradial/Automations/commits/main/user-offboarding) |
@@ -147,7 +156,7 @@ Set-Mailbox -Identity 'sam.doe@contoso.com' -ForwardingAddress 'alex.kim@contoso
 
 ## Download & import
 
-**Download the workflow:** [`user-offboarding.yml`](https://github.com/cloudradial/Automations/releases/tag/user-offboarding/v1.1.1)
+**Download the workflow:** [`user-offboarding.yml`](https://github.com/cloudradial/Automations/releases/tag/user-offboarding/v1.1.2)
 
 Then in AutomationAI: **Workflows → Import**, upload the `.yml`, add the [secrets](#required-runner-key-vault-secrets), grant the [permissions](#required-microsoft-graph-permissions), then publish and deploy. Full steps are under [Import & test](#import--test).
 
@@ -247,6 +256,12 @@ On portals with Actions, add a question of type **Action** to the form and pick 
 7. To start it from the portal, add an **Action** question to the offboarding form and pick **Offboard a Departing Employee** (see [Starting it from a form Action](#starting-it-from-a-form-action)), submit it for the test user and check the plan on the ticket. On a portal without Actions, turn on the webhook under **Properties → Webhook** (it mints the URL and secret), redeploy, and add a Webhook activity to the form's Automation that posts the inputs (with `confirm` false and the requester tokens) with the `X-Crauto-Webhook-Secret` header.
 
 > Webhook secrets are stripped from this export, so the portal issues a new URL and secret on import. A run with `confirm` true locks the account and removes its access; test against a disposable user.
+
+## Proven live
+
+On 2026-12-22, 1.1.2 previewed the offboarding of a Microsoft 365 test user with four groups and no mailbox, using an Autotask sandbox. It returned `pending_confirmation` with seven planned changes, added the plan to the ticket as an internal note, and changed nothing in Microsoft 365. A run with `confirm` true hasn't been done live.
+
+**Fixed in 1.1.2:** Exchange Online can put the reason for an error in its details instead of its main message. The workflow now reads both, so it recognizes "couldn't be found" and carries on instead of stopping. In 1.1.1, the same user stopped the run with "Get-Mailbox failed (HTTP 404)".
 
 ## Build from source
 

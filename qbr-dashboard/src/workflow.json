@@ -1,7 +1,7 @@
 {
   "name": "QBR Dashboard Refresh",
-  "description": "Fills the @CH tokens behind the Quarterly Business Review dashboard with live ConnectWise tickets and projects, Datto RMM devices, CloudRadial feedback and Microsoft 365 Secure Score and MFA. No AI.",
-  "version": "1.0.0",
+  "description": "Fills the @CH tokens behind the Quarterly Business Review dashboard with live PSA tickets and projects (ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro or Zendesk), Datto RMM devices, CloudRadial feedback and Microsoft 365 Secure Score and MFA. No AI.",
+  "version": "1.1.0",
   "definition": {
     "schemaVersion": 1,
     "activities": [

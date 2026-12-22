@@ -1,6 +1,6 @@
 # Live QBR Dashboard
 
-A Quarterly Business Review that's always up to date, right in your client's portal: ticket trends, projects, devices, security and an overall health score, filled from ConnectWise, Datto RMM, CloudRadial and Microsoft 365. QBR prep goes from hours of exporting to zero.
+A Quarterly Business Review that's always up to date, right in your client's portal: ticket trends, projects, devices, security and an overall health score, filled from your PSA, Datto RMM, CloudRadial and Microsoft 365. QBR prep goes from hours of exporting to zero.
 
 ## What your clients see in the portal
 
@@ -8,12 +8,12 @@ A **Quarterly Business Review** dashboard with four widgets:
 
 - **QBR Overview:** tickets this quarter, % resolved within 3 days, median resolve time, CSAT, managed devices, Microsoft Secure Score, and an overall health score with Service, Security, Lifecycle and Adoption sub-scores.
 - **Ticket Volume:** tickets created vs closed for the last 6 months, plus the top ticket types.
-- **Projects:** open ConnectWise projects with progress, due date and status.
+- **Projects:** open PSA projects with progress, due date and status (ConnectWise PSA, Autotask and HaloPSA).
 - **Security and Device Lifecycle:** MFA, patch, antivirus and check-in coverage, Secure Score, Windows 10 exposure, the device fleet by lifecycle stage and an estimated refresh budget.
 
 ## What happens behind the scenes
 
-- **ConnectWise:** ticket counts by month, resolve times, ticket types and open projects for the client.
+- **Your PSA:** ticket counts by month, resolve times, ticket types and open projects for the client. Works with ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk.
 - **Datto RMM:** devices, patch and antivirus status, check-ins and operating systems.
 - **CloudRadial:** CSAT from feedback, and portal or Signal adoption.
 - **Microsoft 365:** Secure Score and MFA registration, when your app has the permissions.
@@ -21,11 +21,11 @@ A **Quarterly Business Review** dashboard with four widgets:
 
 ## Works with
 
-ConnectWise PSA, Datto RMM and Microsoft 365.
+ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro or Zendesk, plus Datto RMM and Microsoft 365.
 
 ## What you need
 
-- AutomationAI, with ConnectWise, Datto RMM and CloudRadial connected
+- AutomationAI, with your PSA, Datto RMM and CloudRadial connected
 - Optional: your Microsoft 365 app with **SecurityEvents.Read.All** (Secure Score) and **AuditLog.Read.All** (MFA registration)
 - A **Routine** to refresh it (daily works well)
 
@@ -33,7 +33,7 @@ ConnectWise PSA, Datto RMM and Microsoft 365.
 
 **Once, in AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/qbr-dashboard/v1.0.0).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/qbr-dashboard/v1.1.0).
 2. Go to **Workflows > Import** and upload it.
 3. Click **Publish**, then **Deploy**.
 4. Run it once with **Test** for your client (input below), then add a daily **Routine** with the same input.
@@ -54,7 +54,7 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/qbr
 
 ## Technical details
 
-**Marketplace ID:** AAI-00087 | **Type:** Workflow (one PowerShell step, no AI) plus a 4-widget dashboard | **Version:** 1.0.0
+**Marketplace ID:** AAI-00087 | **Type:** Workflow (one PowerShell step, no AI) plus a 4-widget dashboard | **Version:** 1.1.0
 
 Built on the [Client Health](../client-health/) dashboard template, filled by a plain script instead of an agent.
 
@@ -63,16 +63,17 @@ Built on the [Client Health](../client-health/) dashboard template, filled by a 
 | What | Link |
 |---|---|
 | View `qbr-dashboard.yml` | [GitHub](https://github.com/cloudradial/Automations/blob/main/qbr-dashboard/qbr-dashboard.yml) |
-| Download `qbr-dashboard.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/qbr-dashboard/v1.0.0) |
+| Download `qbr-dashboard.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/qbr-dashboard/v1.1.0) |
 | Widget HTML and demo token values | [widgets/](https://github.com/cloudradial/Automations/tree/main/qbr-dashboard/widgets) |
-| Step source, widget template builder and build script | [src/](https://github.com/cloudradial/Automations/tree/main/qbr-dashboard/src) |
+| Step source, widget template builder, build script and tests | [src/](https://github.com/cloudradial/Automations/tree/main/qbr-dashboard/src) |
 
 ## Inputs
 
 | Input | Default | What it does |
 |---|---|---|
 | `companyId` | required | The CloudRadial company whose tokens to write |
-| `psaCompanyId` | the company's PSA id | The client's ConnectWise company id |
+| `psa` | the `PSA-Type` secret | Which PSA to read: `connectwise`, `autotask`, `halopsa`, `kaseyabms`, `syncro` or `zendesk`. With no `PSA-Type` secret, ConnectWise when `CW-ApiUrl` is set |
+| `psaCompanyId` | the company's PSA link, then an exact name match | The client's company id in your PSA |
 | `tenantId` | the company's tenant id | Microsoft 365 tenant for Secure Score and MFA |
 | `sites` | all sites | Datto RMM site names to include |
 | `refreshCostPerDevice` | `1400` | Used for the estimated refresh budget |
@@ -92,7 +93,7 @@ Built on the [Client Health](../client-health/) dashboard template, filled by a 
 
 | Secret | Used for |
 |---|---|
-| `CW-ApiUrl`, `CW-CompanyID`, `CW-PublicKey`, `CW-PrivateKey`, `CW-ClientId` | Tickets and projects |
+| `PSA-Type` plus your PSA's own secrets (`CW-*`, `Autotask-*`, `Halo-*`, `KaseyaBMS-*`, `Syncro-*` or `Zendesk-*`, the same names as its catalog extension) | Tickets and projects. A runner with only the `CW-*` secrets still works as ConnectWise |
 | `Datto-ApiUrl`, `Datto-ApiKey`, `Datto-ApiSecret` | Devices |
 | `M365-ClientId`, `M365-ClientSecret` | Optional. Secure Score and MFA |
 | `CloudRadial-BaseUrl`, `CloudRadial-PublicKey`, `CloudRadial-PrivateKey` | Feedback, users and tokens |
@@ -100,4 +101,5 @@ Built on the [Client Health](../client-health/) dashboard template, filled by a 
 ## Notes
 
 - The webhook ships disabled. Run it from a Routine or manually.
-- Tested live in the AutomationAI test tenant on 2026-11-19: 134 tokens written from ConnectWise, Datto RMM and Microsoft Secure Score. Build with `node src/build.js`.
+- **Version 1.1.0 (2026-12-11):** reads tickets and projects from any of the six supported PSAs through the shared PSA library, instead of ConnectWise only. Projects come from ConnectWise PSA, Autotask and HaloPSA; on Kaseya BMS, Syncro and Zendesk the Projects widget says projects aren't read. Zendesk resolve times use the newest 100 solved tickets (one metrics read each). The Autotask and HaloPSA project reads and the non-ConnectWise ticket reads pass the offline tests but haven't been run against a live tenant yet.
+- Tested live in the AutomationAI test tenant on 2026-11-19: 134 tokens written from ConnectWise, Datto RMM and Microsoft Secure Score. Build with `node src/build.js` (it pastes in `_shared/psa.ps1` and `_shared/psa-tickets.ps1`); test with `pwsh -NoProfile -File qbr-dashboard/src/test.ps1`.

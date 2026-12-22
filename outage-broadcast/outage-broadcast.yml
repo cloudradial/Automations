@@ -566,12 +566,24 @@ definition:
         }
 
         # Current banner tokens and Service Status articles (read for every mode, for the preview and for resolved-mode targeting).
-        $tokens = @{}; $partnerToken = $false
+        # This list holds company tokens only. The partner's own company (often id 1) is a company like any other here, so its
+        # row is that company's banner, never the partner-level default.
+        $tokens = @{}
         foreach ($t in @(Get-CrAll "/v2/odata/token?`$filter=$(ConvertTo-ObFilter "name eq '$(ConvertTo-ObOData $tokenName)'")")) {
             if ([string](Get-CrProp $t 'name') -ne $tokenName) { continue }
             $cid = [int](Get-CrProp $t 'companyId')
-            if ($cid -eq 0) { $partnerToken = $true; continue }
+            if ($cid -le 0) { continue }
             $tokens[$cid] = [string](Get-CrProp $t 'value')
+        }
+        # The partner-level token is read on its own: GET /v2/token/{name}?companyId=0 answers 404 when there is none. Only a 404
+        # lets the next step create it, because POST /v2/token overwrites the value of a token that exists.
+        $partnerToken = $true
+        if ($mode -eq 'broadcast' -and [bool]$st['postBanner']) {
+            try { $null = Invoke-CrApi "/v2/token/$([uri]::EscapeDataString($tokenName))?companyId=0" }
+            catch {
+                if ([string]$_.Exception.Message -match '\(HTTP 404\)') { $partnerToken = $false }
+                else { $null = $warnings.Add("Couldn't check the partner-level @$tokenName token, so it was left alone. $($_.Exception.Message)") }
+            }
         }
         $articles = @{}
         foreach ($a in @(Get-CrAll "/v2/odata/article?`$filter=$(ConvertTo-ObFilter "category eq '$(ConvertTo-ObOData $category)'")&`$select=articleId,companyId,subject,isFrontPage,datePublished")) {

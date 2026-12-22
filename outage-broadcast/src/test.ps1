@@ -61,7 +61,7 @@ $TBanner = "$($TSvc): $TMsg"
 
 function Reset-TScenario {
     $global:TS = @{
-        tokens = @(); partnerToken = $false
+        tokens = @(); partnerToken = $false; partnerForbidden = $false
         articles = @([pscustomobject]@{ articleId = 500; companyId = 2; subject = 'Service status: Contoso Hosted PBX'; isFrontPage = $true; datePublished = '2026-10-01T10:00:00Z' })
         services = @(
             [pscustomobject]@{ serviceId = 11; companyId = 1; name = 'Contoso Hosted PBX Agent' }
@@ -86,11 +86,13 @@ $Handler = {
         "GET $TCR/v2/odata/company[?]*" { if ($S.crForbidden) { New-HttpError 403 '{"message":"The API key does not have access to companies."}' }; return [pscustomobject]@{ value = $TCompanies } }
         "GET $TCR/v2/odata/companygroup[?]*" { if ($u -like "*group eq 'Hosted Voice'*") { return [pscustomobject]@{ value = @([pscustomobject]@{ companyGroupId = 7; group = 'Hosted Voice'; isDeleted = $false }) } }; return [pscustomobject]@{ value = @() } }
         "GET $TCR/v2/odata/companygroupcompany[?]*" { return [pscustomobject]@{ value = @([pscustomobject]@{ companyGroupId = 7; companyId = 3; isDeleted = $false }, [pscustomobject]@{ companyGroupId = 7; companyId = 1; isDeleted = $true }) } }
-        "GET $TCR/v2/odata/token[?]*" { $rows = @($S.tokens); if ($S.partnerToken) { $rows += [pscustomobject]@{ name = 'ServiceStatus'; companyId = 0; value = '' } }; return [pscustomobject]@{ value = $rows } }
+        "GET $TCR/v2/odata/token[?]*" { return [pscustomobject]@{ value = @($S.tokens) } }   # company tokens only: the API never lists partner-level ones here
+        "GET $TCR/v2/token/ServiceStatus[?]companyId=0" { if ($S.partnerForbidden) { New-HttpError 403 '{"message":"The API key does not have access to tokens."}' }; if (-not $S.partnerToken) { New-HttpError 404 '' }; return [pscustomobject]@{ data = [pscustomobject]@{ companyId = 0; token = 'ServiceStatus'; value = 'All systems normal.'; type = 1 }; success = $true } }
         "GET $TCR/v2/odata/article[?]*" { return [pscustomobject]@{ value = @($S.articles) } }
         "GET $TCR/v2/odata/service[?]*" { if ($u -like "*'contoso hosted pbx'*") { return [pscustomobject]@{ value = @($S.services) } }; return [pscustomobject]@{ value = @() } }
         "GET $TCR/v2/odata/serviceinstall[?]*" { foreach ($sid in $S.installed) { if ($u -like "*serviceId eq $sid&*") { return [pscustomobject]@{ value = @([pscustomobject]@{ endpointId = 900 + $sid; serviceId = $sid; endpoint = [pscustomobject]@{ companyId = 0 } }) } } }; return [pscustomobject]@{ value = @() } }
         "POST $TCR/v2/token" { return [pscustomobject]@{ success = $true } }
+        "POST $TCR/v2/signalmessage" { return [pscustomobject]@{ success = $true; data = [pscustomobject]@{ id = 888 } } }
         "POST $TCR/v2/article" { return [pscustomobject]@{ success = $true; data = [pscustomobject]@{ articleId = 777 } } }
         "PUT $TCR/v2/article/*" { return [pscustomobject]@{ success = $true } }
         "GET $TCW/service/tickets/4242/notes[?]*" { return , @($S.notes | ForEach-Object { [pscustomobject]@{ id = 1; text = $_; internalAnalysisFlag = $true } }) }
@@ -183,10 +185,15 @@ Reset-Mock (Get-TSecrets 'connectwise' -Postmark) $Handler; Reset-TScenario
 $global:TS.partnerToken = $true
 $global:TS.tokens = @([pscustomobject]@{ name = 'ServiceStatus'; companyId = 1; value = $TBanner }, [pscustomobject]@{ name = 'ServiceStatus'; companyId = 2; value = $TBanner })
 $global:TS.articles = @()
-$f = Invoke-Flow (New-TBody @{ confirm = $true; emailContacts = $true; postArticle = $false })
+$f = Invoke-Flow (New-TBody @{ confirm = $true; emailContacts = $true; postArticle = $false; signal = $false })
 $o = $f.r.out
 Check 'retry: success with nothing to change' ($o.status -eq 'success' -and $o.plan.status -eq 'empty') "$($o.status) $($o.plan.status)"
 Check 'retry: no write and no email' (@(Get-TWrites).Count -eq 0) (Show-Calls)
+# With Signal on, a retry publishes again with the same dedupeKey, and the API returns the live message instead of a second one.
+Reset-Mock (Get-TSecrets 'connectwise' -Postmark) $Handler
+$f = Invoke-Flow (New-TBody @{ confirm = $true; emailContacts = $true; postArticle = $false })
+$sig = @(Get-Calls 'POST' "$TCR/v2/signalmessage")
+Check 'retry with Signal: only the deduplicated Signal calls, no banner and no email' ($f.r.out.status -eq 'success' -and $sig.Count -eq 2 -and @(Get-TWrites).Count -eq 2 -and (Read-Body $sig[0]).dedupeKey -like 'outage-1-contoso-hosted-pbx-broadcast-*') (Show-Calls)
 
 # ---- 6. Resolved mode: clears only banners that show this service, marks the article resolved ----
 Reset-Mock (Get-TSecrets 'zendesk') $Handler; Reset-TScenario
@@ -206,6 +213,29 @@ Check 'resolved: no new article created' (@(Get-Calls 'POST' "$TCR/v2/article").
 Reset-Mock (Get-TSecrets 'zendesk') $Handler
 $f = Invoke-Flow (New-TBody @{ mode = 'resolved'; message = ''; problemTicketId = '4242'; confirm = $true })
 Check 'resolved rerun: no second Zendesk comment' (@(Get-Calls 'PUT' "$TZD/tickets/4242").Count -eq 0 -and $global:TS.notes.Count -eq 1) (Show-Calls)
+
+# ---- 6b. The partner-level token: an existing one is never written; company 1's own row doesn't stand in for it ----
+Reset-Mock (Get-TSecrets 'none') $Handler; Reset-TScenario
+$global:TS.partnerToken = $true
+$f = Invoke-Flow (New-TBody @{ confirm = $true })
+$tok = @(Get-Calls 'POST' "$TCR/v2/token")
+Check 'partner token exists: not in the plan and never written; both company banners set' ($f.r.out.status -eq 'success' -and (@($f.r.out.plan.planned) -join '|') -notlike '*partner-level*' -and $tok.Count -eq 2 -and @($tok | Where-Object { (Read-Body $_).companyId -eq 0 }).Count -eq 0) (Show-Calls)
+Reset-Mock (Get-TSecrets 'none') $Handler; Reset-TScenario
+$global:TS.tokens = @([pscustomobject]@{ name = 'ServiceStatus'; companyId = 1; value = '' })
+$f = Invoke-Flow (New-TBody @{ confirm = $true })
+$tok = @(Get-Calls 'POST' "$TCR/v2/token")
+Check 'partner token missing, company 1 has its own empty row: the partner token is still created once' ($f.r.out.status -eq 'success' -and @($tok | Where-Object { (Read-Body $_).companyId -eq 0 }).Count -eq 1 -and @($tok | Where-Object { (Read-Body $_).companyId -eq 1 }).Count -eq 1) (Show-Calls)
+Reset-Mock (Get-TSecrets 'none') $Handler; Reset-TScenario
+$global:TS.partnerForbidden = $true
+$f = Invoke-Flow (New-TBody @{ confirm = $true })
+$tok = @(Get-Calls 'POST' "$TCR/v2/token")
+Check 'partner token check fails (403): left alone with a warning, the broadcast still goes out' ($f.r.out.status -eq 'success' -and $tok.Count -eq 2 -and @($tok | Where-Object { (Read-Body $_).companyId -eq 0 }).Count -eq 0 -and (@($f.r.out.warnings) -join ' ') -like "*Couldn't check the partner-level @ServiceStatus token*HTTP 403*") "$(@($f.r.out.warnings) -join ' ') $(Show-Calls)"
+Reset-Mock (Get-TSecrets 'none') $Handler; Reset-TScenario
+$global:TS.partnerToken = $true; $global:TS.articles = @()
+$global:TS.tokens = @([pscustomobject]@{ name = 'ServiceStatus'; companyId = 1; value = '' }, [pscustomobject]@{ name = 'ServiceStatus'; companyId = 2; value = $TBanner })
+$f = Invoke-Flow (New-TBody @{ mode = 'resolved'; message = ''; confirm = $true })
+$tok = @(Get-Calls 'POST' "$TCR/v2/token")
+Check 'resolved: only the client showing the outage is cleared; company 1 and the partner token are untouched' ((@($f.r.out.companies | ForEach-Object { $_.name }) -join ',') -eq 'Fabrikam' -and $tok.Count -eq 1 -and (Read-Body $tok[0]).companyId -eq 2 -and (Read-Body $tok[0]).value -eq '') (Show-Calls)
 
 # ---- 7. Company group and named companies ----
 Reset-Mock (Get-TSecrets 'none') $Handler; Reset-TScenario

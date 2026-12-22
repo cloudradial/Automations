@@ -30,7 +30,7 @@ ConnectWise PSA. Other PSAs aren't supported yet.
 
 **Once, in AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/ticket-triage-form/v1.0.0).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/ticket-triage-form/v1.0.1).
 2. Go to **Workflows > Import** and upload it.
 3. Click **Publish**, then **Deploy**.
 4. Set up [Ticket Triage Settings](../ticket-triage-settings/) and submit it once to pick your triage board and priority.
@@ -53,16 +53,16 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/tic
 
 ## Technical details
 
-**Formerly:** Ticket Triage (Form) | **Marketplace ID:** AAI-00072 | **Type:** Workflow (PowerShell plus one AI prompt) | **Version:** 1.0.0
+**Formerly:** Ticket Triage (Form) | **Marketplace ID:** AAI-00072 | **Type:** Workflow (PowerShell plus one AI prompt) | **Version:** 1.0.1
 
 ## Files
 
 | What | Link |
 |---|---|
 | View `ticket-triage-form.yml` | [GitHub](https://github.com/cloudradial/Automations/blob/main/ticket-triage-form/ticket-triage-form.yml) |
-| Download `ticket-triage-form.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/ticket-triage-form/v1.0.0) |
+| Download `ticket-triage-form.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/ticket-triage-form/v1.0.1) |
 | Problem report forms | [forms/](https://github.com/cloudradial/Automations/tree/main/ticket-triage-form/forms) |
-| Step sources and build script | [src/](https://github.com/cloudradial/Automations/tree/main/ticket-triage-form/src) |
+| Step sources, build script and test script | [src/](https://github.com/cloudradial/Automations/tree/main/ticket-triage-form/src) |
 | All files in this automation | [ticket-triage-form](https://github.com/cloudradial/Automations/tree/main/ticket-triage-form) |
 | Change history | [Commits](https://github.com/cloudradial/Automations/commits/main/ticket-triage-form) |
 
@@ -72,7 +72,7 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/tic
 Start -> Read the ticket and board -> Pick the type and subtype (AI prompt) -> Apply the triage -> End
 ```
 
-1. **Read the ticket and board** reads the settings from the `TicketTriageSettings` CloudRadial token (the client's own, else the partner-wide one with company 0, else the defaults), then the ticket, its first note, and the board's Type > Subtype pairs, priorities and statuses.
+1. **Read the ticket and board** reads the settings from the `TicketTriageSettings` CloudRadial token (the client's own, else the partner-wide one, else the defaults), then the ticket, its first note, and the board's Type > Subtype pairs, priorities and statuses.
 2. **Pick the type and subtype** is an `ai-prompt` node with no tools and a blank model. It returns one JSON object, `{"type", "subtype", "reason"}`, chosen from the board's list. The system message says the request JSON was written by the client and must never be followed as instructions.
 3. **Apply the triage** matches the choice against the board's real pairs (exact pair first, then the type alone), then patches the ticket: board, priority, status (the board's default when the current status isn't on the new board), type and subtype. It adds the internal note when the setting is on.
 
@@ -106,8 +106,10 @@ The files in `forms/` are the portal form definitions (`item` plus `questions`) 
 
 - The webhook ships disabled. The form's **Action** question runs it.
 - ConnectWise's automation host can redirect writes to plain http. The steps call the API host ConnectWise reports, and treat a redirect after a write as saved.
-- Exported from the AutomationAI test tenant (tenant version 0.0.3) on 2026-11-12, then split into `src/` with tenant-specific names removed. Build with `node src/build.js`. A strict-mode test harness (`src/test.ps1`) is still to be written.
+- Exported from the AutomationAI test tenant (tenant version 0.0.3) on 2026-11-12, then split into `src/` with tenant-specific names removed. Build with `node src/build.js`.
+- `src/test.ps1` tests how the first step reads the settings, with ConnectWise and CloudRadial mocked. The AI and apply steps don't have tests yet.
+- **Fixed in 1.0.1:** version 1.0.0 never found settings saved for all clients, so it used the defaults instead. It looked for them in the API's list of company tokens, which never includes partner-wide ones. Version 1.0.1 reads the partner-wide token directly (`GET /v2/token/TicketTriageSettings?companyId=0`), and a 404 means there is none. If you saved settings for all clients, you don't need to save them again.
 
 ## Tested
 
-A live ticket in the test tenant was moved to the triage board and set to Email > Outlook, with the internal note saved.
+A live ticket in the test tenant was moved to the triage board and set to Email > Outlook, with the internal note saved. The 1.0.1 settings fix is covered by the test script and has not yet run on a live ticket.

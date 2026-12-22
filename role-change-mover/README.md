@@ -2,6 +2,14 @@
 
 When someone changes department, one run brings their Microsoft 365 groups, department, job title and manager in line with your department map. Your team sees every add and remove before anything changes.
 
+## See it in action
+
+| What the technician enters | The real run |
+|---|---|
+| ![Run input: a test user, the new department and job title, Autotask, the ticket number, confirm on](media/01-run-request.png) | ![Result: 7 changes applied, with three groups added, three removed, the department and job title set, and an internal note on the ticket](media/02-run-result.png) |
+
+This was a live run on a Microsoft 365 test user with an Autotask sandbox ticket. The addresses are masked.
+
 ## What happens
 
 1. **A technician starts it** in AutomationAI with the person's sign-in, their new department, and a new title or manager if those change.
@@ -213,6 +221,19 @@ Group, licence and manager details appear only in `internal_note` and the intern
 7. To start it from the portal, turn on the webhook under **Properties → Webhook** (it mints the URL and secret), redeploy, and add a Webhook activity to the form's Automation that posts the inputs with the `X-Crauto-Webhook-Secret` header.
 
 > Webhook secrets are stripped from this export, so the portal issues a new URL and secret on import. A run with `confirm` true changes the user's groups, department, title and manager; test against a user you own.
+
+## Proven live
+
+On 2026-12-22, on a Microsoft 365 test user with test groups and an Autotask sandbox ticket (`psa: autotask`):
+
+- With no map company set, the run stopped, changed nothing and said which secret to add. It still noted the ticket.
+- A preview listed 7 changes: 3 groups to add, 3 to remove, and the department and job title. Nothing changed.
+- With `confirm: true`, all 7 were applied. The groups were 4 security groups and 2 Microsoft 365 groups. Each run added an internal note to the ticket.
+- A second confirmed run moved the user back. It read the new department and groups from Microsoft 365 first, which confirms the first run's changes.
+
+If your CloudRadial keys are saved under a company in AutomationAI instead of on the runner, set **Company** on both steps, as described for [Microsoft 365 secrets](#microsoft-365-secrets-stored-per-company). This run needed it.
+
+Not yet proven live: a manager change, distribution lists and mail-enabled security groups, licence flags, dynamic or on-premises groups, starting it from a portal form, and ticket notes on the other PSAs.
 
 ## Build from source
 

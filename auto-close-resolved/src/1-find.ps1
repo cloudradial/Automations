@@ -95,7 +95,7 @@ foreach ($t in $found) {
         if (Test-AcrOwnPublic $n) { continue }
         $m = [regex]::Match($n.text, $AcrMarkerPattern)
         if ($m.Success) { $ours += , @{ created = $n.created; tag = $m.Groups['tag'].Value.Trim().ToLowerInvariant(); since = (ConvertTo-PsaDate $m.Groups['since'].Value.Trim()) } }
-        else { $others += , $n }
+        elseif (-not (Test-AcrMachineNote $n)) { $others += , $n }
     }
     $lastOther = if ($others.Count) { $others[-1] } else { $null }
     $lastOtherAt = if ($null -ne $lastOther) { $lastOther.created } else { $null }

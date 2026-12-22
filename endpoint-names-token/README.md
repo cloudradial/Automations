@@ -93,11 +93,20 @@ Optional values in the Run input, for example `{"tokenName": "endpoint_list", "a
 
 `CloudRadial-BaseUrl`, `CloudRadial-PublicKey`, `CloudRadial-PrivateKey` (from CloudRadial **Settings → API**).
 
+## Tested live
+
+Version 1.0.1 on 2026-12-22, in a CloudRadial test portal with write approval off: the run read 9 companies, built a list for each (4 of them had computers) and ended without writing. A run with write approval on has not been tested live yet.
+
+## Before you turn on write approval
+
+- An approved run writes to every company in the portal. There is no setting to limit it to one.
+- A company with no computers gets a blank list, which replaces anything already saved under that token name.
+
 ## Fixed in 1.0.1
 
 The **Build Endpoint Token Payloads** script in 1.0.0 had a PowerShell syntax error in a log message, so PowerShell rejects the whole script. It now parses, and the tests check every script in the workflow.
 
-Version 1.0.0 read `tokenName` and `approvedToWrite` straight from the Start step. In another automation, a live run failed because an agent's goal could not read the Start step's output. That failure has not been seen here, where the values feed a script and a condition, but this version no longer depends on it: a **Run Settings** step reads the Run input first. No new value approves a write. Version 1.0.1 has not been run live.
+Version 1.0.0 read `tokenName` and `approvedToWrite` straight from the Start step. In another automation, a live run failed because an agent's goal could not read the Start step's output. That failure has not been seen here, where the values feed a script and a condition, but this version no longer depends on it: a **Run Settings** step reads the Run input first. No new value approves a write.
 
 ## Developing
 

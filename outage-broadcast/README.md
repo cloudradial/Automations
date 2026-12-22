@@ -47,7 +47,7 @@ ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk, for the prob
 
 **Once, in AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/outage-broadcast/v1.1.0).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/outage-broadcast/v1.1.1).
 2. Go to **Workflows > Import** and upload it.
 3. Turn on the webhook in **Properties**, then click **Publish** and **Deploy**.
 
@@ -73,17 +73,17 @@ See the [technical details](https://github.com/cloudradial/Automations/tree/main
 
 ## Technical details
 
-**Marketplace ID:** AAI-00061 | **Type:** Workflow (PowerShell steps, no AI) | **Version:** 1.1.0
+**Marketplace ID:** AAI-00061 | **Type:** Workflow (PowerShell steps, no AI) | **Version:** 1.1.1
 
 When a service goes down, a technician tells ServiceAI what is down and what to say, and every affected client's portal shows the notice, with an optional email to each primary contact and a full record on the problem ticket.
 
 ## Files
 
-Each version is published as a release, with `outage-broadcast.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/outage-broadcast/v1.1.0).
+Each version is published as a release, with `outage-broadcast.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/outage-broadcast/v1.1.1).
 
 | What | Link |
 |---|---|
-| Download `outage-broadcast.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/outage-broadcast/v1.1.0) |
+| Download `outage-broadcast.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/outage-broadcast/v1.1.1) |
 | View the current source | [`outage-broadcast.yml`](https://github.com/cloudradial/Automations/blob/main/outage-broadcast/outage-broadcast.yml) |
 | Step sources, build script and test harness | [src/](https://github.com/cloudradial/Automations/tree/main/outage-broadcast/src) |
 | All files in this automation | [outage-broadcast](https://github.com/cloudradial/Automations/tree/main/outage-broadcast) |
@@ -101,7 +101,7 @@ Three PowerShell steps, no AI. It previews by default and changes nothing until 
 
    It stops with `incomplete` when more companies match than `maxCompanies` (default 50) and says how to go ahead. It also reads each company's current banner token and Service Status article, so the preview can say exactly what would be created, updated or cleared.
 3. **Post the notice and record it.** Builds one plan for every company and runs it only with `confirm: true`:
-   - **Portal banner token.** The CloudRadial API has **no news, announcement or banner resource** (checked against the v2 Swagger). So the notice goes into a company token, `@ServiceStatus` by default, as `"<service>: <message>"`. Put `@ServiceStatus` in the portal's home page banner or announcement content once, and every company's portal shows its own value. The first broadcast also creates an empty partner-level `@ServiceStatus`, so a portal with no outage shows nothing instead of the literal token.
+   - **Portal banner token.** The CloudRadial API has **no news, announcement or banner resource** (checked against the v2 Swagger). So the notice goes into a company token, `@ServiceStatus` by default, as `"<service>: <message>"`. Put `@ServiceStatus` in the portal's home page banner or announcement content once, and every company's portal shows its own value. If there is no partner-level `@ServiceStatus`, the first broadcast creates an empty one, so a portal with no outage shows nothing instead of the literal token. One that already exists is never changed.
    - **Service Status article.** One knowledge base article per company, `Service status: <service>`, in the `Service Status` category, pinned to the portal front page. A later broadcast for the same service updates it instead of adding another.
    - **Email (off by default).** With `emailContacts: true`, each company's primary contact is read from the PSA (through the company's PSA link in CloudRadial) and gets one email of their own through Postmark. Without the Postmark secrets nothing is emailed, and the ticket note lists who would have been.
    - **Problem ticket.** With `problemTicketId` (or `ticketId`), an internal note lists who ran it, every company and why it was included, what changed for each, the contacts, the client message and any warnings. Written through the shared six-PSA adapter. The note ends with a marker built from the mode, the service and the client message, so a ServiceAI **Retry** or a repeated run finds it already on the ticket and doesn't add it again. A new message (an update) gets its own note.
@@ -114,7 +114,7 @@ Three PowerShell steps, no AI. It previews by default and changes nothing until 
 
 ## Download & import
 
-**Download the workflow:** [`outage-broadcast.yml`](https://github.com/cloudradial/Automations/releases/tag/outage-broadcast/v1.1.0)
+**Download the workflow:** [`outage-broadcast.yml`](https://github.com/cloudradial/Automations/releases/tag/outage-broadcast/v1.1.1)
 
 Then in AutomationAI: **Workflows → Import**, upload the `.yml`, add the [required secrets](#required-runner-key-vault-secrets) to the MSP's runner, enable the webhook in **Properties**, then **Publish** and **Deploy**. Full steps are under [Import & test](#import--test).
 
@@ -204,7 +204,7 @@ On 2026-12-22, on an Autotask sandbox with one demo company (`signal: false`, `e
 
 If your CloudRadial keys belong to a company in AutomationAI instead of the runner, open **Find the affected companies** and **Post the notice and record it** and set **Company** on the Settings tab before you publish. This run needed it.
 
-**Known issue:** every broadcast plans "Create the partner-level `@ServiceStatus` token", even when that token exists. The step looks for it under company id 0, and in this run the API listed it under company id 1. The token is set to empty again each time, so don't keep a default message in it.
+**Fixed in 1.1.1:** version 1.1.0 set the partner-level `@ServiceStatus` token to empty on every broadcast, even when it already existed. It looked for that token in the API's list of company tokens, which never includes partner-level ones. Version 1.1.1 reads it directly (`GET /v2/token/ServiceStatus?companyId=0`) and creates it only when the API answers 404. If you kept a default message in that token and ran 1.1.0, check it and enter it again. The new check is covered by the test script and has not yet run in a live broadcast.
 
 ### Not yet proven live
 

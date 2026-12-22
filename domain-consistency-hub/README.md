@@ -107,4 +107,16 @@ Domain names are compared in lowercase without `http(s)://`, `www.`, a path or a
 
 - Mocked strict-mode test of the PowerShell steps: preview writes nothing; with confirm it adds a missing domain, fills blank fields with two PATCH calls, lists a differing value without overwriting it, lists a domain only in CloudRadial, creates the Planner card, writes nothing to CloudRadial when the PSA client isn't found, stops when the agent returns nothing, and stops for an unsupported or missing PSA.
 - Preview run in a test tenant on 2026-12-14 (ConnectWise runner, IT Glue): every step succeeded and nothing was written. The ConnectWise branch ran; the agent matched the client in ConnectWise, found no Domain configuration type, and reported IT Glue as not connected (no IT Glue secret on the runner). The run never paused for approval.
-- Not yet tested: a PSA with domain configuration items, the Autotask and HaloPSA branches, a connected Hudu or IT Glue, and the `confirm: true` writes.
+- Live run on an Autotask sandbox on 2026-12-22, with a demo client, five domain configuration items and `docTool: none`:
+  - **Worked:** the agent matched the client by name and read all five domains with registrar, hosting company and expiry. With `confirm: true`, the missing domain was added to CloudRadial, the different expiry date was listed and left alone, and the Planner card was created.
+  - **Failed: filling in blank details.** All four updates to existing CloudRadial domains were refused with HTTP 400, "The JSON patch document was malformed", and are listed under Failed on the card. See Known issues.
+  - **One of three runs stopped early.** The preview, with `domainConfigType` set to `Domain`, finished. The first confirmed run with the same setting stopped at the agent's 25-turn limit and wrote nothing. The next, with `Domain Registration`, finished. Both names exist in that sandbox, and one run each doesn't show whether the name made the difference.
+- Not yet tested: the HaloPSA branch, a connected Hudu or IT Glue, `overwriteDifferences`, and the PSA ticket note.
+
+## Known issues in 1.0.0
+
+- **Existing CloudRadial domains can't be updated.** `PATCH /v2/domain/{id}` is sent a plain object, and CloudRadial needs a JSON Patch list. This stops both filling in blanks and `overwriteDifferences`. The preview still lists these changes as if they will work. Adding missing domains isn't affected.
+- **The `psa` run input doesn't reach the PSA note.** The last step connects with the `PSA-Type` secret only. Set that secret on the runner before you use `ticketId` or `createTicket`; without it, the note can go to the wrong PSA.
+- **A domain that is only missing from CloudRadial can also be listed as ambiguous.** The agent did this for the domain it was about to add, so the card asked for a review that wasn't needed.
+
+If your CloudRadial keys are saved under a company in AutomationAI instead of on the runner, set **Company** on the "Prepare client" and "Update CloudRadial, card and note" steps.

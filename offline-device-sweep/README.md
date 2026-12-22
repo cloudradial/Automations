@@ -2,6 +2,14 @@
 
 Once a day, every managed device that Datto RMM hasn't seen for too long lands on one PSA ticket per client, servers first, with a suggested first step for each device. Nobody has to sweep the RMM by hand, and a retired laptop or a dead server stops going unnoticed.
 
+## See it in action
+
+| What the run was given | The ticket it opened |
+|---|---|
+| ![Run input: Autotask, the Client Portal queue, one Datto site mapped to a demo company, other test sites left out, preview off](media/01-run-request.png) | ![Result: one ticket opened, listing a desktop last seen 801 days ago with the advice to confirm it is retired and remove it from Datto RMM](media/02-run-result.png) |
+
+This was a live run on an Autotask sandbox with a demo client.
+
 ## What happens
 
 **Once a day, in the background.** The automation checks every client site in Datto RMM and picks out devices that have been offline too long: 7 days for workstations and laptops, 4 hours for servers.
@@ -16,7 +24,7 @@ Once a day, every managed device that Datto RMM hasn't seen for too long lands o
 
 ## What it protects
 
-- **No duplicate tickets.** One open ticket per client, and running it again the same day writes nothing new.
+- **No duplicate tickets.** One open ticket per client, and running it again the same day writes nothing new. It finds its ticket by the title, so keep the `Offline devices:` start: if a person or an AI triage tool renames the ticket, the next run opens a second one.
 - **No guessing.** A Datto site is only ticketed to a PSA client with the same name, or one you map it to. Anything else is listed in the run summary for you to sort out.
 - **Datto RMM is never changed.** The automation only reads from it.
 - **No noise.** Phones, printers and network gear are left out unless you ask for them, and Datto's own placeholder sites are skipped.
@@ -25,7 +33,7 @@ Once a day, every managed device that Datto RMM hasn't seen for too long lands o
 
 Datto RMM, plus ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro or Zendesk.
 
-- **Proven live:** Datto RMM with ConnectWise PSA. The other five PSAs pass the same tests but haven't run against a real account yet, so start with a preview run (step 4 below).
+- **Proven live:** Datto RMM with ConnectWise PSA and Autotask. The other four PSAs pass the same tests but haven't run against a real account yet, so start with a preview run (step 4 below).
 - **Other RMMs:** not supported yet.
 
 ## What you need
@@ -120,7 +128,7 @@ Each device line gives the hostname, type, OS, when it was last seen (date, and 
 
 **How it knows what it already did.** Every internal note it writes ends with a marker for the day, `[offline-device-sweep: 2026-10-16]`, and a plain line, `Offline in this check: CONTOSO-PC01, CONTOSO-SRV01.` The next run compares that line with what is offline now to find newly offline and recovered devices. Don't edit or delete these lines.
 
-**Safe to run again.** A rerun on the same day (an Action Runs **Retry**, or a manual run after the Routine) finds the ticket by its summary and the day's marker, so it never opens a second ticket and never writes the same day's note twice. If you close the ticket, the next run that finds devices offline opens a new one.
+**Safe to run again.** A rerun on the same day (an Action Runs **Retry**, or a manual run after the Routine) finds the ticket by its summary and the day's marker, so it doesn't open a second ticket or write the same day's note twice, as long as the ticket's title still starts with `Offline devices:`. If you close the ticket, the next run that finds devices offline opens a new one.
 
 ## Download & import
 
@@ -229,14 +237,25 @@ On 2026-10-30 the workflow ran in AutomationAI against a real Datto RMM account 
 3. **Rerun.** The same input again returned `success` with `ticketsUnchanged` 1. It found the open ticket and the day's note, and wrote nothing new.
 4. **Ticket redirect.** ConnectWise answered the new ticket and the note with a redirect. The workflow searched for the ticket and read the note back, and sent neither again.
 
-That proves the Datto sign-in body, a readable `lastSeen`, the `Laptop` device type, `online: false`, the placeholder site skip, and the ConnectWise company search, ticket create, open-ticket search and note read.
+On 2026-12-22 it ran on an Autotask sandbox, with `psa: autotask`, one Datto site mapped to a demo company in `companyMap`, and `queue` set by name:
+
+1. **Preview.** One desktop, last seen 801 days earlier, and one ticket to open. Nothing was written.
+2. **Live run.** It opened the ticket in the named queue and added the internal note with the day's marker.
+3. **Rerun after a rename.** An AI triage tool in the sandbox had renamed the ticket before the rerun, so the search for `Offline devices:` found nothing and the rerun opened a second ticket.
+4. **Rerun with the title put back.** `ticketsUnchanged` was 1, and nothing new was written.
+
+**Known issue:** the open ticket is found by its title only. If something in your PSA renames new tickets, exclude tickets that start with `Offline devices:` from it before you schedule this workflow.
+
+The Autotask run also proves the `Desktop` device type.
+
+The ConnectWise run proves the Datto sign-in body, a readable `lastSeen`, the `Laptop` device type, `online: false`, the placeholder site skip, and the ConnectWise company search, ticket create, open-ticket search and note read.
 
 ## Not yet proven live
 
 Everything below passes the strict-mode mock harness, but hasn't been run against a real account yet. The `Unverified` comments in `src/datto.ps1` and `src/find.ps1` predate the live run: the sign-in body, `lastSeen` format, `Laptop` type and placeholder-site skip they mention are now proven (see above), and the rest still apply:
 
 - **Servers.** The test site had no server, so the `Server` and `ESXi Host` types, the `serverOfflineHours` threshold, servers at the top of the ticket and `serverPriority` haven't run live.
-- **Other `deviceType.category` values.** Only `Laptop` has been seen live. The rest are mapped from the names the Datto web UI shows (Desktop, Server, ESXi Host, Printer, Network Device, Mobile), with `deviceClass` as a fallback. A device with no type is skipped and counted in the warnings.
+- **Other `deviceType.category` values.** Only `Laptop` and `Desktop` have been seen live. The rest are mapped from the names the Datto web UI shows (Server, ESXi Host, Printer, Network Device, Mobile), with `deviceClass` as a fallback. A device with no type is skipped and counted in the warnings.
 - **`suspended` and `deleted` on device records.** No suspended or deleted device was in the test. The flags are read when present; if Datto names them differently, those devices would be checked like any other.
 - **Updating an open ticket.** The live test opened a ticket and reran with nothing changed. A note for newly offline or recovered devices, and the "everything recovered" note, haven't run live.
 - **Retry-After.** No `429` came up. Datto doesn't say it sends one; the workflow uses it when present and waits 60 seconds otherwise (Datto's advice). A `403` after repeated 429s means Datto blocked the runner's address for about 5 minutes.
@@ -247,4 +266,4 @@ Everything below passes the strict-mode mock harness, but hasn't been run agains
   - the same-network check assumes a /24, because the audit gives addresses but not masks;
   - the component itself (`datto-component/wake-on-lan.ps1`) has only been checked for its packet and broadcast maths;
   - whether a woken desktop checks in to Datto within `wakeWaitMinutes`.
-- **The other five PSAs.** Ticket create, company search, the open-ticket search (`Find-PsaTickets` with text `Offline devices`) and note reads are proven only on ConnectWise PSA. Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk follow `_shared/psa.ps1` and `_shared/psa-tickets.ps1`; see the `Unverified` list in the [_shared README](https://github.com/cloudradial/Automations/tree/main/_shared#calls-not-yet-proven-live). Kaseya BMS has no ticket text search, so its open tickets are read and matched here.
+- **The other four PSAs.** Ticket create, the open-ticket search (`Find-PsaTickets` with text `Offline devices`) and note reads are proven only on ConnectWise PSA and Autotask. Matching a site to an Autotask company by name wasn't tested, because the live run used `companyMap`. HaloPSA, Kaseya BMS, Syncro and Zendesk follow `_shared/psa.ps1` and `_shared/psa-tickets.ps1`; see the `Unverified` list in the [_shared README](https://github.com/cloudradial/Automations/tree/main/_shared#calls-not-yet-proven-live). Kaseya BMS has no ticket text search, so its open tickets are read and matched here.

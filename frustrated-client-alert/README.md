@@ -4,9 +4,15 @@ Every 15 minutes, new client replies on open tickets are read for tone. When a c
 
 ## See it in action
 
-| What the run was given | The real run |
-|---|---|
-| ![Run input: HaloPSA, the demo company id, a 60-minute lookback and the alert address](media/01-run-request.png) | ![Result: one new client reply scored high ("We are losing customer orders"), a high frustration note added to the demo ticket, and the alert emailed](media/02-run-result.png) |
+**1. AutomationAI reads new client replies and scores how frustrated they sound.**
+
+![The workflow in the AutomationAI designer: Find new client replies, an AI prompt that scores frustration, then Alert on frustrated clients](media/01-designer.png)
+
+**2. The ticket gets a private note saying why, with a next step.**
+
+![The HaloPSA ticket: the client's reply says they are losing customer orders, and the private note above it flags high frustration, quotes them and suggests calling today](media/02-ticket-note.png)
+
+This was a live run on a demo client's ticket in a HaloPSA sandbox. The same run emailed the alert. Other notes and staff names are hidden in the picture.
 
 ## What happens
 

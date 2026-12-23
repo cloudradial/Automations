@@ -4,9 +4,15 @@ Tickets waiting on a client reply get a polite reminder on day 2 and day 4, then
 
 ## See it in action
 
-| The preview | The real run |
-|---|---|
-| ![Preview on HaloPSA: one demo ticket would get its first reminder, one would get the closing notice and close, and one is skipped because the client had replied](media/01-preview.png) | ![Real run on HaloPSA: the demo ticket that waited 8 days is closed, the closing notice is not sent a second time, and the ticket with a client reply is left alone](media/02-run-result.png) |
+**1. AutomationAI finds tickets waiting on a client, sends reminders, and closes the ones that stay quiet.**
+
+![The workflow in the AutomationAI designer: Find tickets in Waiting, Send reminders, Close with notice, then Internal note per action](media/01-designer.png)
+
+**2. After a week with no reply, the client gets a polite closing notice and the ticket closes.**
+
+![The HaloPSA ticket: the closing notice to the client says to reply if they still need help, and the private note above it says the ticket was closed after 8 days](media/02-ticket-closed.png)
+
+These were live runs on a demo client's ticket in a HaloPSA sandbox. The first run sent the notice, and the next one closed the ticket. HaloPSA labels both notes "Private Note", but only the one with the crossed-out eye is hidden from the client. Other notes and staff names are hidden in the picture.
 
 ## What happens
 

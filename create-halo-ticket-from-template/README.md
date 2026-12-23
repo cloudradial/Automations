@@ -4,11 +4,19 @@ When a client submits a request form in your UCP portal, the HaloPSA ticket is c
 
 ## See it in action
 
-| What the run was given | What it did |
-|---|---|
-| ![Run input: a new starter request with 12 answers for a demo client](media/01-run-request.png) | ![Result: Halo ticket 16182 created from the New Starter Request template with 12 custom fields](media/02-run-result.png) |
+**1. A client fills in your request form.**
 
-This was a live run in a HaloPSA sandbox with demo data. The answers were typed in by hand here; in the portal they come from the client's form.
+![The New Starter Request portal form, filled in with a demo starter's name, employee ID, start date and a laptop](media/01-portal-form.png)
+
+**2. AutomationAI creates the Halo ticket from its template.**
+
+![The workflow in the AutomationAI designer: Start, Create the Halo ticket, End](media/02-designer.png)
+
+**3. The answers are in the ticket's own Halo fields.**
+
+![The Additional Fields tab on the Halo ticket, with the first name, last name, employee ID, starting date and cost centre filled in](media/03-halo-ticket.png)
+
+This was a live run in a HaloPSA sandbox with demo data, started by hand with the answers typed in. It filled 12 fields; the picture shows some of them. The form shows the same request but wasn't submitted.
 
 ## What your clients see in the portal
 

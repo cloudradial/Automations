@@ -46,7 +46,7 @@ ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk.
 
 **Once, in AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/psa-hygiene/v1.0.1).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/psa-hygiene/v1.0.2).
 2. Go to **Workflows > Import** and upload it.
 3. Click **Publish**, then **Deploy**.
 4. Save your service manager's email address in the runner's settings, and your own MSP company if you want the archive copy.
@@ -64,17 +64,17 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/psa
 
 ## Technical details
 
-**Marketplace ID:** AAI-00050 | **Type:** Workflow (run weekly by a Routine, or by hand) | **Version:** 1.0.1
+**Marketplace ID:** AAI-00050 | **Type:** Workflow (run weekly by a Routine, or by hand) | **Version:** 1.0.2
 
 Every week, email the service manager the open tickets that have gone quiet, have no contact, or sit in a status that contradicts them, and fill in missing contacts only where the answer is certain and you say so.
 
 ## Files
 
-Each version is published as a release, with `psa-hygiene.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/psa-hygiene/v1.0.1).
+Each version is published as a release, with `psa-hygiene.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/psa-hygiene/v1.0.2).
 
 | What | Link |
 |---|---|
-| Download `psa-hygiene.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/psa-hygiene/v1.0.1) |
+| Download `psa-hygiene.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/psa-hygiene/v1.0.2) |
 | View the current source | [`psa-hygiene.yml`](https://github.com/cloudradial/Automations/blob/main/psa-hygiene/psa-hygiene.yml) |
 | Step sources, build script and test harness | [src/](https://github.com/cloudradial/Automations/tree/main/psa-hygiene/src) |
 | All files in this automation | [psa-hygiene](https://github.com/cloudradial/Automations/tree/main/psa-hygiene) |
@@ -108,7 +108,7 @@ How each PSA answers "who is the primary contact":
 
 ## Download & import
 
-**Download the workflow:** [`psa-hygiene.yml`](https://github.com/cloudradial/Automations/releases/tag/psa-hygiene/v1.0.1)
+**Download the workflow:** [`psa-hygiene.yml`](https://github.com/cloudradial/Automations/releases/tag/psa-hygiene/v1.0.2)
 
 Then in AutomationAI: **Workflows > Import**, upload the `.yml`, add the [required runner secrets](#required-runner-key-vault-secrets), then publish and deploy it to the runner that holds your PSA secrets. **Attach a weekly Routine after import** (the schedule isn't part of the export). Full steps are under [Import & test](#import--test).
 
@@ -163,5 +163,9 @@ To change the steps, edit `src/*.ps1`, then run `node src/build.js` (it pastes i
 The ticket list, contact and set-contact calls come from `_shared/psa-tickets.ps1` and `_shared/psa.ps1`, and the email from `_shared/postmark.ps1`. The PSA calls that haven't been proven by a live run are marked `Unverified` there.
 
 ### Proven live
+
+**Fixed in 1.0.2:** on HaloPSA, tickets with no assignee were never flagged, because HaloPSA stores "Unassigned" as an agent of its own (agent 1). Version 1.0.2 reads that agent as no assignee.
+
+**Proven on a HaloPSA sandbox (2026-12-23, version 1.0.2):** a report-only run for one demo client with `unassigned_hours` 1. It read 12 open tickets and flagged the 8 that had been unassigned for over an hour. Of the other four, three were newer and one had a technician. Version 1.0.1 flagged none.
 
 **Proven on an Autotask sandbox (2026-12-18):** a report-only run for one demo client. It read 7 open tickets, flagged 6 as stale and 6 as open with no assignee, previewed the missing-contact fix (no ticket needed one), and emailed the report through Postmark. Not tried on Autotask: a confirmed contact fix and the CloudRadial archive copy (the runner has no CloudRadial private key). The stills show a placeholder address in place of the real recipient.

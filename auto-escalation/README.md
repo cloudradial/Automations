@@ -54,7 +54,7 @@ ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk.
 
 **In AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/auto-escalation/v1.0.0).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/auto-escalation/v1.0.1).
 2. Go to **Workflows > Import** and upload it.
 3. Add your escalation map (which queue moves up to which) and your dispatcher's email address to the runner settings. Without the map, tickets are only noted, never moved.
 4. Click **Publish**, then **Deploy**.
@@ -75,16 +75,16 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/aut
 
 ## Technical details
 
-**Marketplace ID:** AAI-00062 | **Type:** Workflow (PowerShell steps, no AI), run every 15 minutes by a Routine | **Version:** 1.0.0
+**Marketplace ID:** AAI-00062 | **Type:** Workflow (PowerShell steps, no AI), run every 15 minutes by a Routine | **Version:** 1.0.1
 
 ## Files
 
-Each version is published as a release, with this automation's `.yml` file(s) attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/auto-escalation/v1.0.0).
+Each version is published as a release, with this automation's `.yml` file(s) attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/auto-escalation/v1.0.1).
 
 | What | Link |
 |---|---|
 | View `auto-escalation.yml` | [GitHub](https://github.com/cloudradial/Automations/blob/main/auto-escalation/auto-escalation.yml) |
-| Download `auto-escalation.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/auto-escalation/v1.0.0) |
+| Download `auto-escalation.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/auto-escalation/v1.0.1) |
 | Step sources, build script and test harness | [src/](https://github.com/cloudradial/Automations/tree/main/auto-escalation/src) |
 | Shared PSA and Postmark code | [`_shared/psa.ps1`, `psa-tickets.ps1` and `postmark.ps1`](https://github.com/cloudradial/Automations/tree/main/_shared) |
 | All files in this automation | [auto-escalation](https://github.com/cloudradial/Automations/tree/main/auto-escalation) |
@@ -164,7 +164,7 @@ A CloudRadial service-request form lets a user enter their **Ticket #** and a **
 
 ## Download & import
 
-**Download the workflow:** [`auto-escalation.yml`](https://github.com/cloudradial/Automations/releases/tag/auto-escalation/v1.0.0)
+**Download the workflow:** [`auto-escalation.yml`](https://github.com/cloudradial/Automations/releases/tag/auto-escalation/v1.0.1)
 
 Then in AutomationAI: **Workflows → Import**, upload the `.yml`, add the [required secrets](#required-runner-key-vault-secrets) to the runner, **Publish**, **Deploy**, run a preview, then attach a **Routine** every 15 minutes. Full steps are under [Import & test](#import--test).
 
@@ -184,6 +184,8 @@ By name only. Use the same names as the catalog extensions, so one set serves bo
 | `Postmark-ServerToken`, `Postmark-FromEmail` | The dispatcher email (the same secrets as the Postmark extension and [Deliver Result](../deliver-result/)). `Postmark-FromEmail` must be a verified Postmark sender. Optional: `Postmark-ApiUrl`. |
 | `Dispatcher-Email` (optional) | Who gets the email when the run has no `dispatcher_email` input. A Routine sends no input, so set this for the schedule. |
 | `AutoEscalation-Map` (optional) | The escalation map as JSON, used when the run has no `escalation_map` input. Set this for the schedule, or nothing is ever moved (tickets are only noted). |
+
+**Fixed in 1.0.1:** on HaloPSA, a recently updated ticket with no assignee was treated as being worked on, because HaloPSA stores "Unassigned" as an agent of its own (agent 1). Version 1.0.1 reads that agent as no assignee. Tested with mocked HaloPSA replies, not on a live tenant.
 
 **PSA permissions:** the API user reads service tickets and their notes, updates the ticket's board, queue, team or group and its assignee, and adds internal notes. On ConnectWise it also reads service boards, their statuses and their teams (Inquire access under System > Table Setup) so a move lands on a valid status and team. A missing permission shows up as a plain sentence, for example "ConnectWise refused the change (HTTP 403). Give the API user permission to update service tickets."
 

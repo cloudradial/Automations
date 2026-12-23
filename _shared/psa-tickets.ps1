@@ -89,7 +89,7 @@ function ConvertTo-PsaTicketRow {
                 closedByStatus = (((Get-PsaProp $t 'hasbeenclosed') -eq $true) -or $sname -match '(?i)\b(closed|resolved|completed?|cancell?ed)\b' -or [bool]$AssumeClosed)
                 companyId = (Get-PsaProp $t 'client_id'); companyName = (Get-PsaProp $t 'client_name')
                 contactId = (Get-PsaProp $t 'user_id'); contactName = (Get-PsaProp $t 'user_name'); contactEmail = (Get-PsaFirst $t @('user_email', 'emailaddress'))
-                assigneeId = (Get-PsaProp $t 'agent_id'); assigneeName = (Get-PsaProp $t 'agent_name'); queueId = (Get-PsaProp $t 'team_id'); queueName = (Get-PsaProp $t 'team'); priority = $plabel
+                assigneeId = (Get-PsaHaloAssignee (Get-PsaProp $t 'agent_id') (Get-PsaProp $t 'agent_name')); assigneeName = (Get-PsaProp $t 'agent_name'); queueId = (Get-PsaProp $t 'team_id'); queueName = (Get-PsaProp $t 'team'); priority = $plabel
                 created = (Get-PsaProp $t 'dateoccurred'); updated = $upd; closed = $cl; ticketType = (Get-PsaProp $t 'tickettype_id')
                 configIds = @(Get-PsaProp $t 'assets' | Where-Object { $null -ne $_ } | ForEach-Object { Get-PsaProp $_ 'id' }) }
         }

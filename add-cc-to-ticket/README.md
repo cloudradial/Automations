@@ -4,9 +4,23 @@ In your UCP portal, clients can copy a coworker on a ticket's email updates them
 
 ## See it in action
 
-| What the run was given | The run result |
-|---|---|
-| ![Run input: a demo ConnectWise ticket, a demo address to add, technician_run and notify_cc set to false](media/01-run-request.png) | ![Run result: the address added to the ticket's CC list, the internal note written and no email sent](media/02-run-result.png) |
+**1. Someone asks for a coworker to be copied on a ticket.**
+
+![The Add User to an Existing Ticket portal form, filled in with ticket number 113868 and the coworker's email address](media/01-portal-form.png)
+
+**2. AutomationAI checks the request and updates the ticket.**
+
+![The Add CC to Ticket workflow in the AutomationAI designer: one PowerShell step, Add CC to ticket](media/02-designer.png)
+
+**3. The coworker is on the ticket's Cc list.**
+
+![The ticket's Send Notes as Email section in ConnectWise, with Cc ticked and office.manager@meridian.example added](media/03-ticket-cc.png)
+
+**4. An internal note records who asked.**
+
+![The internal note on the ticket: added office.manager@meridian.example to the email CC list at the request of a technician](media/04-internal-note.png)
+
+This was a live run on a demo client's ticket in a ConnectWise sandbox. A technician started it by hand with the email to the coworker turned off, which is why the note says "technician". The form shows the same request but wasn't submitted.
 
 ## What your clients see in the portal
 

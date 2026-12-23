@@ -4,9 +4,23 @@ When a client asks for something that needs both work and a purchase, like a new
 
 ## See it in action
 
-| What the run was given | The real run |
-|---|---|
-| ![Run input: an Add a New User request for a demo person at a demo company, needing a laptop with a dock and a Microsoft 365 licence](media/01-run-request.png) | ![Result: success, the knowledge standards the AI applied, and a service ticket and a linked quote ticket created in ConnectWise](media/02-run-result.png) |
+**1. Your client fills in one request form.**
+
+![The first page of the Add a New User portal form, filled in for Sam Example, a bookkeeper in Finance starting January 11, 2027](media/01-portal-form.png)
+
+**2. AutomationAI works out what needs doing and what needs buying.**
+
+![The Split Request workflow in the AutomationAI designer: an AI agent classifies the request, then a PowerShell step splits it into service and quote tickets](media/02-designer.png)
+
+**3. Your technicians get a service ticket for the work.**
+
+![The service ticket in ConnectWise: who is starting and when, then the work requested, including the account, access, laptop, docking station and Microsoft 365 licence](media/03-service-ticket.png)
+
+**4. Your sales team gets a linked quote ticket for the purchase.**
+
+![The quote ticket in ConnectWise: what is needed, by when, the laptop, docking station and Microsoft 365 licence as line items, and a link to the service ticket](media/04-quote-ticket.png)
+
+This was a live run for a demo client in a ConnectWise sandbox, started by hand. The form shows the same request but wasn't submitted.
 
 ## What your clients see in the portal
 
@@ -188,7 +202,7 @@ Run it once from the designer (**Test draft**) against a test company. It create
 
 ## Tested live (ConnectWise sandbox, 2026-12-21)
 
-One **Test draft** run against a demo client, with the three knowledge documents attached to the classifier. Knowledge recall worked: every rule in the result came from the documents (`standardsSource: knowledge`, confidence 0.92). It created the service ticket and the linked quote ticket, each with its internal note. The sandbox board has no priority named "Priority 3 - Standard Response", so ConnectWise refused it and the workflow created the ticket without a priority and said so in `warnings`, as designed. Set your service-ticket priority rule to a name your board has. The board names in the still are redacted.
+One **Test draft** run against a demo client, with the three knowledge documents attached to the classifier. Knowledge recall worked: every rule in the result came from the documents (`standardsSource: knowledge`, confidence 0.92). It created the service ticket and the linked quote ticket, each with its internal note. The sandbox board has no priority named "Priority 3 - Standard Response", so ConnectWise refused it and the workflow created the ticket without a priority and said so in `warnings`, as designed. Set your service-ticket priority rule to a name your board has.
 
 ## Tested (strict-mode harness, 2026-10-14)
 

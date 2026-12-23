@@ -4,11 +4,19 @@ A simple portal form for choosing how new tickets are triaged: which board they 
 
 ## See it in action
 
-![A run checks the board and priority in ConnectWise, saves the settings for one demo client and notes the request ticket](media/demo.gif)
+**1. Your team picks the triage rules on one form.**
 
-| The run result |
-|---|
-| ![Run result: saved for Meridian Consulting (Demo Co.), board Test Board, priority Priority 3 - Normal Response, AI Type/Subtype on, internal note on, ticket noted](media/01-run-result.png) |
+![The Ticket Triage Settings portal form, with a board and priority chosen, AI Type and Subtype set to Yes and the internal note set to Yes](media/01-portal-form.png)
+
+**2. AutomationAI checks the choices against ConnectWise and saves them.**
+
+![The Ticket Triage: Save Settings workflow in the AutomationAI designer: one PowerShell step, Check and save the triage settings](media/02-designer.png)
+
+**3. The request ticket says what was saved.**
+
+![The internal note on the ticket: saved for Meridian Consulting (Demo Co.), board Test Board, priority Priority 3 - Normal Response, AI Type/Subtype on, internal note on](media/03-ticket-note.png)
+
+This was a live run for a demo client in a ConnectWise sandbox, started by hand. The form wasn't submitted, and it lists a demo portal's sample boards and priorities, so its choices differ from the ones in the note. List your own ConnectWise board and priority names on the form. The logo and tagline are placeholders.
 
 ## What your clients see in the portal
 

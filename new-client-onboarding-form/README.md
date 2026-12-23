@@ -4,9 +4,24 @@ Fill in one portal form with the client's name, email domain and primary contact
 
 ## See it in action
 
-| What the run was given | The preview |
+**1. Your team fills in one form.**
+
+![The Onboard a New Client portal form, filled in with a demo client's name, email domain, and primary contact name and email](media/01-portal-form.png)
+
+**2. AutomationAI sets the client up, step by step.**
+
+![The New Client Onboarding workflow in the AutomationAI designer: read inputs, check CloudRadial and the PSA, preview the Microsoft 365 baseline, create the company, set up the portal, create the Datto RMM site, add to the All group, and report back](media/02-designer.png)
+
+**3. You see the plan before anything is created.** For the client on the form, the preview listed:
+
+| Where | What it would do |
 |---|---|
-| ![Run input: HaloPSA, a demo client name, its email domain and its primary contact, with confirm set to false](media/01-run-request.png) | ![Preview: would create the CloudRadial company linked to the HaloPSA client, add the domain, create the Datto RMM site and add the company to the All group](media/02-run-result.png) |
+| CloudRadial | Create the company Lakeside Dental (demo) and link it to its HaloPSA client |
+| CloudRadial | Add the email domain lakesidedental.example |
+| Datto RMM | Create the Lakeside Dental (demo) site, or reuse it if it's already there |
+| Company group | Add the company to **All**, so it gets your standard packages |
+
+This was a preview on a HaloPSA sandbox, started by hand, so nothing was created. The form wasn't submitted. Its introduction mentions ConnectWise because the demo portal uses it. The logo and tagline are placeholders. The workflow is one flow, shown here in two rows.
 
 ## What your clients see in the portal
 

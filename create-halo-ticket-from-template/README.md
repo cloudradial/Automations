@@ -2,6 +2,14 @@
 
 When a client submits a request form in your UCP portal, the HaloPSA ticket is created exactly as its Halo ticket template would create it, with every answer in its Halo custom field. Halo's mandatory fields no longer reject the request.
 
+## See it in action
+
+| What the run was given | What it did |
+|---|---|
+| ![Run input: a new starter request with 12 answers for a demo client](media/01-run-request.png) | ![Result: Halo ticket 16182 created from the New Starter Request template with 12 custom fields](media/02-run-result.png) |
+
+This was a live run in a HaloPSA sandbox with demo data. The answers were typed in by hand here; in the portal they come from the client's form.
+
 ## What your clients see in the portal
 
 **The request form they already use.** The client fills in a form, for example a New Starter Request, and submits it.
@@ -142,9 +150,11 @@ None.
 - **The mandatory-field case.** An earlier submission (run 4a95bf16) was rejected by Halo with "Justification is mandatory", the case described under Map the answers. The run failed with Halo's message and created nothing.
 - **A manual run** (run 4cce7131, 2026-10-19) created Halo ticket 14743 with every custom field filled.
 
+- **A second manual run (2026-12-23)** created Halo ticket 16182 from the "New Starter Request" template with 12 custom fields and no warnings. The ticket type, reporter, text answers, date and Cost Centre list value were read back on the ticket in Halo. The preview before it named five fields Halo marks required that had no answer yet.
+
 ### Not yet proven live
 
-- **Each value type, checked field by field in Halo.** The ticket was accepted, but list values (the option id, and several ids joined with commas) and checkboxes (`true`/`false`) haven't each been checked on the Halo ticket.
+- **Each value type, checked field by field in Halo.** The ticket was accepted, but list values (the option id, and several ids joined with commas) and checkboxes (`true`/`false`) haven't each been checked on the Halo ticket. One single-choice list (Cost Centre) has. In the 2026-12-23 run the other list answers (hardware, shared drive, access type, administrator rights) weren't shown on Halo's Additional Fields tab, where the hardware question was unticked.
 - **Fields Halo marks required that the form didn't answer.** Run 6ef747e7 warned about three (Access Type, Shared File Path, Administrator Rights Justification). This Halo didn't enforce them; one that does will reject the ticket and name the field.
 - **A reporter email with no single Halo user** under the client files the ticket under Halo's general user (seen in run 6ef747e7). Add the user in Halo if the ticket should be reported by them.
 - **The AutomationAI Action payload** shape is CloudRadial's form JSON, as proven by run 6ef747e7. A flat body works too.

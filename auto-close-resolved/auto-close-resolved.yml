@@ -2624,6 +2624,16 @@ definition:
 
           $null = Connect-Psa $psa
           $psaName = $PsaState.Names[$psa]
+          # These PSAs hand out status ids. A resolved status given as a number is turned into its name, because ticket rows
+          # carry the name. A resolved status that is already the closing status stops the run before any client is written to.
+          if ($psa -in @('autotask', 'halopsa', 'kaseyabms')) {
+              $resolved = [string](Get-PsaStatusName $resolved)
+              $closeId = ''
+              if ($closeStatus) { $closeId = [string](Get-PsaStatusId $closeStatus) }
+              elseif ($psa -eq 'halopsa') { $closeId = [string](Get-PsaSecret 'Halo-ClosedStatusId'); if (-not $closeId) { $closeId = '9' } }
+              elseif ($psa -eq 'kaseyabms') { $closeId = [string](Get-PsaSecret 'KaseyaBMS-ClosedStatusId') }
+              if ($closeId -and $closeId -eq [string](Get-PsaStatusId $resolved)) { throw "In $psaName, '$resolved' is already the closed status, so there is nothing to close. Set resolved_status_name to the status your team uses for fixed tickets waiting to be closed." }
+          }
 
           $companyId = ''; $companyName = ''
           if ($companyIn) {

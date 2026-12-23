@@ -60,6 +60,8 @@ $global:Assigned = $false
 $global:Counts = @{ '101' = 10; '102' = 4; '103' = 7; '104' = 30; '105' = 0 }
 $global:LastDates = @{ '101' = '2026-09-29T10:00:00Z'; '102' = '2026-09-30T10:00:00Z'; '103' = '2026-09-20T10:00:00Z'; '104' = '2026-09-01T10:00:00Z' }
 $global:FailAssign = $false
+# Live shape: an unassigned HaloPSA ticket has agent_id 1, an agent named Unassigned, and no agent_name.
+$global:HaloNone = 1; $global:HaloAgentOne = 'Unassigned'
 $global:NodeIn = $null; $global:NodeOut = $null
 $env:RUNNER_KV_NAME = 'kv'
 $mockSecrets = @{
@@ -103,7 +105,8 @@ function Invoke-RestMethod { param($Method = 'GET', $Uri, $Headers, $Body, $Cont
         '^https://at\.test/atservicesrest/v1\.0/Tickets/query/count' { if ($u -notmatch '"noteq","field":"status","value":19') { throw 'complete statuses not excluded' }; return J @{ queryCount = $global:Counts[(Get-UserFromQuery $u)] } }
         '^https://at\.test/atservicesrest/v1\.0/Tickets/query\?' { $id = Get-UserFromQuery $u; if ($global:LastDates.ContainsKey($id)) { return J @{ items = @((J @{ id = 7; createDate = '2026-01-01T00:00:00Z' }), (J @{ id = 9; createDate = $global:LastDates[$id] })) } }; return J @{ items = @() } }
         # HaloPSA
-        '^https://halo\.test/api/Tickets/12345' { return J @{ id = 12345; summary = 'New VPN tunnel to Leeds'; details = "<p>$desc</p>"; agent_id = $(if ($a) { 101 } else { 0 }); client_id = 5; status_id = 1 } }
+        '^https://halo\.test/api/Tickets/12345' { return J @{ id = 12345; summary = 'New VPN tunnel to Leeds'; details = "<p>$desc</p>"; agent_id = $(if ($a) { 101 } else { $global:HaloNone }); client_id = 5; status_id = 1 } }
+        '^https://halo\.test/api/Agent/1$' { if ($global:HaloAgentOne -eq 'refused') { throw 'HTTP 403: mock' }; return J @{ id = 1; name = $global:HaloAgentOne } }
         '^https://halo\.test/api/Tickets\?.*order=' { $id = Get-UserFromQuery $u; return J @{ record_count = 1; tickets = @(if ($global:LastDates.ContainsKey($id)) { J @{ dateoccurred = $global:LastDates[$id] } }) } }
         '^https://halo\.test/api/Tickets\?' { return J @{ record_count = $global:Counts[(Get-UserFromQuery $u)]; tickets = @() } }
         # Kaseya BMS
@@ -317,6 +320,12 @@ Write-Host 'Prepare output for the classifier'
 $x = Invoke-Routing @{ ticketId = '12345' }
 Check 'skill list has 3 skills, no Role only' (@($x.prep.skillList -split "`n").Count -eq 3 -and $x.prep.skillList -notmatch 'Role only') $x.prep.skillList
 Check 'skill list carries roles' ($x.prep.skillList -match 'Network Firewall Fortinet: FortiGate policy, VPN and SD-WAN changes \[roles: Tickets, Install\]') $x.prep.skillList
+foreach ($c in @(@(1, 'Unassigned', $true), @(1, 'refused', $true), @(0, 'Unassigned', $true), @(1, 'Lee, Jordan', $false))) {
+    $global:HaloNone = $c[0]; $global:HaloAgentOne = $c[1]
+    $x = Invoke-Routing @{ ticketId = '12345' } -Psa halopsa
+    Check "halo agent $($c[0]) named $($c[1]): $(if ($c[2]) { 'routed as unassigned' } else { 'left alone as assigned' })" (($x.prep.status -ne 'rejected') -eq $c[2]) "$($x.prep.status) $($x.prep.message)"
+}
+$global:HaloNone = 1; $global:HaloAgentOne = 'Unassigned'
 Check 'halo html stripped' ((Invoke-Routing @{ ticketId = '12345' } -Psa halopsa).prep.description -notmatch '<p>')
 
 Write-Host 'Test-RoutingTable.ps1 (generated from the same parser)'

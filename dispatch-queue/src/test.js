@@ -115,6 +115,7 @@ for (const key of ['connectwise', 'autotask', 'halo']) {
   for (const l of lines) {
     if (key === 'connectwise') ok(/fields `[^`]+`/.test(l) && /conditions `/.test(l), `connectwise ticket read names fields and conditions: ${l.slice(0, 60)}`);
     if (key === 'autotask') ok(/"IncludeFields":\[/.test(l) && /"MaxRecords":\d+/.test(l) && /"filter":\[/.test(l), `autotask ticket read names IncludeFields, MaxRecords and a filter: ${l.slice(0, 60)}`);
+    if (key === 'halo' && /Keep only tickets/.test(l)) ok(/agentId 1 /.test(l) && !/agentId 0,/.test(l) && /agent_id is 1, 0 or empty/.test(l), 'halo unassigned read asks for agent 1 (Unassigned)');
     if (key === 'halo') ok(/pageinate true/.test(l) && /page_size \d+/.test(l) && !/page_size ([2-9]\d{2}|\d{4,})/.test(l), `halo ticket read is paged small: ${l.slice(0, 60)}`);
   }
   const people = sp.split('\n').filter((l) => /^- (cw_query_members|at_query_resources|halo_query_agents)\b/.test(l.trim()));

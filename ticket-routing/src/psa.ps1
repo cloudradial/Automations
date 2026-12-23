@@ -106,6 +106,11 @@ function Get-PsaTicket {
         'halopsa' {
             $t = Invoke-Psa GET "/Tickets/$($Id)?includedetails=true"
             $a = Get-Prop $t 'agent_id'
+            # HaloPSA stores "Unassigned" as an agent of its own (id 1) and leaves its name off the ticket, so look
+            # the name up. If the lookup fails, agent 1 is taken as Unassigned.
+            $an = ([string](Get-Prop $t 'agent_name')).Trim()
+            if (-not $an -and [string]$a -eq '1') { $an = 'Unassigned'; try { $n1 = ([string](Get-Prop (Invoke-Psa GET '/Agent/1') 'name')).Trim(); if ($n1) { $an = $n1 } } catch { } }
+            if ($an -eq 'Unassigned' -or [string]$a -eq '-1') { $a = '' }
             return @{ id = $Id; summary = [string](Get-Prop $t 'summary'); description = [string](Get-Prop $t 'details'); companyId = [string](Get-Prop $t 'client_id'); status = [string](Get-Prop $t 'status_id'); assigneeId = $(if (Test-Blank $a) { '' } else { [string]$a }); assigneeIds = @(); raw = $t }
         }
         'kaseyabms' {

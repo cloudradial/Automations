@@ -67,7 +67,7 @@ See the [technical details](https://github.com/cloudradial/Automations/tree/main
 
 ## Technical details
 
-**Marketplace ID:** AAI-00079 | **Type:** Pulsar (custom agent per PSA, plus a goal workflow) | **Version:** 1.0.3
+**Marketplace ID:** AAI-00079 | **Type:** Pulsar (custom agent per PSA, plus a goal workflow) | **Version:** 1.0.4
 
 ## Files
 
@@ -103,7 +103,7 @@ A Pulsar check-in **looks** (read tools run for real), **proposes** (every write
 
 | | ConnectWise PSA (`connectwise-manage`) | Autotask (`autotask-psa`) | HaloPSA (`halo-psa`) |
 |---|---|---|---|
-| Unassigned tickets | `cw_query_tickets`: `closedFlag = false AND owner/id = null`, entered in the last 2, then 7, then 14 days; fields `id,summary,board/name,status/name,priority/name,company/name,owner/identifier,resources,dateEntered,requiredDate`; first 30; skips tickets with resources | `at_query_tickets`: status not Complete, `assignedResourceID` not set, created in the last 2, 7, then 14 days; `MaxRecords` 30; `IncludeFields` id, ticketNumber, title, companyID, queueID, priority, status, createDate, dueDateTime, assignedResourceID | `halo_query_tickets`: `open_only`, `agentId` 0, last 2, 7, then 14 days, `pageinate` with `page_size` 30; keeps `agent_id` 0 or empty |
+| Unassigned tickets | `cw_query_tickets`: `closedFlag = false AND owner/id = null`, entered in the last 2, then 7, then 14 days; fields `id,summary,board/name,status/name,priority/name,company/name,owner/identifier,resources,dateEntered,requiredDate`; first 30; skips tickets with resources | `at_query_tickets`: status not Complete, `assignedResourceID` not set, created in the last 2, 7, then 14 days; `MaxRecords` 30; `IncludeFields` id, ticketNumber, title, companyID, queueID, priority, status, createDate, dueDateTime, assignedResourceID | `halo_query_tickets`: `open_only`, `agentId` 1 (HaloPSA's own "Unassigned" agent), last 2, 7, then 14 days, `pageinate` with `page_size` 30; keeps `agent_id` 1, 0 or empty |
 | Technicians | `cw_query_members`: active, filtered to the Dispatch Team identifiers or emails | `at_query_resources`: active, filtered to the Dispatch Team emails; `IncludeFields` id, firstName, lastName, userName, email, isActive; `at_query_resource_roles` with `IncludeFields` | `halo_query_agents`: searched by each Dispatch Team name |
 | Load | `cw_query_tickets` open, `owner/identifier in (...)`, fields `id,owner/identifier` | `at_query_tickets` open, `assignedResourceID in (...)`, `IncludeFields` id, assignedResourceID | `halo_query_tickets` per agent, `page_size` 1, read `record_count` |
 | Labels | priority name on the ticket | `at_get_ticket_field_values` | `halo_query_priorities` |
@@ -136,9 +136,13 @@ The 1.0.1 retest on 2026-11-16 (the same check-in on gpt-5.5, gpt-5.4-mini and g
 
 - **2026-11-16, ConnectWise staging (1.0.0):** the goal workflow without a Dispatch Team asked who dispatches; a Pulsar trial check-in read all three documents in its notes folder and proposed 4 assignments (the cap set in the test Dispatch Rules). The no-team run didn't list the top 5 tickets; 1.0.1 fixes that.
 
+- **2026-12-23, HaloPSA sandbox (1.0.4, the ticket search only):** the same search sent straight to the HaloPSA API. `agent_id` 0, which 1.0.3 used, found no tickets. `agent_id` 1 found 25 from the last day, all unassigned.
+
+**Fixed in 1.0.4:** the HaloPSA agent never found an unassigned ticket, because HaloPSA stores "Unassigned" as an agent of its own (agent 1).
+
 ### Not yet proven live
 
-1.0.2's reads, the Autotask and Halo agents, and the Halo `agentId` 0 filter for unassigned tickets.
+1.0.2's reads, and full check-ins by the Autotask and Halo agents.
 
 ## Build and test
 

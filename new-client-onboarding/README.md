@@ -23,7 +23,7 @@ Your team runs it by hand for each new client, with the client's name and email 
 
 CloudRadial, and ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro or Zendesk. Microsoft 365 is optional.
 
-- **Not yet run against a real PSA and tenant.** Try it on a test client first.
+- **Proven live:** CloudRadial with HaloPSA. The other PSAs and the Microsoft 365 baseline haven't been run live yet, so try it on a test client first.
 - **Some things stay in the portal:** linking the company to its Microsoft 365 tenant, the RMM agent and portal branding have no API. They're on the checklist.
 - **For a form your clients or sales team fill in,** use [Onboard a New Client from One Form](https://github.com/cloudradial/Automations/tree/main/new-client-onboarding-form) instead.
 
@@ -100,7 +100,7 @@ If a confirm run stops after creating the company, the message tells you to run 
 
 **Safe to retry.** A ServiceAI **Retry** (or a rerun with `company_id`) reuses the open onboarding ticket instead of opening a second one. The internal note goes through the shared `Add-PsaNote -Marker` and ends with `[new-client-onboarding: <ticket id> <note hash>]`, where the hash is the first 8 hex characters of the note's SHA-256. A rerun with the same outcome adds no second note; a rerun that finished more of the work adds its new note. The marker holds no name or domain. Every note is internal: the workflow writes no client-visible note (`public_note` is only returned in the output).
 
-**Renamed tickets (1.0.1):** when no open ticket has that summary, the workflow checks the newest 100 open tickets of this PSA company for the description it wrote, then for a note that holds both its marker and the client's name. If some tickets couldn't be checked, `warnings` says so and a new ticket is opened. Version 1.0.0 only checked the summary, so a rerun opened a second ticket when a person, or a tool like ServiceAI, had renamed the first. This has been tested offline only, not run live.
+**Renamed tickets (1.0.1):** when no open ticket has that summary, the workflow checks the newest 100 open tickets of this PSA company for the description it wrote, then for a note that holds both its marker and the client's name. If some tickets couldn't be checked, `warnings` says so and a new ticket is opened. Version 1.0.0 only checked the summary, so a rerun opened a second ticket when a person, or a tool like ServiceAI, had renamed the first. This is proven live on HaloPSA (see [Proven live](#proven-live)).
 
 ### What the CloudRadial API can and can't set
 
@@ -218,5 +218,20 @@ Default checklist:
 2. Run it by hand with the first step's Test Input, changing `company_name` and `primary_domain` to a test client that exists in your PSA. Leave `confirm` false. Check the message lists the planned changes and the `m365` output shows the tenant you expect. Nothing is written.
 3. Run again with `confirm` true. Check the new company in CloudRadial (name, PSA link, domain, group), the ticket and its checklist in the PSA, the internal note, and the "Microsoft 365 security baseline (preview)" item in the company's Onboarding report archive. Confirm that no group or policy was created in the client's tenant.
 4. Run the same input again: it should be rejected because the company now exists.
+
+## Proven live
+
+On 2026-12-23 version 1.0.1 ran against a HaloPSA sandbox and a demo CloudRadial portal, for a demo client that already existed in HaloPSA, with `include_m365` set to `false`:
+
+1. **Preview.** It found the client in HaloPSA by name and listed three changes: create the company, add its domain and open the ticket. Nothing was written.
+2. **Client already in CloudRadial.** A preview for a client that was already there was rejected, with that company's number in the message.
+3. **Live run.** It created the CloudRadial company, linked it to the HaloPSA client, added the domain as the default, opened one ticket with the 10 checklist items and added the internal note.
+4. **Rerun after a rename.** An AI triage tool in the sandbox had renamed the ticket, and it was now a project task with another team. A rerun with `company_id`, and no `ticket_id`, still found it. It added one internal note and opened no second ticket.
+
+**Not yet proven live:**
+
+- The other PSAs, including creating the company, contact and agreement in ConnectWise.
+- The Microsoft 365 baseline and its report in the Report Archives.
+- Adding the company to a `company_group`, a custom `checklist` and `ticket_queue`.
 
 To change the steps, edit `src/*.ps1`, then run `node src/build.js` (it pastes in the shared libraries) and `pwsh -NoProfile -File src/test.ps1`. Never edit the `.yml` by hand. `build.js` also writes [Set Up a Prospect in the Portal](../prospect-portal-setup/prospect-portal-setup.yml) from the same steps, with `steps` defaulting to `portal,landcards`, so a change here reaches both.

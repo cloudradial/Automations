@@ -4,11 +4,19 @@ Before a prospect signs, give them their own CloudRadial portal company with a s
 
 ## See it in action
 
-![A run creates the prospect's company, adds their domain and puts four recommended cards on their Planner](media/demo.gif)
+**1. AutomationAI sets up the prospect's portal company.**
 
-| What the prospect sees in their Planner | The run result |
-|---|---|
-| ![Four recommended cards on the prospect's Planner board: Portal access, Microsoft 365 security baseline, Email security review and Managed Services proposal](media/01-prospect-planner.png) | ![Run result: success, the company was found and the four prospect Planner cards were added](media/02-run-result.png) |
+![The workflow in the AutomationAI designer: Read inputs, Check CloudRadial and the PSA, Microsoft 365 baseline preview, then Create the company and open the ticket](media/02-designer.png)
+
+**2. Your recommendations are waiting in the prospect's Planner.**
+
+![Four recommended cards on the prospect's Planner board: Portal access, Microsoft 365 security baseline, Email security review and Managed Services proposal](media/01-prospect-planner.png)
+
+**3. Optional: your team gets an onboarding checklist ticket.** This step is off unless you turn it on.
+
+![The HaloPSA ticket: a ten-item onboarding checklist, from confirming the signed agreement to the 30-day check-in](media/03-checklist-ticket.png)
+
+These were live runs with two demo prospects. The ticket is from a HaloPSA sandbox, with the ticket step turned on. Other notes and staff names are hidden in that picture.
 
 ## What your prospect sees in the portal
 

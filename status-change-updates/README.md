@@ -4,9 +4,15 @@ Every time a ticket moves to a status your client should know about, the request
 
 ## See it in action
 
-| What the run was given | The run result |
-|---|---|
-| ![Run input: a demo ConnectWise ticket moving from New to Waiting on Client](media/01-run-request.png) | ![Run result: the AI-written update for the requester, posted as a public note on the ticket](media/02-run-result.png) |
+**1. A ticket's status changes, and AutomationAI writes the update.**
+
+![The workflow in the AutomationAI designer: Detect the status change, an AI prompt that writes the update, then Post the update to the requester](media/01-designer.png)
+
+**2. The requester sees what it means in plain language.** This ticket moved from New to Waiting on Client.
+
+![The public note on the ConnectWise ticket: it's waiting for the client's input about Outlook closing, and asks them to reply with details](media/02-public-note.png)
+
+This was a live run on a demo client's ticket in a ConnectWise sandbox, started by hand with the old and new status. Other notes and the author's name are hidden in the picture.
 
 ## What happens
 

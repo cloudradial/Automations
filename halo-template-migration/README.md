@@ -4,11 +4,19 @@ Turn every HaloPSA ticket template into a CloudRadial request form that raises t
 
 ## See it in action
 
-| What the run was given | What it did |
-|---|---|
-| ![Run input: two Halo templates to move into one demo company, confirmed](media/01-run-request.png) | ![Result: two request forms created with 20 questions](media/02-run-result.png) |
+**1. AutomationAI reads your Halo templates, drafts a form for each one, and creates them.**
 
-This was a live run with demo data: two templates from a HaloPSA sandbox became two request forms, 20 questions in all, in a demo company's CloudRadial portal.
+![The workflow in the AutomationAI designer: Read the Halo templates, an AI prompt that drafts the forms, then Create the forms](media/01-designer.png)
+
+**2. Your New Starter Request template is now a portal form.**
+
+![The New Starter Request form in the client portal, asking for first name, last name, employee ID, start date and computer type](media/02-new-starter-form.png)
+
+**3. So is your Folder Access Request template.**
+
+![The Folder Access Request form in the client portal, asking for the access details, why it's needed and anything else](media/03-folder-access-form.png)
+
+This was a live run with demo data: two templates from a HaloPSA sandbox became two request forms, 20 questions in all, in a demo company's CloudRadial portal. The first picture shows the top of a longer form.
 
 ## What happens
 

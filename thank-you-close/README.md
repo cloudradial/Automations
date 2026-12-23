@@ -4,9 +4,15 @@ When a client replies "thanks, that worked" to a Resolved or waiting-on-client t
 
 ## See it in action
 
-| What the run was given | The real run |
-|---|---|
-| ![Run input: HaloPSA, the tenant's own status names (With User, End-User Responded) and no minimum age](media/01-run-request.png) | ![Result: the demo ticket whose client wrote "Thanks, that worked!" closed, and a second demo ticket left for a technician because its reply also says "again"](media/02-run-result.png) |
+**1. AutomationAI checks tickets that are waiting on the client.**
+
+![The workflow in the AutomationAI designer: Start, Close tickets the client thanked us for, End](media/01-designer.png)
+
+**2. The client says thanks, and the ticket closes with a note quoting them.**
+
+![The HaloPSA ticket: the client wrote "Thanks, that worked!", and the private note above it says the ticket was closed because nothing else was asked](media/02-ticket-closed.png)
+
+This was a live run in a HaloPSA sandbox with demo data. The same run left a second ticket open for a technician, because that reply also said "again". Other notes and staff names are hidden in the picture.
 
 ## What happens
 

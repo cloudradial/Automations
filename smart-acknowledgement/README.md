@@ -4,9 +4,15 @@ The moment a new ticket arrives, your client gets a short, personal reply: their
 
 ## See it in action
 
-| What the run was given | The run result |
-|---|---|
-| ![Run input: a new demo ConnectWise ticket with confirm set to true](media/01-run-request.png) | ![Run result: the acknowledgement posted as a public note, with the ticket number, a short personal paragraph and ConnectWise's own response target, plus the internal note](media/02-run-result.png) |
+**1. A new ticket arrives, and AutomationAI writes a reply for that client.**
+
+![The workflow in the AutomationAI designer: Read the ticket and plan the acknowledgement, an AI prompt that writes the personal paragraph, then Send the acknowledgement](media/01-designer.png)
+
+**2. The client gets a personal reply with their ticket number and when to expect a response.**
+
+![The public note on the ConnectWise ticket: it thanks the client, repeats their scanner problem, and says when the team aims to respond](media/02-public-note.png)
+
+This was a live run on a demo client's ticket in a ConnectWise sandbox. Other notes and the author's name are hidden in the picture.
 
 ## What happens
 

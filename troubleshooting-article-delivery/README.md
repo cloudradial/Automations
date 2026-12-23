@@ -4,9 +4,15 @@ When a new ticket matches one of your knowledge base articles, your client gets 
 
 ## See it in action
 
-| What the run was given | The real run |
-|---|---|
-| ![Run input: a demo ticket, its contact, the matched article's title and link, confidence 0.92 and dry run off](media/01-run-request.png) | ![Result: the article was sent to the demo contact as a public note, with an internal note recording the match and why it was sent](media/02-run-result.png) |
+**1. A new ticket matches one of your articles, and AutomationAI checks both before sending.**
+
+![The workflow in the AutomationAI designer: Read the request, Check the ticket and the article, then Send or close, and note it](media/01-designer.png)
+
+**2. The client gets the article straight away.**
+
+![The public note on the ConnectWise ticket: a link to the Fix Scan to Email on the Office Scanner article, and a reminder to reply "fixed" to close the ticket](media/02-public-note.png)
+
+This was a live run on a demo client's ticket in a ConnectWise sandbox, started by hand with the matched article. Other notes and the author's name are hidden in the picture.
 
 ## What happens
 

@@ -103,7 +103,7 @@ To set up the prospect in a different portal, store that portal's keys under an 
 | `company_id` | none | Use this existing CloudRadial company instead of finding or creating one |
 | `cloudradial_company` | empty (the shared CloudRadial secrets) | See the secrets section |
 | `include_m365` | `true` when left out (`false` in the Test Input) | `true` also previews the Microsoft 365 baseline (needs the `M365-*` secrets). Pass `false` for a prospect. |
-| `steps` | `portal,landcards` | Add `planner`, `ticket` or `psa` to do more of New Client Onboarding in the same run. With `ticket`, version 1.0.1 also finds an earlier onboarding ticket that was renamed. |
+| `steps` | `portal,landcards` | Add `planner`, `ticket` or `psa` to do more of New Client Onboarding in the same run. With `ticket`, version 1.0.1 also finds an earlier onboarding ticket that was renamed (proven live on HaloPSA). |
 | `confirm` | `false` | `false`: preview only. `true`: make the changes. |
 
 ## Output
@@ -121,9 +121,14 @@ pwsh -NoProfile -File src/test.ps1    # strict-mode harness; the "prospect" chec
 ## Tested
 
 - `new-client-onboarding/src/test.ps1`: 97 checks pass under strict mode, 12 of them for this workflow. With no PSA secrets on the runner, a preview plans exactly the company, the domain and the prospect cards, and makes no PSA call. A confirm creates the company with no PSA link and four client-visible cards on it.
-- **Live, 2026-11-20 (this version, imported from `main` into a test tenant, run on a production runner, demo portal):**
+- **Live, 2026-11-20 (version 1.0.0, imported from `main` into a test tenant, run on a production runner, demo portal):**
   - **Preview:** `pending_confirmation`, with the three planned changes and nothing written.
   - **Confirm:** created the test company with no PSA link, added the domain as its default, and added the four client-visible cards.
   - **Same confirm again:** found the company by its exact name, updated the same four cards, and created nothing new.
   - The first run's message read "linked to  company ." when there was no PSA; that is fixed here.
 - **Live, 2026-12-18 (media run, demo portal):** a confirm run for a demo prospect created the company with its domain as default and the four client-visible cards. A second confirm run with the same name found that company and kept exactly four cards (no duplicates). Leaving out `include_m365` made the first run try the Microsoft 365 baseline and add a "skipped" warning; passing `false` skipped it cleanly.
+- **Live, 2026-12-23 (version 1.0.1, HaloPSA sandbox, demo portal):** run with the optional ticket step on (`steps` set to `portal,landcards,ticket`), a `psa_company_id` and `include_m365` set to `false`.
+  - **Preview:** listed four changes and wrote nothing.
+  - **Confirm:** created the company linked to its HaloPSA client, added the domain as its default, added the four client-visible cards and opened one ticket with the 10 item checklist.
+  - **Same confirm again, after a rename:** an AI triage tool in the sandbox had renamed the ticket. The run found the company by its exact name and the ticket by its content, added one internal note, updated the same four cards and opened no second ticket.
+  - **Not run live on 1.0.1:** the default steps with no PSA, `company_group`, the Microsoft 365 baseline and the ticket step on other PSAs.

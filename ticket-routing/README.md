@@ -35,7 +35,7 @@ ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk, with Service
 
 ## Set it up
 
-1. **Download** the [workflow and the skill agent](https://github.com/cloudradial/Automations/releases/tag/ticket-routing/v1.0.0), plus the [engineers and skills templates](https://github.com/cloudradial/Automations/tree/main/ticket-routing).
+1. **Download** the [workflow and the skill agent](https://github.com/cloudradial/Automations/releases/tag/ticket-routing/v1.0.1), plus the [engineers and skills templates](https://github.com/cloudradial/Automations/tree/main/ticket-routing).
 2. Go to **Agents > Custom > Import** and upload the agent, then **Workflows > Import** and upload the workflow.
 3. Fill in your engineers and skills, then paste them into the workflow's **Routing table** step. The [routing table guide](https://github.com/cloudradial/Automations/blob/main/ticket-routing/ROUTING-TABLE.md) explains each column.
 4. Add your PSA details to the runner, then click **Publish** and **Deploy**.
@@ -52,17 +52,17 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/tic
 
 ## Technical details
 
-**Formerly:** Queue / Technician Routing | **Marketplace ID:** not yet listed | **Type:** Agent + Workflow (ServiceAI Triage Action) | **Version:** 1.0.0
+**Formerly:** Queue / Technician Routing | **Marketplace ID:** not yet listed | **Type:** Agent + Workflow (ServiceAI Triage Action) | **Version:** 1.0.1
 
 ## Files
 
-Each version is published as a release, with this automation's `.yml` file attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/ticket-routing/v1.0.0).
+Each version is published as a release, with this automation's `.yml` file attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/ticket-routing/v1.0.1).
 
 | What | Link |
 |---|---|
 | View `ticket-routing.yml` | [GitHub](https://github.com/cloudradial/Automations/blob/main/ticket-routing/ticket-routing.yml) |
-| Download `ticket-routing.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/ticket-routing/v1.0.0) |
-| Download `ticket-skill-classifier.agent.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/ticket-routing/v1.0.0) |
+| Download `ticket-routing.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/ticket-routing/v1.0.1) |
+| Download `ticket-skill-classifier.agent.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/ticket-routing/v1.0.1) |
 | Download the **Ticket Routing: Engineers and Settings** KB article (UCP partners only) | [Raw file](https://raw.githubusercontent.com/cloudradial/Automations/main/ticket-routing/kb-articles/ticket-routing-engineers-and-settings.txt) |
 | Download the **Ticket Routing: Skills** KB article (UCP partners only) | [Raw file](https://raw.githubusercontent.com/cloudradial/Automations/main/ticket-routing/kb-articles/ticket-routing-skills.txt) |
 | Download `engineers-template.csv` (build the table in Excel, then paste it into the Routing table step) | [Raw file](https://raw.githubusercontent.com/cloudradial/Automations/main/ticket-routing/engineers-template.csv) |
@@ -251,6 +251,8 @@ Plus:
 2. In AutomationAI, open the workflow's **Test** run and send `{"ticketId":"<a test ticket>","confirm":"false"}`. The first step's Test Input has a sample. Check `assignee`, `candidates` and `internal_note`.
 3. Send the same with `"confirm":"true"` against a test ticket, and check the assignee and the internal note in the PSA.
 4. Wire the ServiceAI Triage Action with `liveAssign: no`, create a test ticket, and check **Action Runs** and the run history. After the first live assignment (`liveAssign: yes`), check the assignee is still set once ServiceAI has finished triage.
+
+**Fixed in 1.0.1:** on HaloPSA, version 1.0.0 rejected every unassigned ticket as already assigned, because HaloPSA stores "Unassigned" as an agent of its own (agent 1). Checked on a HaloPSA sandbox (2026-12-23): for the same unassigned ticket, 1.0.0 answers "already assigned to PSA user 1" and 1.0.1 goes on to classify it. Picking the engineer and assigning weren't part of that check.
 
 ### For developers
 

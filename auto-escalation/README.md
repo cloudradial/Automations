@@ -4,9 +4,19 @@ Tickets that nobody has touched for too long, or that are about to miss their SL
 
 ## See it in action
 
-| What the run was given | The real run |
-|---|---|
-| ![Run input: ConnectWise, one demo company id, preview off, SLA check off, an escalation map from Test Board to Test Board 2, and the dispatcher address](media/01-run-request.png) | ![Result: 3 demo tickets untouched for 3 days escalated, each moved from Test Board to Test Board 2 with an internal note, and the dispatcher emailed](media/02-run-result.png) |
+**1. On a schedule, AutomationAI looks for tickets nobody has touched in time.**
+
+![The workflow in the AutomationAI designer: Find at-risk tickets, Mark and reassign up a tier, Notify the dispatcher, then Follow-up note and summary](media/01-designer.png)
+
+**2. Each late ticket gets a note saying why it was escalated.**
+
+![The internal note in ConnectWise: no update for 3 days, past the 60-minute limit for high priority tickets, so it is moving from Test Board to Test Board 2](media/02-escalation-note.png)
+
+**3. The ticket moves up to the next board.**
+
+![The ConnectWise ticket, now on Test Board 2](media/03-new-board.png)
+
+This was a live run on a demo client in a ConnectWise sandbox. It escalated three tickets and emailed the dispatcher one list of them.
 
 ## What happens
 

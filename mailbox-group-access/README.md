@@ -4,11 +4,19 @@ In your UCP portal, clients ask for access to a shared mailbox, group, distribut
 
 ## See it in action
 
-| What the run was given | What it did |
-|---|---|
-| ![Run input: a user asks to join a Microsoft 365 group, with an Autotask ticket](media/01-run-request.png) | ![Result: the request waits for the manager's approval, one internal note is added and nothing is changed](media/02-run-result.png) |
+**1. Someone asks for access on a request form.**
 
-This was a live run against a Microsoft 365 test account and an Autotask sandbox ticket. Nobody had approved the request, so it waited. Names and email domains in the images are masked.
+![The Mailbox or Group Access portal form: who needs access, the marketing list, and Member as the kind of access](media/01-portal-form.png)
+
+**2. AutomationAI checks who can approve it, gives the access once it's approved, and notes the ticket.**
+
+![The workflow in the AutomationAI designer: Read the request and plan it, Give the access and read it back, then Note the ticket and close it](media/02-designer.png)
+
+**3. The ticket says who needs to approve it.**
+
+![The private note on the HaloPSA ticket: the request needs approval, nothing was changed, and the user's manager can approve it](media/03-ticket-note.png)
+
+This was a live run against a Microsoft 365 test account, started by hand with a demo ticket in a HaloPSA sandbox. Nobody had approved the request, so it waited. The form shows the same request but wasn't submitted. Names and email domains are masked.
 
 ## What your clients see in the portal
 
@@ -31,7 +39,7 @@ This was a live run against a Microsoft 365 test account and an Autotask sandbox
 Microsoft 365 (Exchange Online and Entra ID). The notes go on the ticket in ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro or Zendesk.
 
 - **Proven live:** full access to a shared mailbox, with ConnectWise PSA.
-- **Also proven live:** holding a group request for approval, with the note on an Autotask ticket.
+- **Also proven live:** holding a group request for approval, with the note on an Autotask or HaloPSA ticket.
 - **Not yet run against a real account:** granting access to groups, Teams and distribution lists, send as, the approval email and the other four PSAs. They pass the same tests, so try one of each on a test account first.
 
 ## What you need
@@ -285,7 +293,7 @@ On 2026-10-29 the workflow ran in AutomationAI against a real Microsoft 365 test
 3. **Rerun.** The same input again returned `success` with `alreadyHadAccess` 1. It wrote no notes and didn't close the ticket again.
 4. **Note redirect.** ConnectWise answered the note calls with a redirect. The workflow read the ticket back to check the notes were there, and didn't send them again.
 
-On 2026-12-22 it ran against a Microsoft 365 test account and an Autotask sandbox. A user asked to join a Microsoft 365 group with `confirm` true and no approver. The run returned `pending_approval`, wrote one internal note on the Autotask ticket naming the user's manager, sent no email and changed nothing.
+On 2026-12-22 it ran against a Microsoft 365 test account and an Autotask sandbox. A user asked to join a Microsoft 365 group with `confirm` true and no approver. The run returned `pending_approval`, wrote one internal note on the Autotask ticket naming the user's manager, sent no email and changed nothing. On 2026-12-23 the same request ran with a HaloPSA sandbox ticket, with the same result.
 
 **Fixed in 1.0.1:** Exchange Online can put the reason for an error in its details instead of its main message. The workflow now reads both, so it recognizes "couldn't be found" and carries on instead of stopping. The live runs above used 1.0.0.
 
@@ -293,7 +301,7 @@ On 2026-12-22 it ran against a Microsoft 365 test account and an Autotask sandbo
 
 Everything below passes the strict-mode mock harness, but hasn't been run against a real tenant yet:
 
-- **The other PSAs.** The rerun check and closing the ticket are proven only on ConnectWise PSA. On Autotask, only the internal note has been written live. HaloPSA, Kaseya BMS, Syncro and Zendesk haven't been run live, and several of their close calls in `_shared/psa.ps1` carry `Unverified` comments.
+- **The other PSAs.** The rerun check and closing the ticket are proven only on ConnectWise PSA. On Autotask and HaloPSA, only the internal note has been written live. Kaseya BMS, Syncro and Zendesk haven't been run live, and several of their close calls in `_shared/psa.ps1` carry `Unverified` comments.
 - **The approval email** through Graph `sendMail` from `Access-NotifySender`. It wasn't set in the live test.
 - **Microsoft 365 groups, Teams, security groups and distribution lists.** Only a shared mailbox has been granted live.
 - **Send as and send on behalf.** Only full access has been granted live.

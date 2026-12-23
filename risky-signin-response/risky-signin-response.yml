@@ -3611,6 +3611,8 @@ definition:
         #   4. adds the internal note with the risk detail and what was done (Add-PsaNote -Marker, so a retried run
         #      never adds it twice; the marker is "risky-signin: <ticket id>", with no name or address in it)
         #   5. emails the user's manager a short notice with no risk detail (Mail.Send, from Notify-FromMailbox)
+        # A user who already has a ticket is left alone, unless that ticket's notes say the sign-out or the password change
+        # failed: then only what failed is tried again, on the same ticket (see Get-RsUnfinished).
         # The account is never blocked here; that needs a confirm run (next step).
         # With preview true, it reads the PSA to show what it would do and changes nothing.
         # The open-ticket search is the shared Find-PsaTickets (all six PSAs). When the search fails, or stops at its
@@ -3640,6 +3642,9 @@ definition:
             throw $Msg
         }
         function Add-RsWarning { param([string]$Text) $rs['warnings'] = @(@($rs['warnings']) + $Text) }
+        # What the internal note says when a step fails. Every version has used these words, and Get-RsUnfinished looks for
+        # them, so don't change them.
+        $rsFailText = [ordered]@{ 'sign-out' = 'Signing the user out failed:'; 'password' = 'Requiring a password change failed:' }
         function Get-RsMarker { param([string]$Upn) return "[Risky sign-in] $Upn" }
 
         # The open ticket whose summary holds the user's marker. Returns @{ supported; partial; id; summary }.
@@ -3654,6 +3659,69 @@ definition:
 
         # The company's newest 100 open tickets and their notes, read at most once a run however many users are risky.
         $rsOpen = @{ rows = $null; cut = $false; notes = @{} }
+        # A ticket's notes, or $null when they can't be read.
+        function Get-RsNotes {
+            param([string]$Id)
+            if (-not $rsOpen.notes.ContainsKey($Id)) {
+                try { $rsOpen.notes[$Id] = @(Get-PsaTicketNotes -Id $Id -TextOnly) } catch { $rsOpen.notes[$Id] = $null }
+            }
+            return , $rsOpen.notes[$Id]
+        }
+        # Which steps an earlier run left unfinished on the user's ticket. The ticket's marked note says when a step failed
+        # (in every version), and a later retry that worked leaves a "risky-signin-done: <ticket id> <steps>" marker. A step
+        # is unfinished only when its failure is on record and no such marker is, so a run that worked is never repeated,
+        # whichever version opened the ticket. An admin's refused password change and a synced account are not failures.
+        # Without the marked note nothing is known: why says so and nothing is retried, because a PSA that refuses notes
+        # would otherwise have the user signed out again every hour.
+        # Returns @{ steps; why }.
+        function Get-RsUnfinished {
+            param([string]$TicketId)
+            if (-not $TicketId) { return @{ steps = @(); why = 'The report archive log does not name the ticket' } }
+            $notes = Get-RsNotes $TicketId
+            if ($null -eq $notes) { return @{ steps = @(); why = "Couldn't read the notes on ticket $TicketId" } }
+            $mine = @($notes | Where-Object { $null -ne $_ -and -not $_.fromClient })
+            $main = @($mine | Where-Object { Test-PsaNoteMarker -Id $TicketId -Marker "risky-signin: $TicketId" -Notes @($_) })
+            if (-not $main.Count) { return @{ steps = @(); why = "There is no note from this automation on ticket $TicketId" } }
+            $left = @()
+            foreach ($step in $rsFailText.Keys) {
+                if (-not @($main | Where-Object { ([string]$_.text).IndexOf($rsFailText[$step], [StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count) { continue }
+                $finished = $false
+                foreach ($m in @($step, ($rsFailText.Keys -join ' '))) { if (Test-PsaNoteMarker -Id $TicketId -Marker "risky-signin-done: $TicketId $m" -Notes $mine) { $finished = $true } }
+                if (-not $finished) { $left += $step }
+            }
+            return @{ steps = @($left); why = '' }
+        }
+
+        # The two containment steps, used by a first run and by a retry. Each sets its result on the response (and an error
+        # when it failed) and returns the line for the internal note.
+        function Invoke-RsSignOut {
+            param($Resp, [string]$UserId)
+            try { Revoke-GraphSessions -UserId $UserId; $Resp.revoked = 'done'; return 'Signed the user out of every session.' }
+            catch {
+                $Resp.revoked = 'failed'; $Resp.errors = @(@($Resp.errors) + "Couldn't sign the user out: $($_.Exception.Message)")
+                return "$($rsFailText['sign-out']) $($_.Exception.Message)"
+            }
+        }
+        function Invoke-RsPasswordChange {
+            param($Resp, [string]$UserId, [bool]$Admin, [bool]$Synced)
+            if ($Synced) { $Resp.password = 'skipped-synced'; return 'Did not require a password change: the account is synced from on-premises Active Directory.' }
+            try {
+                $null = Invoke-Graph -Method PATCH -Path "/v1.0/users/$UserId" -Body @{ passwordProfile = @{ forceChangePasswordNextSignIn = $true } } -Permission 'User.ReadWrite.All'
+                $Resp.password = 'required'; return 'Required a password change at next sign-in.'
+            }
+            catch {
+                $why = [string]$_.Exception.Message
+                if ($Admin -and $why -match '\(403 Forbidden\)') {
+                    # Expected: app permissions can't change a privileged user's password settings.
+                    $Resp.password = 'manual-admin'
+                    Add-RsWarning "$($Resp.upn) holds an admin role, so Microsoft 365 wouldn't let the automation require a password change. Reset it by hand (ticket $($Resp.ticket_id))."
+                    return 'Did not require a password change: Microsoft 365 does not let an app change an admin''s password settings. Reset this admin''s password by hand.'
+                }
+                $Resp.password = 'failed'; $Resp.errors = @(@($Resp.errors) + "Couldn't require a password change: $why")
+                return "$($rsFailText['password']) $why"
+            }
+        }
+
         # People and tools (ServiceAI, for example) rename tickets. A renamed one is known by the description this workflow
         # wrote, or by a note holding both this ticket's "risky-signin" marker and the sign-in name.
         # Returns @{ id; summary; unchecked }.
@@ -3674,11 +3742,9 @@ definition:
             }
             foreach ($t in $rsOpen.rows) {
                 $id = [string]$t.id
-                if (-not $rsOpen.notes.ContainsKey($id)) {
-                    try { $rsOpen.notes[$id] = @(Get-PsaTicketNotes -Id $id -TextOnly) } catch { $rsOpen.notes[$id] = $null }
-                }
-                if ($null -eq $rsOpen.notes[$id]) { $unchecked = $true; continue }
-                foreach ($n in $rsOpen.notes[$id]) {
+                $notes = Get-RsNotes $id
+                if ($null -eq $notes) { $unchecked = $true; continue }
+                foreach ($n in $notes) {
                     if ((Test-PsaNoteMarker -Id $id -Marker "risky-signin: $id" -Notes @($n)) -and [string]$n.text -match $whole) { return @{ id = $id; summary = [string]$t.summary; unchecked = $false } }
                 }
             }
@@ -3717,13 +3783,16 @@ definition:
             return $d.ToString('yyyy-MM-dd HH:mm:ss') + ' UTC'
         }
         function Get-RsLogKey { param($U) return "Risky sign-in handled: $(Get-RsProp $U 'upn') $(Get-RsTime $U 'risk_updated')" }
-        function Test-RsLogged {
+        # Whether this risk is logged as handled, and on which ticket. Returns @{ logged; ticket }.
+        function Get-RsLogged {
             param([int]$CompanyId, [string]$Key)
             $arch = Get-CrArchive -CompanyId $CompanyId -Name 'Risky Sign-ins'
-            if ($null -eq $arch) { return $false }
+            if ($null -eq $arch) { return @{ logged = $false; ticket = '' } }
             $esc = $Key.Replace("'", "''")
-            $hit = @(Get-CrAll "/v2/odata/archiveitem?`$filter=$([uri]::EscapeDataString("companyId eq $CompanyId and companyReportFolderId eq $($arch.id) and subject eq '$esc'"))&`$select=companyReportItemId,subject") | Where-Object { [string](Get-CrProp $_ 'subject') -eq $Key }
-            return (@($hit).Count -gt 0)
+            $hit = @(Get-CrAll "/v2/odata/archiveitem?`$filter=$([uri]::EscapeDataString("companyId eq $CompanyId and companyReportFolderId eq $($arch.id) and subject eq '$esc'"))&`$select=companyReportItemId,subject,text") | Where-Object { [string](Get-CrProp $_ 'subject') -eq $Key }
+            if (-not @($hit).Count) { return @{ logged = $false; ticket = '' } }
+            $text = [System.Net.WebUtility]::HtmlDecode([string](Get-CrProp @($hit)[0] 'text'))
+            return @{ logged = $true; ticket = $(if ($text -match 'ticket (\S+)\. Risk last updated') { $Matches[1] } else { '' }) }
         }
 
         # Opens the ticket and tells whether the PSA set the priority asked for directly. When ConnectWise won't list its
@@ -3778,6 +3847,7 @@ definition:
             else { $null = $L.Add("No risk detections were found in the last $([int](Get-RsProp $opt 'lookback_days')) days. Check Entra ID Protection > Risk detections for older ones.") }
             $null = $L.Add('What the automation did:')
             foreach ($x in $Done) { $null = $L.Add("- $x") }
+            if (@($Done | Where-Object { $d = $_; @($rsFailText.Values | Where-Object { $d.StartsWith($_) }).Count }).Count) { $null = $L.Add('The next run tries what failed again, while this ticket is open and the user is still at risk.') }
             if ([bool](Get-RsProp $U 'synced')) { $null = $L.Add('This account is synced from on-premises Active Directory. Reset its password there; Microsoft 365 can''t require the change for a synced account.') }
             else { $null = $L.Add('If the user''s domain is federated to another identity provider, the password change set in Microsoft 365 has no effect. Reset the password at that provider.') }
             $null = $L.Add("To block the account, run the Risky sign-in response workflow with confirm set to true and block_upns set to $(Get-RsProp $U 'upn'). It only blocks the account if it is still at risk at that time.")
@@ -3840,7 +3910,7 @@ definition:
                 $isAdmin = [bool](Get-RsProp $u 'is_admin')
                 $synced = [bool](Get-RsProp $u 'synced')
                 $prio = if ($isAdmin) { 'critical' } else { 'high' }
-                $r = [ordered]@{ upn = $upn; name = $name; risk_level = [string](Get-RsProp $u 'risk_level'); is_admin = $isAdmin; priority = $prio; priority_fallback = $false; outcome = ''; dedupe = ''; ticket_id = ''; revoked = ''; password = ''; manager_mail = ''; note = ''; planned = @(); errors = @() }
+                $r = [ordered]@{ upn = $upn; name = $name; risk_level = [string](Get-RsProp $u 'risk_level'); is_admin = $isAdmin; priority = $prio; priority_fallback = $false; outcome = ''; dedupe = ''; ticket_id = ''; revoked = ''; password = ''; manager_mail = ''; retried = @(); retry_done = @(); unconfirmed = $false; note = ''; planned = @(); errors = @() }
 
                 # ---- 1. Already handled? ----
                 $existing = ''; $known = $false; $mode = 'psa'; $partial = $false
@@ -3855,7 +3925,7 @@ definition:
                     catch { $mode = 'archive'; Add-RsWarning "Couldn't search $(Get-PsaName) for an open ticket for $($upn), so the report archive log was used instead: $($_.Exception.Message)" }
                     if ($mode -eq 'archive') {
                         if ($crOk) {
-                            try { if (Test-RsLogged ([int]$cid) (Get-RsLogKey $u)) { $existing = 'logged' }; $known = $true }
+                            try { $lg = Get-RsLogged ([int]$cid) (Get-RsLogKey $u); if ($lg.logged) { $existing = $(if ($lg.ticket) { $lg.ticket } else { 'logged' }) }; $known = $true }
                             catch { $known = $partial; Add-RsWarning "Couldn't read the Risky Sign-ins report archive: $($_.Exception.Message)" }
                         }
                         else { Add-RsWarning "$(Get-PsaName) couldn't be searched for open tickets and there's no CloudRadial company to keep a log in, so $upn couldn't be checked. Set the CloudRadial-CompanyId and CloudRadial-* secrets." }
@@ -3864,6 +3934,36 @@ definition:
                 $r.dedupe = $mode
                 if ($existing) {
                     $r.outcome = 'already-open'; $r.ticket_id = $(if ($existing -eq 'logged') { '' } else { $existing })
+                    $un = Get-RsUnfinished $r.ticket_id
+                    if ($un.why) {
+                        $r.unconfirmed = $true
+                        Add-RsWarning "$($un.why), so it isn't known whether $upn was signed out and asked for a new password. Nothing was repeated. Check the account by hand."
+                    }
+                    if (-not @($un.steps).Count) { $null = $responses.Add($r); continue }
+                    $r.retried = @($un.steps)
+                    if ($preview) {
+                        $r.outcome = 'would-retry'
+                        $r.planned = @($un.steps | ForEach-Object { if ($_ -eq 'sign-out') { "Sign $upn out of every session (failed on an earlier run)" } elseif ($synced) { 'Skip the password change (synced from on-premises; reset it there)' } else { "Require $upn to change their password at next sign-in (failed on an earlier run)" } })
+                        $null = $responses.Add($r); continue
+                    }
+                    # ---- Retry only what failed, on the same ticket ----
+                    $lines = @(); $fin = @()
+                    if (@($un.steps) -contains 'sign-out') {
+                        $lines += Invoke-RsSignOut $r $uid
+                        if ($r.revoked -eq 'done') { $fin += 'sign-out'; $r.retry_done = @(@($r.retry_done) + 'signed out of every session') }
+                    }
+                    if (@($un.steps) -contains 'password') {
+                        $lines += Invoke-RsPasswordChange $r $uid $isAdmin $synced
+                        if ($r.password -ne 'failed') { $fin += 'password'; $r.retry_done = @(@($r.retry_done) + $(if ($r.password -eq 'required') { 'password change required at next sign-in' } else { 'password to be reset by hand' })) }
+                    }
+                    # A note only when something was finished, so a step that keeps failing doesn't add one every hour.
+                    if ($fin.Count) {
+                        $r.note = "The automation retried what failed for $upn on an earlier run:`n$(@($lines | ForEach-Object { "- $_" }) -join "`n")"
+                        try { $null = Add-PsaNote -Id $r.ticket_id -Text $r.note -Title 'Risky sign-in retry' -Marker "risky-signin-done: $($r.ticket_id) $($fin -join ' ')" }
+                        catch { Add-RsWarning "Couldn't note the retry for $upn on ticket $($r.ticket_id), so the next run may retry it again: $($_.Exception.Message)" }
+                    }
+                    if (@($r.errors).Count) { $r.outcome = 'error'; $r.errors = @("Retried on ticket $($r.ticket_id): $(@($r.errors) -join ' ')") }
+                    else { $r.outcome = 'retried' }
                     $null = $responses.Add($r); continue
                 }
                 if (-not $known -and -not $preview) {
@@ -3896,34 +3996,17 @@ definition:
                 catch { $r.errors = @(@($r.errors) + "Couldn't open a ticket: $($_.Exception.Message)") }
 
                 # ---- 3. Sign out everywhere ----
-                try { Revoke-GraphSessions -UserId $uid; $r.revoked = 'done'; $done += 'Signed the user out of every session.' }
-                catch { $r.revoked = 'failed'; $r.errors = @(@($r.errors) + "Couldn't sign the user out: $($_.Exception.Message)"); $done += "Signing the user out failed: $($_.Exception.Message)" }
+                $done += Invoke-RsSignOut $r $uid
 
                 # ---- 4. Password change at next sign-in ----
-                if ($synced) { $r.password = 'skipped-synced'; $done += 'Did not require a password change: the account is synced from on-premises Active Directory.' }
-                else {
-                    try {
-                        $null = Invoke-Graph -Method PATCH -Path "/v1.0/users/$uid" -Body @{ passwordProfile = @{ forceChangePasswordNextSignIn = $true } } -Permission 'User.ReadWrite.All'
-                        $r.password = 'required'; $done += 'Required a password change at next sign-in.'
-                    }
-                    catch {
-                        $why = [string]$_.Exception.Message
-                        if ($isAdmin -and $why -match '\(403 Forbidden\)') {
-                            # Expected: app permissions can't change a privileged user's password settings.
-                            $r.password = 'manual-admin'
-                            $done += 'Did not require a password change: Microsoft 365 does not let an app change an admin''s password settings. Reset this admin''s password by hand.'
-                            Add-RsWarning "$upn holds an admin role, so Microsoft 365 wouldn't let the automation require a password change. Reset it by hand (ticket $($r.ticket_id))."
-                        }
-                        else { $r.password = 'failed'; $r.errors = @(@($r.errors) + "Couldn't require a password change: $why"); $done += "Requiring a password change failed: $why" }
-                    }
-                }
+                $done += Invoke-RsPasswordChange $r $uid $isAdmin $synced
 
                 # ---- 5. Internal note with the risk detail ----
                 $note = Get-RsNote $u $done $mode ([bool]$r.priority_fallback)
                 $r.note = $note
                 if ($r.ticket_id) {
                     try { $null = Add-PsaNote -Id $r.ticket_id -Text $note -Title 'Risky sign-in detail' -Marker "risky-signin: $($r.ticket_id)" }
-                    catch { Add-RsWarning "Couldn't add the internal note to ticket $($r.ticket_id): $($_.Exception.Message) The detail is in this run's internal_note." }
+                    catch { Add-RsWarning "Couldn't add the internal note to ticket $($r.ticket_id): $($_.Exception.Message) The detail is in this run's internal_note.$(if (@($r.errors).Count) { ' Without that note the next run can''t tell what failed and won''t retry it, so do it by hand.' })" }
                 }
 
                 # ---- 6. Manager email (no risk detail) ----
@@ -5939,6 +6022,7 @@ definition:
             return $st
         }
         function Get-RsPlural { param([int]$n, [string]$one, [string]$many) if ($n -eq 1) { return "1 $one" }; return "$n $many" }
+        function Get-RsTicketRef { param($Row) if (Get-RsProp $Row 'ticket_id') { return "ticket $(Get-RsProp $Row 'ticket_id')" }; return 'logged as handled' }
         function Get-RsUpns { param($Rows) return (@($Rows | ForEach-Object { [string](Get-RsProp $_ 'upn') }) -join ', ') }
 
         $rs = Read-RsState 'block' 'Block confirmed accounts'
@@ -5949,6 +6033,12 @@ definition:
         $resp = @($rs['responses'] | Where-Object { $null -ne $_ })
         $handled = @($resp | Where-Object { [string](Get-RsProp $_ 'outcome') -eq 'handled' })
         $open = @($resp | Where-Object { [string](Get-RsProp $_ 'outcome') -eq 'already-open' })
+        $sure = @($open | Where-Object { -not [bool](Get-RsProp $_ 'unconfirmed') })
+        $unsure = @($open | Where-Object { [bool](Get-RsProp $_ 'unconfirmed') })
+        $retried = @($resp | Where-Object { [string](Get-RsProp $_ 'outcome') -eq 'retried' })
+        $wouldRetry = @($resp | Where-Object { [string](Get-RsProp $_ 'outcome') -eq 'would-retry' })
+        # Users for whom a retry finished something, including those where another step failed again (outcome error).
+        $retryDone = @($resp | Where-Object { @(Get-RsProp $_ 'retry_done' | Where-Object { $_ }).Count })
         $would = @($resp | Where-Object { [string](Get-RsProp $_ 'outcome') -eq 'would-handle' })
         $failed = @($resp | Where-Object { [string](Get-RsProp $_ 'outcome') -eq 'error' })
         $blk = $rs['block']
@@ -5972,7 +6062,10 @@ definition:
                 if ($pwHand.Count) { $parts += "Reset the password by hand for: $(Get-RsUpns $pwHand) (synced from on-premises or an admin, so the automation couldn't require it)." }
             }
             if ($would.Count) { $parts += "Preview only, nothing was changed. A real run would open a ticket, sign the user out and require a password change where Microsoft 365 allows it, for: $(Get-RsUpns $would)." }
-            if ($open.Count) { $parts += "Already handled, so nothing was repeated: $(@($open | ForEach-Object { if (Get-RsProp $_ 'ticket_id') { "$(Get-RsProp $_ 'upn') (ticket $(Get-RsProp $_ 'ticket_id'))" } else { "$(Get-RsProp $_ 'upn') (logged as handled)" } }) -join ', ')." }
+            if ($wouldRetry.Count) { $parts += "Preview only: a real run would retry what failed on an earlier run, for: $(@($wouldRetry | ForEach-Object { "$(Get-RsProp $_ 'upn') ($(Get-RsTicketRef $_): $(@(Get-RsProp $_ 'planned') -join '; '))" }) -join ', ')." }
+            if ($retryDone.Count) { $parts += "Retried what failed on an earlier run, on the same ticket: $(@($retryDone | ForEach-Object { "$(Get-RsProp $_ 'upn') ($(Get-RsTicketRef $_): $(@(Get-RsProp $_ 'retry_done') -join ', '))" }) -join ', ')." }
+            if ($sure.Count) { $parts += "Already handled, so nothing was repeated: $(@($sure | ForEach-Object { "$(Get-RsProp $_ 'upn') ($(Get-RsTicketRef $_))" }) -join ', ')." }
+            if ($unsure.Count) { $parts += "Already has a ticket, but it couldn't be confirmed that the user was signed out, so check by hand: $(@($unsure | ForEach-Object { "$(Get-RsProp $_ 'upn') ($(Get-RsTicketRef $_))" }) -join ', ')." }
             if ($failed.Count) { $parts += "Problems with: $(@($failed | ForEach-Object { "$(Get-RsProp $_ 'upn') ($(@(Get-RsProp $_ 'errors') -join ' '))" }) -join '; ')" }
             # A ticket whose priority the PSA couldn't set directly (ConnectWise wouldn't list its priorities) is only "requested" critical or high.
             $crit = @($resp | Where-Object { [bool](Get-RsProp $_ 'is_admin') -and [string](Get-RsProp $_ 'outcome') -in @('handled', 'would-handle') -and -not [bool](Get-RsProp $_ 'priority_fallback') })
@@ -5996,16 +6089,17 @@ definition:
         # ---- Status ----
         $status = 'success'
         if ($failed.Count -or ($confirm -and $null -ne $bfail)) { $status = 'error' }
-        elseif ($confirm -and $requested.Count -and -not $planned.Count -and -not $handled.Count) { $status = 'rejected' }
-        elseif (($preview -and $would.Count) -or (-not $confirm -and $planned.Count)) { $status = 'pending_confirmation' }
+        elseif ($confirm -and $requested.Count -and -not $planned.Count -and -not $handled.Count -and -not $retried.Count) { $status = 'rejected' }
+        elseif (($preview -and ($would.Count -or $wouldRetry.Count)) -or (-not $confirm -and $planned.Count)) { $status = 'pending_confirmation' }
 
         # ---- Notes ----
         $public = ''
-        if ($handled.Count) { $public = "We noticed unusual sign-in activity on $(Get-RsPlural $handled.Count 'account' 'accounts') and secured $(if ($handled.Count -eq 1) { 'it' } else { 'them' }) as a precaution. Our team is reviewing it." }
+        $secured = $handled.Count + $retried.Count
+        if ($secured) { $public = "We noticed unusual sign-in activity on $(Get-RsPlural $secured 'account' 'accounts') and secured $(if ($secured -eq 1) { 'it' } else { 'them' }) as a precaution. Our team is reviewing it." }
         if ($blocked.Count) { $public = (("$public We have also temporarily turned off sign-in for $(Get-RsPlural $blocked.Count 'account' 'accounts') while we investigate.").Trim()) }
         $lines = @("Risky sign-in response, checked $($rs['checked_at']), Microsoft 365 tenant $($rs['tenant_id']).", $message)
         foreach ($r in @($resp | Where-Object { [string](Get-RsProp $_ 'note') })) { $lines += ''; $lines += "== $(Get-RsProp $r 'upn') (ticket $(if (Get-RsProp $r 'ticket_id') { Get-RsProp $r 'ticket_id' } else { 'not opened' })) =="; $lines += [string](Get-RsProp $r 'note') }
-        $tickets = @($resp | Where-Object { [string](Get-RsProp $_ 'outcome') -in @('handled', 'error') -and [string](Get-RsProp $_ 'ticket_id') } | ForEach-Object { [string](Get-RsProp $_ 'ticket_id') })
+        $tickets = @($resp | Where-Object { [string](Get-RsProp $_ 'outcome') -in @('handled', 'retried', 'error') -and [string](Get-RsProp $_ 'ticket_id') } | ForEach-Object { [string](Get-RsProp $_ 'ticket_id') })
 
         $out = [ordered]@{
             status        = $status
@@ -6014,13 +6108,13 @@ definition:
             internal_note = ($lines -join "`n")
             ticket_id     = $(if ($tickets.Count) { $tickets[0] } else { '' })
             tickets       = @($tickets)
-            actions       = @(@($rs['actions']) + @($handled | ForEach-Object { "Handled $(Get-RsProp $_ 'upn'): ticket $(Get-RsProp $_ 'ticket_id') ($(if ([bool](Get-RsProp $_ 'priority_fallback')) { "requested $(Get-RsProp $_ 'priority') priority" } else { Get-RsProp $_ 'priority' })), sessions revoked, password change $(Get-RsProp $_ 'password'), manager email $(Get-RsProp $_ 'manager_mail')." }))
+            actions       = @(@($rs['actions']) + @($handled | ForEach-Object { "Handled $(Get-RsProp $_ 'upn'): ticket $(Get-RsProp $_ 'ticket_id') ($(if ([bool](Get-RsProp $_ 'priority_fallback')) { "requested $(Get-RsProp $_ 'priority') priority" } else { Get-RsProp $_ 'priority' })), sessions revoked, password change $(Get-RsProp $_ 'password'), manager email $(Get-RsProp $_ 'manager_mail')." }) + @($retryDone | ForEach-Object { "Retried for $(Get-RsProp $_ 'upn') on ticket $(Get-RsProp $_ 'ticket_id'): $(@(Get-RsProp $_ 'retry_done') -join ', ')." }))
             warnings      = @($rs['warnings'])
             tenant_id     = [string]$rs['tenant_id']
             company_id    = [string](Get-RsProp $opt 'company_id')
             preview       = $preview
             confirm       = $confirm
-            counts        = [ordered]@{ at_risk = $resp.Count; handled = $handled.Count; already_open = $open.Count; would_handle = $would.Count; errors = $failed.Count; blocked = $blocked.Count }
+            counts        = [ordered]@{ at_risk = $resp.Count; handled = $handled.Count; retried = $retried.Count; already_open = $open.Count; unconfirmed = $unsure.Count; would_handle = $would.Count; would_retry = $wouldRetry.Count; errors = $failed.Count; blocked = $blocked.Count }
             responses     = @($resp | ForEach-Object { $src = $_; $x = [ordered]@{}; $names = if ($src -is [System.Collections.IDictionary]) { @($src.Keys) } else { @($src.PSObject.Properties.Name) }; foreach ($k in $names) { if ($k -ne 'note') { $x[[string]$k] = Get-RsProp $src ([string]$k) } }; $x })
             block         = $blk
         }

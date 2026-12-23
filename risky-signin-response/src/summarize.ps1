@@ -16,6 +16,7 @@ function Read-RsState {
     return $st
 }
 function Get-RsPlural { param([int]$n, [string]$one, [string]$many) if ($n -eq 1) { return "1 $one" }; return "$n $many" }
+function Get-RsTicketRef { param($Row) if (Get-RsProp $Row 'ticket_id') { return "ticket $(Get-RsProp $Row 'ticket_id')" }; return 'logged as handled' }
 function Get-RsUpns { param($Rows) return (@($Rows | ForEach-Object { [string](Get-RsProp $_ 'upn') }) -join ', ') }
 
 $rs = Read-RsState 'block' 'Block confirmed accounts'
@@ -26,6 +27,12 @@ $levelText = if ([string](Get-RsProp $opt 'min_risk') -eq 'medium') { 'medium or
 $resp = @($rs['responses'] | Where-Object { $null -ne $_ })
 $handled = @($resp | Where-Object { [string](Get-RsProp $_ 'outcome') -eq 'handled' })
 $open = @($resp | Where-Object { [string](Get-RsProp $_ 'outcome') -eq 'already-open' })
+$sure = @($open | Where-Object { -not [bool](Get-RsProp $_ 'unconfirmed') })
+$unsure = @($open | Where-Object { [bool](Get-RsProp $_ 'unconfirmed') })
+$retried = @($resp | Where-Object { [string](Get-RsProp $_ 'outcome') -eq 'retried' })
+$wouldRetry = @($resp | Where-Object { [string](Get-RsProp $_ 'outcome') -eq 'would-retry' })
+# Users for whom a retry finished something, including those where another step failed again (outcome error).
+$retryDone = @($resp | Where-Object { @(Get-RsProp $_ 'retry_done' | Where-Object { $_ }).Count })
 $would = @($resp | Where-Object { [string](Get-RsProp $_ 'outcome') -eq 'would-handle' })
 $failed = @($resp | Where-Object { [string](Get-RsProp $_ 'outcome') -eq 'error' })
 $blk = $rs['block']
@@ -49,7 +56,10 @@ else {
         if ($pwHand.Count) { $parts += "Reset the password by hand for: $(Get-RsUpns $pwHand) (synced from on-premises or an admin, so the automation couldn't require it)." }
     }
     if ($would.Count) { $parts += "Preview only, nothing was changed. A real run would open a ticket, sign the user out and require a password change where Microsoft 365 allows it, for: $(Get-RsUpns $would)." }
-    if ($open.Count) { $parts += "Already handled, so nothing was repeated: $(@($open | ForEach-Object { if (Get-RsProp $_ 'ticket_id') { "$(Get-RsProp $_ 'upn') (ticket $(Get-RsProp $_ 'ticket_id'))" } else { "$(Get-RsProp $_ 'upn') (logged as handled)" } }) -join ', ')." }
+    if ($wouldRetry.Count) { $parts += "Preview only: a real run would retry what failed on an earlier run, for: $(@($wouldRetry | ForEach-Object { "$(Get-RsProp $_ 'upn') ($(Get-RsTicketRef $_): $(@(Get-RsProp $_ 'planned') -join '; '))" }) -join ', ')." }
+    if ($retryDone.Count) { $parts += "Retried what failed on an earlier run, on the same ticket: $(@($retryDone | ForEach-Object { "$(Get-RsProp $_ 'upn') ($(Get-RsTicketRef $_): $(@(Get-RsProp $_ 'retry_done') -join ', '))" }) -join ', ')." }
+    if ($sure.Count) { $parts += "Already handled, so nothing was repeated: $(@($sure | ForEach-Object { "$(Get-RsProp $_ 'upn') ($(Get-RsTicketRef $_))" }) -join ', ')." }
+    if ($unsure.Count) { $parts += "Already has a ticket, but it couldn't be confirmed that the user was signed out, so check by hand: $(@($unsure | ForEach-Object { "$(Get-RsProp $_ 'upn') ($(Get-RsTicketRef $_))" }) -join ', ')." }
     if ($failed.Count) { $parts += "Problems with: $(@($failed | ForEach-Object { "$(Get-RsProp $_ 'upn') ($(@(Get-RsProp $_ 'errors') -join ' '))" }) -join '; ')" }
     # A ticket whose priority the PSA couldn't set directly (ConnectWise wouldn't list its priorities) is only "requested" critical or high.
     $crit = @($resp | Where-Object { [bool](Get-RsProp $_ 'is_admin') -and [string](Get-RsProp $_ 'outcome') -in @('handled', 'would-handle') -and -not [bool](Get-RsProp $_ 'priority_fallback') })
@@ -73,16 +83,17 @@ $message = $parts -join ' '
 # ---- Status ----
 $status = 'success'
 if ($failed.Count -or ($confirm -and $null -ne $bfail)) { $status = 'error' }
-elseif ($confirm -and $requested.Count -and -not $planned.Count -and -not $handled.Count) { $status = 'rejected' }
-elseif (($preview -and $would.Count) -or (-not $confirm -and $planned.Count)) { $status = 'pending_confirmation' }
+elseif ($confirm -and $requested.Count -and -not $planned.Count -and -not $handled.Count -and -not $retried.Count) { $status = 'rejected' }
+elseif (($preview -and ($would.Count -or $wouldRetry.Count)) -or (-not $confirm -and $planned.Count)) { $status = 'pending_confirmation' }
 
 # ---- Notes ----
 $public = ''
-if ($handled.Count) { $public = "We noticed unusual sign-in activity on $(Get-RsPlural $handled.Count 'account' 'accounts') and secured $(if ($handled.Count -eq 1) { 'it' } else { 'them' }) as a precaution. Our team is reviewing it." }
+$secured = $handled.Count + $retried.Count
+if ($secured) { $public = "We noticed unusual sign-in activity on $(Get-RsPlural $secured 'account' 'accounts') and secured $(if ($secured -eq 1) { 'it' } else { 'them' }) as a precaution. Our team is reviewing it." }
 if ($blocked.Count) { $public = (("$public We have also temporarily turned off sign-in for $(Get-RsPlural $blocked.Count 'account' 'accounts') while we investigate.").Trim()) }
 $lines = @("Risky sign-in response, checked $($rs['checked_at']), Microsoft 365 tenant $($rs['tenant_id']).", $message)
 foreach ($r in @($resp | Where-Object { [string](Get-RsProp $_ 'note') })) { $lines += ''; $lines += "== $(Get-RsProp $r 'upn') (ticket $(if (Get-RsProp $r 'ticket_id') { Get-RsProp $r 'ticket_id' } else { 'not opened' })) =="; $lines += [string](Get-RsProp $r 'note') }
-$tickets = @($resp | Where-Object { [string](Get-RsProp $_ 'outcome') -in @('handled', 'error') -and [string](Get-RsProp $_ 'ticket_id') } | ForEach-Object { [string](Get-RsProp $_ 'ticket_id') })
+$tickets = @($resp | Where-Object { [string](Get-RsProp $_ 'outcome') -in @('handled', 'retried', 'error') -and [string](Get-RsProp $_ 'ticket_id') } | ForEach-Object { [string](Get-RsProp $_ 'ticket_id') })
 
 $out = [ordered]@{
     status        = $status
@@ -91,13 +102,13 @@ $out = [ordered]@{
     internal_note = ($lines -join "`n")
     ticket_id     = $(if ($tickets.Count) { $tickets[0] } else { '' })
     tickets       = @($tickets)
-    actions       = @(@($rs['actions']) + @($handled | ForEach-Object { "Handled $(Get-RsProp $_ 'upn'): ticket $(Get-RsProp $_ 'ticket_id') ($(if ([bool](Get-RsProp $_ 'priority_fallback')) { "requested $(Get-RsProp $_ 'priority') priority" } else { Get-RsProp $_ 'priority' })), sessions revoked, password change $(Get-RsProp $_ 'password'), manager email $(Get-RsProp $_ 'manager_mail')." }))
+    actions       = @(@($rs['actions']) + @($handled | ForEach-Object { "Handled $(Get-RsProp $_ 'upn'): ticket $(Get-RsProp $_ 'ticket_id') ($(if ([bool](Get-RsProp $_ 'priority_fallback')) { "requested $(Get-RsProp $_ 'priority') priority" } else { Get-RsProp $_ 'priority' })), sessions revoked, password change $(Get-RsProp $_ 'password'), manager email $(Get-RsProp $_ 'manager_mail')." }) + @($retryDone | ForEach-Object { "Retried for $(Get-RsProp $_ 'upn') on ticket $(Get-RsProp $_ 'ticket_id'): $(@(Get-RsProp $_ 'retry_done') -join ', ')." }))
     warnings      = @($rs['warnings'])
     tenant_id     = [string]$rs['tenant_id']
     company_id    = [string](Get-RsProp $opt 'company_id')
     preview       = $preview
     confirm       = $confirm
-    counts        = [ordered]@{ at_risk = $resp.Count; handled = $handled.Count; already_open = $open.Count; would_handle = $would.Count; errors = $failed.Count; blocked = $blocked.Count }
+    counts        = [ordered]@{ at_risk = $resp.Count; handled = $handled.Count; retried = $retried.Count; already_open = $open.Count; unconfirmed = $unsure.Count; would_handle = $would.Count; would_retry = $wouldRetry.Count; errors = $failed.Count; blocked = $blocked.Count }
     responses     = @($resp | ForEach-Object { $src = $_; $x = [ordered]@{}; $names = if ($src -is [System.Collections.IDictionary]) { @($src.Keys) } else { @($src.PSObject.Properties.Name) }; foreach ($k in $names) { if ($k -ne 'note') { $x[[string]$k] = Get-RsProp $src ([string]$k) } }; $x })
     block         = $blk
 }

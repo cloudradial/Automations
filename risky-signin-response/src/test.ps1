@@ -110,6 +110,7 @@ function Invoke-RestMethod {
         return [pscustomobject]@{ value = $true }
     }
     if ($m -eq 'PATCH' -and $u -like "$G/users/*") {
+        if ($b -match 'passwordProfile' -and $Mock.Opt.Contains('FailPassword') -and $u -like '*/users/u1') { New-HttpError 500 '{"error":{"message":"Mock server error"}}' }
         if ($b -match 'passwordProfile' -and $u -like '*/users/u2') { New-HttpError 403 $Denied }
         if ($b -match 'passwordProfile' -and $u -like '*/users/u3') { New-HttpError 400 '{"error":{"message":"Unable to update the specified properties for on-premises mastered Directory Sync objects"}}' }
         return $null
@@ -121,6 +122,7 @@ function Invoke-RestMethod {
     if ($m -eq 'GET' -and $u -like "$cw/service/tickets[?]conditions=*") {
         if ($Mock.Opt.Contains('SearchFail')) { New-HttpError 500 '{"message":"Mock search error"}' }
         $co = [pscustomobject]@{ id = 250; name = 'Contoso' }
+        if ($Mock.Opt.Contains('OpenAll') -and $u -match 'summary contains') { foreach ($k in $Mock.Opt['OpenAll'].Keys) { if ($u -match [regex]::Escape($k)) { return , @([pscustomobject]@{ id = [int]$Mock.Opt['OpenAll'][$k]; summary = "[Risky sign-in] $($k): Microsoft flagged high risk"; company = $co; closedFlag = $false; status = [pscustomobject]@{ name = 'New' } }) } } }
         # A list with no title search (the renamed-ticket check): the scenario's rows, ids and titles as given.
         if ($u -notmatch 'summary contains') {
             if ($Mock.Opt.Contains('ListFail')) { New-HttpError 500 '{"message":"Mock list error"}' }
@@ -141,8 +143,8 @@ function Invoke-RestMethod {
         return , @()
     }
     if ($m -eq 'POST' -and $u -eq "$cw/service/tickets") { $Mock.NextId++; return [pscustomobject]@{ id = $Mock.NextId } }
-    if ($m -eq 'POST' -and $u -like "$cw/service/tickets/*/notes") { $bo = $b | ConvertFrom-Json; Add-MockNote ($u -split '/')[-2] $bo.text ([bool]$bo.detailDescriptionFlag); return [pscustomobject]@{ id = 1 } }
-    if ($m -eq 'GET' -and $u -match '/service/tickets/(\d+)/notes') { $i = 0; return , @(Get-MockNotes $Matches[1] | ForEach-Object { $i++; [pscustomobject]@{ id = $i; text = $_.text; internalAnalysisFlag = (-not $_.public); detailDescriptionFlag = $_.public } }) }
+    if ($m -eq 'POST' -and $u -like "$cw/service/tickets/*/notes") { if ($Mock.Opt.Contains('NoteFail')) { New-HttpError 403 '{"message":"Mock: no access to notes"}' }; $bo = $b | ConvertFrom-Json; Add-MockNote ($u -split '/')[-2] $bo.text ([bool]$bo.detailDescriptionFlag); return [pscustomobject]@{ id = 1 } }
+    if ($m -eq 'GET' -and $u -match '/service/tickets/(\d+)/notes') { if ($Mock.Opt.Contains('NoteReadFail')) { New-HttpError 403 '{"message":"Mock: no access to notes"}' }; $i = 0; return , @(Get-MockNotes $Matches[1] | ForEach-Object { $i++; [pscustomobject]@{ id = $i; text = $_.text; internalAnalysisFlag = (-not $_.public); detailDescriptionFlag = $_.public } }) }
 
     # Zendesk
     $zd = 'https://examplemsp.zendesk.test/api/v2'
@@ -178,7 +180,7 @@ function Invoke-RestMethod {
     }
     if ($m -eq 'POST' -and $u -eq "$cr/v2/archivefolder") { $Mock.Opt['HasArchive'] = $true; return [pscustomobject]@{ success = $true; data = [pscustomobject]@{ archiveFolderId = 66 } } }
     if ($m -eq 'GET' -and $u -like "$cr/v2/odata/archiveitem*") {
-        if ($Mock.Opt.Contains('Logged') -and $u -match [regex]::Escape($Mock.Opt['Logged'])) { return [pscustomobject]@{ value = @([pscustomobject]@{ companyReportItemId = 1; subject = ([regex]::Match($u, "subject eq '([^']+)'").Groups[1].Value) }) } }
+        if ($Mock.Opt.Contains('Logged') -and $u -match [regex]::Escape($Mock.Opt['Logged'])) { return [pscustomobject]@{ value = @([pscustomobject]@{ companyReportItemId = 1; subject = ([regex]::Match($u, "subject eq '([^']+)'").Groups[1].Value); text = $(if ($Mock.Opt.Contains('LogText')) { $Mock.Opt['LogText'] } else { '' }) }) } }
         return [pscustomobject]@{ value = @() }
     }
     if ($m -eq 'POST' -and $u -eq "$cr/v2/archiveitem") { return [pscustomobject]@{ companyReportItemId = 900 } }
@@ -430,6 +432,103 @@ Check 'priority fallback: the summary, actions and note say critical priority wa
 Check 'priority fallback: the ticket description only says critical was requested' (@(Get-Calls POST 'https://cw.example-msp.test/v4_6_release/apis/3.0/service/tickets' | Where-Object { ($_.Body | ConvertFrom-Json).initialDescription -match 'so the ticket was requested as critical.' }).Count -eq 1) ''
 $r = Invoke-Workflow $null @{ 'PSA-CompanyId' = '250' }
 Check 'priority set: no fallback, the text still says critical' (-not @($r.out.responses | Where-Object { $_.priority_fallback }).Count -and $r.out.message -match 'its ticket is critical' -and $r.out.internal_note -match 'Opened critical-priority ticket') $r.out.message
+
+# 17d. A sign-out or password change that failed on one run is tried again on the next, on the same ticket.
+# Every new user's ticket of the first run is open on the reruns, as it would be in the PSA.
+$CwT = 'https://cw.example-msp.test/v4_6_release/apis/3.0/service/tickets'
+$SCo = @{ 'PSA-CompanyId' = '250' }
+function Get-OpenAll { param($o) $h = @{}; foreach ($x in @($o.responses)) { if ($x.upn -ne 'existing@contoso.com') { $h[$x.upn] = [string]$x.ticket_id } }; return $h }
+function Get-PwCalls { param([string]$K) return @(Get-Calls PATCH "https://graph.microsoft.com/v1.0/users/$K" | Where-Object { $_.Body -match 'passwordProfile' }) }
+function Get-Revokes { param([string]$K = '*') return @(Get-Calls POST "*/users/$K/revokeSignInSessions") }
+$TAll = { param($o) $a = Get-Resp $o 'alice@contoso.com'; "$($a | ConvertTo-Json -Compress -Depth 5) || $($o.status) || $($o.message) || $(@($o.warnings) -join ' | ')" }
+
+# Failed revoke, then a rerun.
+Clear-Notes; $Mock.NextId = 9000
+$r = Invoke-Workflow $null $SCo @{ FailRevoke = $true }
+$TOpen = Get-OpenAll $r.out; $TT = $TOpen['alice@contoso.com']
+Check 'failed revoke: the note says the next run tries again' ((Get-MockNotes $TT)[0].text -match 'Signing the user out failed:' -and (Get-MockNotes $TT)[0].text -match 'The next run tries') (Get-MockNotes $TT)[0].text
+$r = Invoke-Workflow @{ preview = $true } $SCo @{ OpenAll = $TOpen }
+Check 'failed revoke, preview: says it would retry the sign-out only, changes nothing' ($r.out.status -eq 'pending_confirmation' -and $r.out.counts.would_retry -eq 3 -and (Get-Resp $r.out 'alice@contoso.com').outcome -eq 'would-retry' -and @((Get-Resp $r.out 'alice@contoso.com').planned).Count -eq 1 -and $r.out.message -match "would retry" -and @(Get-Writes).Count -eq 0) (& $TAll $r.out)
+$r = Invoke-Workflow $null $SCo @{ OpenAll = $TOpen; FailRevoke = $true }
+Check 'failed revoke, rerun fails again: error, not success, and no extra note' ($r.out.status -eq 'error' -and $r.out.counts.errors -eq 3 -and @(Get-Revokes 'u1').Count -ge 1 -and (Get-MockNotes $TT).Count -eq 1 -and $r.out.message -match "Couldn't sign the user out") (& $TAll $r.out)
+$r = Invoke-Workflow $null $SCo @{ OpenAll = $TOpen }
+$TA = Get-Resp $r.out 'alice@contoso.com'
+Check 'failed revoke, rerun: all three signed out, no second ticket' (@(Get-Revokes).Count -eq 3 -and @(Get-Revokes 'u1').Count -eq 1 -and @(Get-Calls POST $CwT).Count -eq 0 -and $TA.outcome -eq 'retried' -and $TA.ticket_id -eq $TT) (& $TAll $r.out)
+Check 'failed revoke, rerun: the password change that worked is not repeated' (@(Get-PwCalls '*').Count -eq 0) @(Get-PwCalls '*').Count
+Check 'failed revoke, rerun: managers are not emailed again' (@(Get-Calls POST '*/sendMail').Count -eq 0) ''
+Check 'failed revoke, rerun: message and counts say what was retried' ($r.out.status -eq 'success' -and $r.out.counts.retried -eq 3 -and $r.out.counts.already_open -eq 1 -and $r.out.counts.handled -eq 0 -and $r.out.message -match "Retried what failed on an earlier run, on the same ticket: .*alice@contoso\.com \(ticket $TT`: signed out of every session\)" -and $r.out.message -notmatch 'nothing was repeated: [^.]*alice' -and (@($r.out.actions) -join ' ') -match "Retried for alice@contoso\.com") (& $TAll $r.out)
+Check 'failed revoke, rerun: one internal note with the finished marker' ((Get-MockNotes $TT).Count -eq 2 -and (Get-MockNotes $TT)[1].text.Contains("[risky-signin-done: $TT sign-out]") -and (Get-MockNotes $TT)[1].public -eq $false) "$(@(Get-MockNotes $TT | ForEach-Object { $_.text }) -join ' || ')"
+$r = Invoke-Workflow $null $SCo @{ OpenAll = $TOpen }
+Check 'failed revoke, third run: finished, so nothing is repeated' ($r.out.status -eq 'success' -and $r.out.counts.already_open -eq 4 -and $r.out.counts.retried -eq 0 -and @(Get-GraphWrites).Count -eq 0 -and (Get-MockNotes $TT).Count -eq 2) (& $TAll $r.out)
+
+# Failed password change, then a rerun.
+Clear-Notes; $Mock.NextId = 9100
+$r = Invoke-Workflow $null $SCo @{ FailPassword = $true }
+$TOpen = Get-OpenAll $r.out; $TT = $TOpen['alice@contoso.com']
+Check 'failed password change: first run reports the error' ($r.out.status -eq 'error' -and $r.out.counts.errors -eq 1 -and $r.out.message -match "Couldn't require a password change") (& $TAll $r.out)
+$r = Invoke-Workflow $null $SCo @{ OpenAll = $TOpen }
+Check 'failed password change, rerun: only the password change is retried, for alice only' ((Get-Resp $r.out 'alice@contoso.com').outcome -eq 'retried' -and @(Get-PwCalls '*').Count -eq 1 -and @(Get-PwCalls 'u1').Count -eq 1 -and @(Get-Revokes).Count -eq 0 -and @(Get-Calls POST $CwT).Count -eq 0) (& $TAll $r.out)
+Check 'failed password change, rerun: message, counts and marker' ($r.out.status -eq 'success' -and $r.out.counts.retried -eq 1 -and $r.out.message -match 'password change required at next sign-in' -and (Get-MockNotes $TT)[1].text.Contains("[risky-signin-done: $TT password]")) (& $TAll $r.out)
+Check 'expected admin (403) and synced cases count as finished' ((Get-Resp $r.out 'admin.ceo@contoso.com').outcome -eq 'already-open' -and (Get-Resp $r.out 'synced.user@contoso.com').outcome -eq 'already-open') ''
+$r = Invoke-Workflow $null $SCo @{ OpenAll = $TOpen }
+Check 'failed password change, third run: nothing is repeated' (@(Get-GraphWrites).Count -eq 0 -and $r.out.counts.already_open -eq 4) (& $TAll $r.out)
+
+# Both fail; the rerun finishes only one, and the run after that retries only the other.
+Clear-Notes; $Mock.NextId = 9200
+$r = Invoke-Workflow $null $SCo @{ FailRevoke = $true; FailPassword = $true }
+$TOpen = Get-OpenAll $r.out; $TT = $TOpen['alice@contoso.com']
+$r = Invoke-Workflow $null $SCo @{ OpenAll = $TOpen; FailPassword = $true }
+$TA = Get-Resp $r.out 'alice@contoso.com'
+Check 'both fail, rerun finishes the sign-out: still an error, and says both' ($r.out.status -eq 'error' -and $TA.outcome -eq 'error' -and $TA.revoked -eq 'done' -and $TA.password -eq 'failed' -and $r.out.message -match "alice@contoso\.com \(ticket $TT`: signed out of every session\)" -and $r.out.message -match "Problems with: alice@contoso\.com \(Retried on ticket $TT`: Couldn't require a password change") (& $TAll $r.out)
+$r = Invoke-Workflow $null $SCo @{ OpenAll = $TOpen }
+Check 'both fail, third run: only the password change is left' (@(Get-Revokes).Count -eq 0 -and @(Get-PwCalls 'u1').Count -eq 1 -and $r.out.status -eq 'success') (& $TAll $r.out)
+Clear-Notes; $Mock.NextId = 9250
+$r = Invoke-Workflow $null $SCo @{ FailRevoke = $true; FailPassword = $true }
+$TOpen = Get-OpenAll $r.out; $TT = $TOpen['alice@contoso.com']
+$r = Invoke-Workflow $null $SCo @{ OpenAll = $TOpen }
+$r = Invoke-Workflow $null $SCo @{ OpenAll = $TOpen }
+Check 'both fail, both finish on the rerun: nothing left on the third run' (@(Get-GraphWrites).Count -eq 0 -and $r.out.counts.already_open -eq 4 -and (Get-MockNotes $TT).Count -eq 2) (& $TAll $r.out)
+
+# First run succeeded: the rerun touches nobody and reads as it did before.
+Clear-Notes; $Mock.NextId = 9300
+$r = Invoke-Workflow $null $SCo
+$TOpen = Get-OpenAll $r.out; $TT = $TOpen['alice@contoso.com']
+$r = Invoke-Workflow $null $SCo @{ OpenAll = $TOpen }
+Check 'successful run, rerun: nobody signed out or changed, no ticket, note or email' ($r.out.status -eq 'success' -and $r.out.counts.already_open -eq 4 -and $r.out.counts.retried -eq 0 -and -not @(Get-Writes).Count -and $r.out.message -match "Already handled, so nothing was repeated: alice@contoso\.com \(ticket $TT\)") (& $TAll $r.out)
+
+# Tickets opened by 1.0.2 and earlier: the same note, without the "next run" line.
+Clear-Notes
+Add-MockNote '4701' "Microsoft Entra ID Protection has alice@contoso.com at high risk.`nWhat the automation did:`n- Opened high-priority ticket 4701.`n- Signed the user out of every session.`n- Required a password change at next sign-in.`n[risky-signin: 4701]" $false
+Add-MockNote '4702' "Microsoft Entra ID Protection has admin.ceo@contoso.com at high risk.`nWhat the automation did:`n- Opened critical-priority ticket 4702.`n- Signing the user out failed: HTTP 429`n- Did not require a password change: Microsoft 365 does not let an app change an admin's password settings. Reset this admin's password by hand.`n[risky-signin: 4702]" $false
+$TOld = @{ 'alice@contoso.com' = '4701'; 'admin.ceo@contoso.com' = '4702'; 'synced.user@contoso.com' = '4703' }
+$r = Invoke-Workflow $null $SCo @{ OpenAll = $TOld }
+Check '1.0.2 ticket that succeeded: left alone' ((Get-Resp $r.out 'alice@contoso.com').outcome -eq 'already-open' -and @(Get-Revokes 'u1').Count -eq 0 -and @(Get-PwCalls 'u1').Count -eq 0) (& $TAll $r.out)
+Check '1.0.2 ticket whose note records a failed sign-out: only that is retried' ((Get-Resp $r.out 'admin.ceo@contoso.com').outcome -eq 'retried' -and @(Get-Revokes 'u2').Count -eq 1 -and @(Get-PwCalls 'u2').Count -eq 0) (& $TAll $r.out)
+Check 'ticket with no automation note: not signed out, and says it could not be checked' ((Get-Resp $r.out 'synced.user@contoso.com').outcome -eq 'already-open' -and @(Get-Revokes 'u3').Count -eq 0 -and $r.out.counts.unconfirmed -eq 2 -and (@($r.out.warnings) -join ' ') -match "no note from this automation on ticket 4703, so it isn't known whether synced\.user@contoso\.com" -and $r.out.message -notmatch 'nothing was repeated: [^.]*synced') (& $TAll $r.out)
+$r = Invoke-Workflow $null $SCo @{ OpenAll = $TOld; NoteReadFail = $true }
+Check 'notes cannot be read: nobody signed out, with a warning' (@(Get-GraphWrites).Count -eq 0 -and $r.out.counts.unconfirmed -eq 4 -and (@($r.out.warnings) -join ' ') -match "Couldn't read the notes on ticket 4701") (& $TAll $r.out)
+
+# The retry worked but its note could not be saved: said in a warning, not hidden.
+Clear-Notes
+Add-MockNote '4704' "alice@contoso.com`n- Signing the user out failed: HTTP 429`n[risky-signin: 4704]" $false
+$r = Invoke-Workflow $null $SCo @{ OpenAll = @{ 'alice@contoso.com' = '4704' }; NoteFail = $true }
+Check 'retry note cannot be saved: retried, and warns it may be retried again' ((Get-Resp $r.out 'alice@contoso.com').outcome -eq 'retried' -and (@($r.out.warnings) -join ' ') -match 'ticket 4704.*may retry') (& $TAll $r.out)
+
+# A renamed ticket is retried too.
+$r = Invoke-Workflow $null $SCo @{ OpenRows = @(@{ id = 4704; summary = 'Suspicious sign-in on a user account' }) }
+Check 'renamed ticket with a failed sign-out: retried on it' ((Get-Resp $r.out 'alice@contoso.com').outcome -eq 'retried' -and (Get-Resp $r.out 'alice@contoso.com').ticket_id -eq '4704' -and @(Get-Revokes 'u1').Count -eq 1) (& $TAll $r.out)
+
+# Report archive fallback: the log item names the ticket, and that ticket's notes say what is unfinished.
+Clear-Notes; $Mock.NextId = 9400
+$r = Invoke-Workflow $null $SCo @{ SearchFail = $true; HasArchive = $true; FailRevoke = $true }
+$TT = [string](Get-Resp $r.out 'alice@contoso.com').ticket_id
+$TLog = (@(Get-Calls POST 'https://portal.example-msp.test/v2/archiveitem' | ForEach-Object { $_.Body | ConvertFrom-Json } | Where-Object { $_.subject -match 'alice@' })[0]).text
+$TArch = { @{ SearchFail = $true; HasArchive = $true; Logged = 'alice@contoso.com'; LogText = $TLog } }
+$r = Invoke-Workflow $null $SCo (& $TArch)
+Check 'archive fallback, failed revoke then rerun: retried on the logged ticket, no second one' ((Get-Resp $r.out 'alice@contoso.com').outcome -eq 'retried' -and (Get-Resp $r.out 'alice@contoso.com').ticket_id -eq $TT -and @(Get-Revokes 'u1').Count -eq 1 -and -not @(Get-Calls POST $CwT | Where-Object { $_.Body -match 'alice@' }).Count) (& $TAll $r.out)
+$r = Invoke-Workflow $null $SCo (& $TArch)
+Check 'archive fallback, third run: finished, nothing repeated' ((Get-Resp $r.out 'alice@contoso.com').outcome -eq 'already-open' -and @(Get-Revokes 'u1').Count -eq 0 -and $r.out.message -match "nothing was repeated: alice@contoso\.com \(ticket $TT\)") (& $TAll $r.out)
+Check 'every retry note is internal' (-not @($Mock.Notes.Values | ForEach-Object { $_ } | Where-Object { $_.public }).Count) ''
 
 # 18. Bad input fails closed before any call.
 $r = Invoke-Workflow @{ min_risk = 'low' }

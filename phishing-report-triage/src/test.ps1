@@ -108,7 +108,7 @@ $Handler = {
             $null = $TState.tickets.Add([pscustomobject]@{ id = 501; summary = (Read-Body $c).summary; company = [pscustomobject]@{ id = 42 }; closedFlag = $false; dateEntered = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'); status = [pscustomobject]@{ name = 'New' } })
             return [pscustomobject]@{ id = 501 }
         }
-        "GET $TCW/service/tickets[?]*" { if ($TScenario.findFail) { New-HttpError 403 '{"message":"Not allowed"}' }; if ($c.Uri -like '*page=1') { return , @($TState.tickets) }; return , @() }
+        "GET $TCW/service/tickets[?]*" { if ($TScenario.findFail) { New-HttpError 403 '{"message":"Not allowed"}' }; if ($c.Uri -like '*page=1') { $rows = @($TState.tickets); if ([uri]::UnescapeDataString($c.Uri) -match 'summary contains "([^"]+)"') { $w = $Matches[1]; $rows = @($rows | Where-Object { $_.summary -like "*$w*" }) }; return , $rows }; return , @() }
         "POST $TCW/service/tickets/*/notes" { $b = Read-Body $c; Add-TNote ($c.Uri -replace '^.*/tickets/(\d+)/notes$', '$1') ([pscustomobject]@{ id = 9001; text = $b.text; internalAnalysisFlag = $b.internalAnalysisFlag; detailDescriptionFlag = $b.detailDescriptionFlag }); return [pscustomobject]@{ id = 9001 } }
         "GET $TCW/service/tickets/*/notes*" { if ($c.Uri -like '*page=1') { return , @(Get-TNotes ($c.Uri -replace '^.*/tickets/(\d+)/notes.*$', '$1')) }; return , @() }
         "GET $TAT/TicketNotes/query*" { return [pscustomobject]@{ items = @(Get-TNotes '12345'); pageDetails = [pscustomobject]@{ nextPageUrl = $null } } }
@@ -183,6 +183,24 @@ $o = $f.r.out
 Check 'cw rerun: success on the same ticket 501' ($o.status -eq 'success' -and $o.ticket_id -eq '501' -and $o.message -like '*opened by an earlier run*') "$($o.status) $($o.ticket_id) $($o.message) $($f.r.error)"
 Check 'cw rerun: no second ticket and no second note' (-not @(Get-Calls 'POST' "$TCW/service/tickets").Count -and -not @(Get-Calls 'POST' "$TCW/service/tickets/*/notes").Count -and (Get-TNoteCount) -eq 1) (Show-Calls)
 Check 'cw rerun: actions say the note was already there' (@($o.actions | Where-Object { $_ -like '*already there*' }).Count -eq 1) ($o.actions -join ' | ')
+
+# 2c. The ticket was renamed after the first run (ServiceAI does this): still found by its marker, past an unrelated ticket.
+$TState.tickets[0].summary = 'Malicious phishing email: password notice'
+$null = $TState.tickets.Add([pscustomobject]@{ id = 502; summary = 'Printer is offline'; company = [pscustomobject]@{ id = 42 }; closedFlag = $false; dateEntered = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'); status = [pscustomobject]@{ name = 'New' } })
+$Mock.Calls.Clear()
+$f = Invoke-Flow (New-Body @{ confirm = $true }) $aiMal
+$o = $f.r.out
+Check 'cw renamed: success on the same ticket 501' ($o.status -eq 'success' -and $o.ticket_id -eq '501' -and $o.message -like '*opened by an earlier run*') "$($o.status) $($o.ticket_id) $($o.message) $($f.r.error)"
+Check 'cw renamed: no second ticket and no second note' (-not @(Get-WriteCalls).Count -and (Get-TNoteCount) -eq 1) (Show-Calls)
+# 2d. Only an unrelated recent ticket: a new ticket is opened, and the unrelated one gets nothing.
+$TState.tickets.RemoveAt(0); $TState.notes = @{}; $Mock.Calls.Clear()
+$f = Invoke-Flow (New-Body @{ confirm = $true }) $aiMal
+Check 'cw unrelated ticket: a new ticket is opened and only it is noted' ($f.r.out.status -eq 'success' -and @(Get-Calls 'POST' "$TCW/service/tickets").Count -eq 1 -and -not @(Get-Calls 'POST' "$TCW/service/tickets/502/notes").Count) (Show-Calls)
+# 2e. More than 100 recent tickets, none with the marker: a new ticket is opened, with a warning.
+Reset-T 'connectwise'
+foreach ($i in 1..101) { $null = $TState.tickets.Add([pscustomobject]@{ id = 1000 + $i; summary = "Other $i"; company = [pscustomobject]@{ id = 42 }; closedFlag = $false; dateEntered = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'); status = [pscustomobject]@{ name = 'New' } }) }
+$f = Invoke-Flow (New-Body @{ confirm = $true }) $aiMal
+Check 'cw over 100 tickets: a new ticket is opened, with a warning' ($f.r.out.status -eq 'success' -and @(Get-Calls 'POST' "$TCW/service/tickets").Count -eq 1 -and @($f.r.out.warnings | Where-Object { $_ -like '*more than 100 open tickets*' }).Count -eq 1) "$($f.r.out.status) $($f.r.out.warnings -join ' | ')"
 
 # ---- 3. Autotask confirm on an existing ticket: likely safe, fenced AI JSON ----
 Reset-T 'autotask'; $TScenario.message = 'good'; $TScenario.atCompany = 42

@@ -4967,13 +4967,26 @@ definition:
             $desc = "$reporter reported a suspected phishing email$subjText. The findings are in the internal notes."
             $queue = [string](Get-PsaProp $req 'psa_queue')
             if ($confirm) {
-                # A retry of a run that already opened the ticket: an open ticket for this company from the last 3 days,
-                # titled as this workflow titles them, that holds this report's marker. A failed lookup is a warning and
-                # a new ticket is opened, because a missing phishing ticket is worse than a duplicate.
+                # A retry of a run that already opened the ticket: an open ticket for this company from the last 3 days
+                # that holds this report's marker. Tickets still titled as this workflow titles them are checked first,
+                # then the company's other recent tickets, because people and tools (ServiceAI, for example) rename tickets.
+                # A failed lookup is a warning and a new ticket is opened, because a missing phishing ticket is worse
+                # than a duplicate.
                 try {
-                    foreach ($prev in @(Find-PsaTickets -CompanyId $companyId -Open -CreatedAfter ((Get-Date).ToUniversalTime().AddDays(-3)) -Text 'Phishing report' -Max 50 -Order newest)) {
-                        if (Test-PsaNoteMarker -Id ([string]$prev.id) -Marker $noteMarker) { $reused = [string]$prev.id; break }
+                    $since = (Get-Date).ToUniversalTime().AddDays(-3)
+                    $checked = @{}
+                    foreach ($pass in @(@{ Text = 'Phishing report'; Max = 50 }, @{ Text = ''; Max = 100 })) {
+                        $prevRows = @(Find-PsaTickets -CompanyId $companyId -Open -CreatedAfter $since -Text $pass.Text -Max $pass.Max -Order newest)
+                        $cut = [bool]$PsaState.FindTruncated
+                        foreach ($prev in $prevRows) {
+                            $prevId = [string]$prev.id
+                            if ($checked.ContainsKey($prevId)) { continue }
+                            $checked[$prevId] = $true
+                            if (Test-PsaNoteMarker -Id $prevId -Marker $noteMarker) { $reused = $prevId; break }
+                        }
+                        if ($reused) { break }
                     }
+                    if (-not $reused -and $cut) { $null = $warnings.Add("This company has more than 100 open tickets from the last 3 days. Only the newest 100 were checked for an earlier run of this report, so this could be a second ticket for it.") }
                 }
                 catch { $null = $warnings.Add("Couldn't check for a ticket an earlier run of this report already opened, so a new one was opened: $($_.Exception.Message)") }
             }

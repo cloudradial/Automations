@@ -24,7 +24,7 @@ It can also start from a help desk ticket through ServiceAI.
 - **The email's text stays out of the ticket.** Only the facts are copied. Attachments are listed by name and type, never opened.
 - **One client's email never lands in another client's ticket.** Each run checks the report came from that client's own Microsoft 365.
 - **A person decides close calls.** If the AI and the built-in rules strongly disagree, the email is marked suspicious for your team to check.
-- **Repeat runs are caught when the title is unchanged.** Running it again for the same email reuses its open ticket from the last 3 days. If someone, or a tool like ServiceAI, has renamed that ticket, version 1.0.0 opens a second one.
+- **No duplicates.** Running it again for the same email within 3 days reuses its open ticket and adds nothing twice, even if the ticket was renamed.
 
 ## Works with
 
@@ -44,7 +44,7 @@ ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk.
 
 **Once per client, in AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/phishing-report-triage/v1.0.0).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/phishing-report-triage/v1.0.1).
 2. Go to **Workflows > Import** and upload it.
 3. Add that client's Microsoft 365 and PSA connection details to the runner that serves them. If the client's Microsoft 365 details are saved under the company in AutomationAI instead, open the **Look up the email** step and set **Company** to that client. Do this again after every import.
 4. In **Properties**, turn on the webhook. AutomationAI gives you its address and secret.
@@ -68,15 +68,15 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/phi
 
 ## Technical details
 
-**Marketplace ID:** AAI-00044 | **Type:** Workflow (PowerShell steps plus one AI Prompt step) | **Version:** 1.0.0
+**Marketplace ID:** AAI-00044 | **Type:** Workflow (PowerShell steps plus one AI Prompt step) | **Version:** 1.0.1
 
 ## Files
 
-Each version is published as a release, with `phishing-report-triage.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/phishing-report-triage/v1.0.0).
+Each version is published as a release, with `phishing-report-triage.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/phishing-report-triage/v1.0.1).
 
 | What | Link |
 |---|---|
-| Download `phishing-report-triage.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/phishing-report-triage/v1.0.0) |
+| Download `phishing-report-triage.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/phishing-report-triage/v1.0.1) |
 | View the current source | [`phishing-report-triage.yml`](https://github.com/cloudradial/Automations/blob/main/phishing-report-triage/phishing-report-triage.yml) |
 | Step sources, build script and test harness | [src/](https://github.com/cloudradial/Automations/tree/main/phishing-report-triage/src) |
 | All files in this automation | [phishing-report-triage](https://github.com/cloudradial/Automations/tree/main/phishing-report-triage) |
@@ -101,9 +101,9 @@ Four steps. Only step 3 uses AI, and it can't call any tools.
    - otherwise, it opens a ticket titled `Phishing report (<verdict>): <subject>` for the company, with **high** priority for malicious, **medium** for suspicious or not found, and **low** for likely safe, and adds the findings as an internal note. The ticket description itself holds no findings.
    - **Malicious:** the internal note also carries a **draft** Security & Compliance search-and-purge (`New-ComplianceSearch` for the sender, subject and arrival dates, then `New-ComplianceSearchAction -Purge -PurgeType SoftDelete`) for a technician to review and run. **This workflow never purges, deletes or moves any email.**
 
-**Retry-safe.** The findings note ends with a marker made from the reported email (a short code from its Internet Message-ID, never a name or address), so a ServiceAI Action Runs **Retry** adds nothing twice. Without a `ticket_id`, a confirm run first looks for an open ticket for the company from the last 3 days, titled `Phishing report`, that already holds this report's marker, and reuses it instead of opening a second ticket. If that lookup fails, the run says so in `warnings` and opens the ticket anyway, because a missing phishing ticket is worse than a duplicate.
+**Retry-safe.** The findings note ends with a marker made from the reported email (a short code from its Internet Message-ID, never a name or address), so a ServiceAI Action Runs **Retry** adds nothing twice. Without a `ticket_id`, a confirm run first looks for an open ticket for the company from the last 3 days that already holds this report's marker, and reuses it instead of opening a second ticket. If that lookup fails, the run says so in `warnings` and opens the ticket anyway, because a missing phishing ticket is worse than a duplicate.
 
-**Known limit in 1.0.0:** the lookup searches for the words `Phishing report`, so a ticket that was renamed isn't found and a second ticket is opened. ServiceAI can rename new tickets within a minute or two. Sending a `ticket_id` avoids this.
+**Renamed tickets (1.0.1):** it checks tickets still titled `Phishing report` first, then the company's newest 100 open tickets from those 3 days, whatever their title. With more than 100, `warnings` says some weren't checked. Version 1.0.0 only checked the title, so it opened a second ticket when someone, or a tool like ServiceAI, had renamed the first.
 
 `confirm` defaults to `false`: the run returns the verdict, the full note and what it would do (`status: pending_confirmation`) and writes nothing to the PSA. Send `confirm: true` to write. Portal forms and ServiceAI Triage Actions send `"confirm": "true"` in their body, because nobody is there to rerun them.
 
@@ -120,7 +120,7 @@ You can use both: this workflow for user reports, the agent for a technician's d
 
 ## Download & import
 
-**Download the workflow:** [`phishing-report-triage.yml`](https://github.com/cloudradial/Automations/releases/tag/phishing-report-triage/v1.0.0)
+**Download the workflow:** [`phishing-report-triage.yml`](https://github.com/cloudradial/Automations/releases/tag/phishing-report-triage/v1.0.1)
 
 Then in AutomationAI: **Workflows → Import**, upload the `.yml`, add the [required secrets](#required-runner-key-vault-secrets) to the runner of the company it serves, enable the webhook in **Properties** if a form or ServiceAI calls it, then **Publish** and **Deploy**. Full steps are under [Import & test](#import--test).
 
@@ -216,10 +216,10 @@ The draft purge runs outside this workflow. The technician who runs it needs the
 
 ## Tested live
 
-HaloPSA sandbox, 1.0.0, one demo client and one harmless test email in a real Microsoft 365 mailbox (2026-12-23):
+HaloPSA sandbox, one demo client and one harmless test email in a real Microsoft 365 mailbox (2026-12-23):
 
-- **Preview:** it found the email by sender and subject, judged it malicious (98% confidence) and wrote nothing.
-- **Real run:** it opened a high priority ticket and added the findings as one internal note, with the draft purge. The purge wasn't run.
-- **Same report again:** it opened a second ticket, because ServiceAI had renamed the first one. See **Known limit in 1.0.0** above.
+- **Preview (1.0.0):** it found the email by sender and subject, judged it malicious (98% confidence) and wrote nothing.
+- **Real run (1.0.0):** it opened a high priority ticket and added the findings as one internal note, with the draft purge. The purge wasn't run.
+- **Same report again:** 1.0.0 opened a second ticket, because ServiceAI had renamed the first one. 1.0.1 found the renamed ticket, opened nothing and didn't add the note again.
 
 Not tested live: the portal form and ServiceAI triggers, the tenant check (`company_tenant_id` wasn't sent), an existing `ticket_id`, attachments, and the other PSAs.

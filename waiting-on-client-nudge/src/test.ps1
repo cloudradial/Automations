@@ -202,4 +202,25 @@ foreach ($psa in @('halopsa', 'connectwise')) {
     Check "$psa machine notes: the wait isn't restarted, so day 4 is due" (((Get-Action $out 113) | ConvertTo-Json -Compress) -match 'day 4|"day":4') ((Get-Action $out 113) | ConvertTo-Json -Compress)
 }
 
+# ---- 11. A status number finds the same tickets as its name, and the closed status is refused ----
+$numbers = @{ autotask = '7'; halopsa = '4'; kaseyabms = '5' }
+foreach ($psa in @('autotask', 'halopsa', 'kaseyabms')) {
+    New-StandardWorld $psa
+    $byName = Invoke-Workflow ([pscustomobject]@{ preview = $true })
+    $byNumber = Invoke-Workflow ([pscustomobject]@{ preview = $true; waiting_status_name = $numbers[$psa] })
+    $ids = { param($o) @(@($o.actions) | ForEach-Object { "$($_.ticket_id):$($_.action)" } | Sort-Object) -join ',' }
+    Check "$psa status number: finds the same tickets as the name" ($byNumber.counts.found -gt 0 -and $byNumber.counts.found -eq $byName.counts.found -and (& $ids $byNumber) -eq (& $ids $byName)) "$($byNumber.counts.found) / $($byName.counts.found) :: $(& $ids $byNumber) / $(& $ids $byName)"
+}
+$closedCases = @(
+    @('halopsa', [pscustomobject]@{ waiting_status_name = 'Closed' }), @('halopsa', [pscustomobject]@{ waiting_status_name = '9' })
+    @('halopsa', [pscustomobject]@{ close_status_name = '4' }), @('kaseyabms', [pscustomobject]@{ waiting_status_name = '3' })
+    @('autotask', [pscustomobject]@{ waiting_status_name = '5' }), @('autotask', [pscustomobject]@{ close_status_name = '7' })
+    @('syncro', [pscustomobject]@{ waiting_status_name = 'Resolved' }), @('connectwise', [pscustomobject]@{ close_status_name = 'Waiting Customer' })
+)
+foreach ($case in $closedCases) {
+    New-StandardWorld $case[0]
+    $why = Get-ThrowMessage { Invoke-Workflow $case[1] }
+    Check "$($case[0]): refuses to close a status to itself ($($case[1] | ConvertTo-Json -Compress))" ($why -like '*is already the closed status*' -and @(Get-Writes).Count -eq 0) $why
+}
+
 Complete-Test

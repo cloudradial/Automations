@@ -36,7 +36,7 @@ ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk.
 
 **In AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/waiting-on-client-nudge/v1.0.1).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/waiting-on-client-nudge/v1.0.2).
 2. Go to **Workflows > Import** and upload it.
 3. Click **Publish**, then **Deploy** to the runner that holds your PSA connection.
 4. **Preview first.** Open **Test** and run it with preview turned on (the first step's test input already does this). It lists which tickets would get a reminder or be closed, and changes nothing.
@@ -54,16 +54,16 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/wai
 
 ## Technical details
 
-**Formerly:** Waiting-on-Client Nudge (tracker 9.3) | **Marketplace ID:** AAI-00060 | **Type:** Workflow (PowerShell, no AI, runs on a schedule) | **Version:** 1.0.1
+**Formerly:** Waiting-on-Client Nudge (tracker 9.3) | **Marketplace ID:** AAI-00060 | **Type:** Workflow (PowerShell, no AI, runs on a schedule) | **Version:** 1.0.2
 
 ## Files
 
-Each version is published as a release, with this automation's `.yml` file(s) attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/waiting-on-client-nudge/v1.0.1).
+Each version is published as a release, with this automation's `.yml` file(s) attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/waiting-on-client-nudge/v1.0.2).
 
 | What | Link |
 |---|---|
 | View `waiting-on-client-nudge.yml` | [GitHub](https://github.com/cloudradial/Automations/blob/main/waiting-on-client-nudge/waiting-on-client-nudge.yml) |
-| Download `waiting-on-client-nudge.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/waiting-on-client-nudge/v1.0.1) |
+| Download `waiting-on-client-nudge.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/waiting-on-client-nudge/v1.0.2) |
 | All files in this automation | [waiting-on-client-nudge](https://github.com/cloudradial/Automations/tree/main/waiting-on-client-nudge) |
 | Build source (`src/`) | [waiting-on-client-nudge/src](https://github.com/cloudradial/Automations/tree/main/waiting-on-client-nudge/src) |
 | Change history | [Commits](https://github.com/cloudradial/Automations/commits/main/waiting-on-client-nudge) |
@@ -93,7 +93,7 @@ It only ever touches tickets whose status is exactly the waiting status. Tickets
 
 ## Download & import
 
-**Download the workflow:** [`waiting-on-client-nudge.yml`](https://github.com/cloudradial/Automations/releases/tag/waiting-on-client-nudge/v1.0.1)
+**Download the workflow:** [`waiting-on-client-nudge.yml`](https://github.com/cloudradial/Automations/releases/tag/waiting-on-client-nudge/v1.0.2)
 
 Then in AutomationAI: **Workflows → Import**, upload the `.yml`, add the [required runner secrets](#required-runner-key-vault-secrets), **Publish**, **Deploy** to the runner that holds the secrets, and attach a daily **Routine** (the schedule isn't part of the export). Full steps are under [Import & test](#import--test).
 
@@ -169,6 +169,8 @@ pwsh -NoProfile -File test.ps1        # runs the shipped steps against the mock 
 ```
 
 ## Version history
+
+**Fixed in 1.0.2:** a waiting status given as a number found no tickets on HaloPSA, Autotask and Kaseya BMS when the status list could be read, although this page says a number works. The number is now turned into its name first. The run also stops with a plain sentence, before any client is written to, when the waiting status is already the status it would close to.
 
 **Fixed in 1.0.1:** on HaloPSA, version 1.0.0 could remind a client who had already replied, and then close the ticket. It didn't recognise client replies that HaloPSA returns with a blank `who_type`, and the hidden notes ServiceAI adds after a reply also hid it. A ServiceAI note could also restart the wait, so the same reminder went out twice. Version 1.0.1 fixes these, and skips ServiceAI's notes on every PSA. It also retries a read that fails with HTTP 500. If you use 1.0.0, import this version again.
 

@@ -69,4 +69,27 @@ Check 'kaseya: refused with a plain reason' ((Get-ThrowMessage { Invoke-Step 'no
 New-TycWorld 'syncro'
 Check 'bad setting fails early' ((Get-ThrowMessage { Invoke-Step 'node-close' ([pscustomobject]@{ max_age_days = 0 }) }) -like 'max_age_days must be a whole number from 1 to 90*')
 
+# ---- 4. A status number finds the same tickets as its name, and the closed status is never "closed" again ----
+$numbers = @{ autotask = '7,9'; halopsa = '4,10' }
+foreach ($psa in @('autotask', 'halopsa')) {
+    New-TycWorld $psa
+    $out = ConvertTo-RoundTrip (Invoke-Step 'node-close' ([pscustomobject]@{ preview = $true; statuses = $numbers[$psa] }))
+    Check "$psa status numbers: the same tickets as the names" ((Get-Ids $out.closed) -eq '301,306,307') "$(Get-Ids $out.closed) :: $($out.message)"
+    Check "$psa status numbers: the output shows the names" ((@($out.statuses) -join ',') -eq "$($Waiting[$psa]),$($Resolved[$psa])" -and $out.message -like "*in $($Waiting[$psa]), $($Resolved[$psa]);*") $out.message
+    $out = ConvertTo-RoundTrip (Invoke-Step 'node-close' ([pscustomobject]@{ preview = $true; statuses = "$(($numbers[$psa] -split ',')[1]),$($Resolved[$psa])" }))
+    Check "$psa status numbers: a status given twice is read once" ((Get-Ids $out.closed) -eq '301') (Get-Ids $out.closed)
+}
+foreach ($case in @(@('halopsa', 'Closed'), @('halopsa', '9'), @('autotask', 'Complete'), @('autotask', '5'))) {
+    New-TycWorld $case[0]
+    $name = $(if ($case[0] -eq 'halopsa') { 'Closed' } else { 'Complete' })
+    $null = Add-WorldTicket 308 $name -Created 4 -Notes @(@{ d = 0.1; who = 'client'; text = 'Thanks, that worked!' })
+    $why = Get-ThrowMessage { Invoke-Step 'node-close' ([pscustomobject]@{ statuses = $case[1] }) }
+    Check "$($case[0]): stops when only the closed status is watched ($($case[1]))" ($why -like '*already the closed status*' -and @(Get-Writes).Count -eq 0) $why
+    $out = ConvertTo-RoundTrip (Invoke-Step 'node-close' ([pscustomobject]@{ statuses = "Resolved,$($case[1])" }))
+    Check "$($case[0]): leaves the closed status out and still closes the rest ($($case[1]))" ((Get-Ids $out.closed) -eq '301' -and $out.status -eq 'partial' -and @($out.warnings | Where-Object { $_ -like "*'$name' is already the closed status*" }).Count -eq 1) "$(Get-Ids $out.closed) :: $(@($out.warnings) -join ' | ')"
+}
+New-TycWorld 'halopsa'
+$out = ConvertTo-RoundTrip (Invoke-Step 'node-close' ([pscustomobject]@{ statuses = '4,10'; close_status_name = '10' }))
+Check 'halopsa: close_status_name given as a number is matched to the watched name' ((Get-Ids $out.closed) -eq '306,307' -and (Get-WorldTicket 306).status -eq 'Resolved') "$(Get-Ids $out.closed) :: $(@($out.warnings) -join ' | ')"
+
 Complete-Test

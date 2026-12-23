@@ -62,7 +62,7 @@ foreach ($p in $plan) {
                 $row.ticketId = [string]$t.id; $row.ticketUrl = Get-PsaTicketUrl $t.id
                 $row.action = 'created'; $out.counts.ticketsCreated++
                 $null = $lines.Add("$($row.company): opened ticket #$($t.id), $($row.summary).")
-                # The marker note. If it fails the ticket still stands; the next run finds it by its summary.
+                # The marker note. If it fails the ticket still stands; the next run finds it by its summary or description.
                 try { $null = Add-PsaNote -Id $t.id -Text (Get-OdsOpenedNote $p $settings) -Title $OdsText.NoteTitle -Marker (Get-OdsMarker ([string]$settings.today)) }
                 catch { $warnings += "Ticket #$($t.id) for $($row.company) was opened, but its internal note couldn't be added: $($_.Exception.Message)" }
             }

@@ -242,6 +242,38 @@ $TS.cwOpen = @(@{ id = 5001; summary = $TB.summary; initialDescription = $TD; cl
 $f = Invoke-Flow @{ ignoreSites = @('Contoso Lab', 'Northwind Traders') }
 Check 'rerun: no second ticket, no note' (@(Get-WriteCalls).Count -eq 0 -and (Get-Row $f.r.out 'Contoso').action -eq 'unchanged' -and $f.r.out.counts.ticketsUnchanged -eq 1) "$(Show-Calls) $($f.r.error)"
 
+# ---- 2c. The ticket was renamed (ServiceAI does this): found by its marked note, past an unrelated ticket ----
+function TTk { param([int]$Id, [string]$Summary, [string]$Desc = '') return @{ id = $Id; summary = $Summary; initialDescription = $Desc; closedFlag = $false; company = @{ id = 42; name = 'Contoso' }; status = @{ name = 'New' } } }
+$TIgnore = @{ ignoreSites = @('Contoso Lab', 'Northwind Traders') }
+Reset-Mock (Get-TSecrets 'connectwise') $Handler; Reset-Scenario
+$TS.cwNotes = $TKeepNotes
+$TS.cwOpen = @((TTk 5002 'Printer jam on floor 2'), (TTk 5001 'Contoso: three machines not checking in'))
+$f = Invoke-Flow $TIgnore
+Check 'renamed: found by its marked note, no second ticket, no note' (@(Get-WriteCalls).Count -eq 0 -and (Get-Row $f.r.out 'Contoso').action -eq 'unchanged' -and (Get-Row $f.r.out 'Contoso').ticketId -eq '5001') "$(Show-Calls) $($f.r.error)"
+Check 'renamed: no notes read for Fabrikam, which has nothing offline' (@(Get-Calls 'GET' "$TCW/service/tickets?*" | Where-Object { [uri]::UnescapeDataString($_.Uri) -like '*company/id=43*' }).Count -eq 0) (Show-Calls)
+# A later day, with a changed list: the renamed ticket gets the update note.
+Reset-Mock (Get-TSecrets 'connectwise') $Handler; Reset-Scenario
+$TS.cwNotes['5001'] = @([pscustomobject]@{ id = 1; text = "Offline in this check: CONTOSO-PC01.`n[offline-device-sweep: 2026-10-01]"; internalAnalysisFlag = $true; detailDescriptionFlag = $false; resolutionFlag = $false; dateCreated = '2026-10-01T08:00:00Z' })
+$TS.cwOpen = @((TTk 5002 'Printer jam on floor 2'), (TTk 5001 'Contoso: one machine not checking in'))
+$f = Invoke-Flow $TIgnore
+Check 'renamed, list changed: the note goes on the same ticket' (@(Get-Calls 'POST' "$TCW/service/tickets").Count -eq 0 -and @(Get-Calls 'POST' "$TCW/service/tickets/5001/notes").Count -eq 1 -and @(Get-Calls 'POST' "$TCW/service/tickets/5002/notes").Count -eq 0) "$(Show-Calls) $($f.r.error)"
+# The description alone is enough, and then no other ticket's notes are read.
+Reset-Mock (Get-TSecrets 'connectwise') $Handler; Reset-Scenario
+$TS.cwOpen = @((TTk 5002 'Printer jam on floor 2'), (TTk 5001 'Contoso: three machines not checking in' $TD))
+$f = Invoke-Flow $TIgnore
+Check 'renamed: found by its description without reading other notes' (@(Get-Calls 'POST' "$TCW/service/tickets").Count -eq 0 -and (Get-Row $f.r.out 'Contoso').ticketId -eq '5001' -and @(Get-Calls 'GET' "$TCW/service/tickets/5002/notes*").Count -eq 0) "$(Show-Calls) $($f.r.error)"
+# Only an unrelated ticket: a new ticket is opened, with no warning.
+Reset-Mock (Get-TSecrets 'connectwise') $Handler; Reset-Scenario
+$TS.cwOpen = @(TTk 5002 'Printer jam on floor 2')
+$f = Invoke-Flow $TIgnore
+Check 'unrelated ticket only: a new ticket is opened, no warning' (@(Get-Calls 'POST' "$TCW/service/tickets").Count -eq 1 -and @(Get-Calls 'POST' "$TCW/service/tickets/5002/notes").Count -eq 0 -and -not @($f.r.out.warnings | Where-Object { $_ -like '*renamed*' }).Count) "$(Show-Calls) $($f.r.out.warnings -join ' | ')"
+# More than 100 open tickets, none of them ours: a new ticket, a warning, and at most 100 note reads.
+Reset-Mock (Get-TSecrets 'connectwise') $Handler; Reset-Scenario
+$TS.cwOpen = @(1..101 | ForEach-Object { TTk (6000 + $_) "Other $_" })
+$f = Invoke-Flow $TIgnore
+Check 'over 100 open tickets: a new ticket, with a warning' (@(Get-Calls 'POST' "$TCW/service/tickets").Count -eq 1 -and @($f.r.out.warnings | Where-Object { $_ -like '*Not every open ticket could be checked*Contoso*' }).Count -eq 1) ($f.r.out.warnings -join ' | ')
+Check 'over 100 open tickets: at most 100 have their notes read' (@(Get-Calls 'GET' "$TCW/service/tickets/60*/notes*").Count + @(Get-Calls 'GET' "$TCW/service/tickets/61*/notes*").Count -eq 100) ''
+
 # ---- 3. companyMap: a site whose name doesn't match goes to the mapped company, merged into one ticket ----
 Reset-Mock (Get-TSecrets 'connectwise') $Handler; Reset-Scenario
 $f = Invoke-Flow @{ companyMap = '{"Contoso Lab": "42", "s-north": "Fabrikam"}' }

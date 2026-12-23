@@ -36,7 +36,7 @@ Any UCP portal. No PSA or Microsoft 365 connection is needed.
 
 ## Set it up
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/prospect-portal-setup/v1.0.0).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/prospect-portal-setup/v1.0.1).
 2. In AutomationAI, go to **Workflows > Import** and upload it.
 3. Open the **Check CloudRadial and the PSA** and **Create the company and open the ticket** steps. Under **Company**, pick the company whose runner keys should be used, then save. (The step names are shared with New Client Onboarding; in this workflow neither step touches the PSA or opens a ticket.)
 4. Click **Publish**, then **Deploy**.
@@ -59,16 +59,16 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/pro
 
 ## Technical details
 
-**Formerly:** Land: Set Up Prospect in Portal (Nick's Test) | **Marketplace ID:** AAI-00092 | **Type:** Workflow (PowerShell, no AI) | **Version:** 1.0.0
+**Formerly:** Land: Set Up Prospect in Portal (Nick's Test) | **Marketplace ID:** AAI-00092 | **Type:** Workflow (PowerShell, no AI) | **Version:** 1.0.1
 
 ## Files
 
-Each version is published as a release, with this automation's `.yml` file attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/prospect-portal-setup/v1.0.0).
+Each version is published as a release, with this automation's `.yml` file attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/prospect-portal-setup/v1.0.1).
 
 | What | Link |
 |---|---|
 | View `prospect-portal-setup.yml` | [GitHub](https://github.com/cloudradial/Automations/blob/main/prospect-portal-setup/prospect-portal-setup.yml) |
-| Download `prospect-portal-setup.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/prospect-portal-setup/v1.0.0) |
+| Download `prospect-portal-setup.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/prospect-portal-setup/v1.0.1) |
 | Step source, build script and test harness (shared with New Client Onboarding) | [new-client-onboarding/src/](https://github.com/cloudradial/Automations/tree/main/new-client-onboarding/src) |
 | All files in this automation | [prospect-portal-setup](https://github.com/cloudradial/Automations/tree/main/prospect-portal-setup) |
 | Change history | [Commits](https://github.com/cloudradial/Automations/commits/main/prospect-portal-setup) |
@@ -103,7 +103,7 @@ To set up the prospect in a different portal, store that portal's keys under an 
 | `company_id` | none | Use this existing CloudRadial company instead of finding or creating one |
 | `cloudradial_company` | empty (the shared CloudRadial secrets) | See the secrets section |
 | `include_m365` | `true` when left out (`false` in the Test Input) | `true` also previews the Microsoft 365 baseline (needs the `M365-*` secrets). Pass `false` for a prospect. |
-| `steps` | `portal,landcards` | Add `planner`, `ticket` or `psa` to do more of New Client Onboarding in the same run |
+| `steps` | `portal,landcards` | Add `planner`, `ticket` or `psa` to do more of New Client Onboarding in the same run. With `ticket`, version 1.0.1 also finds an earlier onboarding ticket that was renamed. |
 | `confirm` | `false` | `false`: preview only. `true`: make the changes. |
 
 ## Output
@@ -120,7 +120,7 @@ pwsh -NoProfile -File src/test.ps1    # strict-mode harness; the "prospect" chec
 
 ## Tested
 
-- `new-client-onboarding/src/test.ps1`: 94 checks pass under strict mode, 12 of them for this workflow. With no PSA secrets on the runner, a preview plans exactly the company, the domain and the prospect cards, and makes no PSA call. A confirm creates the company with no PSA link and four client-visible cards on it.
+- `new-client-onboarding/src/test.ps1`: 97 checks pass under strict mode, 12 of them for this workflow. With no PSA secrets on the runner, a preview plans exactly the company, the domain and the prospect cards, and makes no PSA call. A confirm creates the company with no PSA link and four client-visible cards on it.
 - **Live, 2026-11-20 (this version, imported from `main` into a test tenant, run on a production runner, demo portal):**
   - **Preview:** `pending_confirmation`, with the three planned changes and nothing written.
   - **Confirm:** created the test company with no PSA link, added the domain as its default, and added the four client-visible cards.

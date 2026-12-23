@@ -24,7 +24,7 @@ This was a live run on an Autotask sandbox with a demo client.
 
 ## What it protects
 
-- **No duplicate tickets.** One open ticket per client, and running it again the same day writes nothing new. It finds its ticket by the title, so keep the `Offline devices:` start: if a person or an AI triage tool renames the ticket, the next run opens a second one.
+- **No duplicate tickets.** One open ticket per client, and running it again the same day writes nothing new. If a person or an AI triage tool renames the ticket, the next run still finds it.
 - **No guessing.** A Datto site is only ticketed to a PSA client with the same name, or one you map it to. Anything else is listed in the run summary for you to sort out.
 - **Datto RMM is never changed.** The automation only reads from it.
 - **No noise.** Phones, printers and network gear are left out unless you ask for them, and Datto's own placeholder sites are skipped.
@@ -46,7 +46,7 @@ Datto RMM, plus ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro or Zendes
 
 **In AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/offline-device-sweep/v1.0.0).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/offline-device-sweep/v1.0.1).
 2. Go to **Workflows > Import** and upload it.
 3. Add your Datto RMM API details to the runner, next to your PSA connection, then click **Publish** and **Deploy** to that runner.
 4. **Preview first.** Open **Test** and run it with preview turned on (the first step's test input already does this). It lists which devices would be ticketed for each client, and any sites it couldn't match, and changes nothing.
@@ -65,16 +65,16 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/off
 
 ## Technical details
 
-**Formerly:** Offline Device Sweep (tracker 3.3) | **Marketplace ID:** AAI-00066 | **Type:** Workflow (PowerShell, no AI, runs on a schedule) | **Version:** 1.0.0
+**Formerly:** Offline Device Sweep (tracker 3.3) | **Marketplace ID:** AAI-00066 | **Type:** Workflow (PowerShell, no AI, runs on a schedule) | **Version:** 1.0.1
 
 ## Files
 
-Each version is published as a release, with this automation's `.yml` file attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/offline-device-sweep/v1.0.0).
+Each version is published as a release, with this automation's `.yml` file attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/offline-device-sweep/v1.0.1).
 
 | What | Link |
 |---|---|
 | View `offline-device-sweep.yml` | [GitHub](https://github.com/cloudradial/Automations/blob/main/offline-device-sweep/offline-device-sweep.yml) |
-| Download `offline-device-sweep.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/offline-device-sweep/v1.0.0) |
+| Download `offline-device-sweep.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/offline-device-sweep/v1.0.1) |
 | All files in this automation | [offline-device-sweep](https://github.com/cloudradial/Automations/tree/main/offline-device-sweep) |
 | Build source (`src/`) | [offline-device-sweep/src](https://github.com/cloudradial/Automations/tree/main/offline-device-sweep/src) |
 | Change history | [Commits](https://github.com/cloudradial/Automations/commits/main/offline-device-sweep) |
@@ -94,7 +94,7 @@ A Routine runs the workflow once a day. It reads Datto RMM and works in ConnectW
    - keeps a device when Datto says it is offline and it was last seen longer ago than the threshold for its category: `offlineDays` (7) for workstations and laptops, `serverOfflineHours` (4) for servers. Mobile devices, printers and network devices are skipped unless `includeCategories` asks for them;
    - counts the online devices at each site, to spot a site that may be down as a whole. A site counts as down when it has at least two checked devices, every server there is past `serverOfflineHours`, and at least three in four of its checked devices are offline right now (even those still under their own threshold);
    - matches each site to a PSA company: the `companyMap` entry first, otherwise exactly one PSA company with exactly the site's name. A site with no match, or with two companies of the same name, is never ticketed to a guess. It is listed in `unmatchedSites` and in the warnings. Several sites that map to one company share one ticket;
-   - looks for this workflow's open ticket for each company (an open ticket whose summary starts with `Offline devices:`) and reads its notes to see which devices were offline last time;
+   - looks for this workflow's open ticket for each company (an open ticket whose summary starts with `Offline devices:`, or a renamed one; see [renamed tickets](#renamed-tickets)) and reads its notes to see which devices were offline last time;
    - when `wake` is on, also notes the online Windows desktops and laptops at each site, for step 2.
 2. **Wake offline desktops** does nothing unless the run input has `wake: true`. Then it tries a Wake-on-LAN on each offline desktop first (see [Wake-on-LAN](#wake-on-lan-optional)).
 3. **Open or update tickets** acts on what steps 1 and 2 found:
@@ -128,11 +128,15 @@ Each device line gives the hostname, type, OS, when it was last seen (date, and 
 
 **How it knows what it already did.** Every internal note it writes ends with a marker for the day, `[offline-device-sweep: 2026-10-16]`, and a plain line, `Offline in this check: CONTOSO-PC01, CONTOSO-SRV01.` The next run compares that line with what is offline now to find newly offline and recovered devices. Don't edit or delete these lines.
 
-**Safe to run again.** A rerun on the same day (an Action Runs **Retry**, or a manual run after the Routine) finds the ticket by its summary and the day's marker, so it doesn't open a second ticket or write the same day's note twice, as long as the ticket's title still starts with `Offline devices:`. If you close the ticket, the next run that finds devices offline opens a new one.
+**Safe to run again.** A rerun on the same day (an Action Runs **Retry**, or a manual run after the Routine) finds the ticket and the day's marker, so it doesn't open a second ticket or write the same day's note twice. If you close the ticket, the next run that finds devices offline opens a new one.
+
+<a id="renamed-tickets"></a>**Renamed tickets (1.0.1):** the title is checked first. Before opening a ticket for a company, the workflow also checks that company's newest 100 open tickets for the description it wrote, then for its marker in the notes. To keep a run short, it does this only for companies about to get a new ticket and reads the notes of at most 300 tickets a run. If some tickets weren't checked, it opens the ticket anyway and `warnings` names the company. Version 1.0.0 only checked the title, so it opened a second ticket when the first had been renamed.
+
+A renamed ticket isn't looked for when nothing is offline at that company, so it gets no "everything recovered" note. Close it yourself, or keep the `Offline devices:` start of the title if you want that note.
 
 ## Download & import
 
-**Download the workflow:** [`offline-device-sweep.yml`](https://github.com/cloudradial/Automations/releases/tag/offline-device-sweep/v1.0.0)
+**Download the workflow:** [`offline-device-sweep.yml`](https://github.com/cloudradial/Automations/releases/tag/offline-device-sweep/v1.0.1)
 
 Then in AutomationAI: **Workflows → Import**, upload the `.yml`, add the [required runner secrets](#required-runner-key-vault-secrets), **Publish**, **Deploy** to the runner that holds the secrets, and attach a daily **Routine** (the schedule isn't part of the export). Full steps are under [Import & test](#import--test).
 
@@ -244,7 +248,7 @@ On 2026-12-22 it ran on an Autotask sandbox, with `psa: autotask`, one Datto sit
 3. **Rerun after a rename.** An AI triage tool in the sandbox had renamed the ticket before the rerun, so the search for `Offline devices:` found nothing and the rerun opened a second ticket.
 4. **Rerun with the title put back.** `ticketsUnchanged` was 1, and nothing new was written.
 
-**Known issue:** the open ticket is found by its title only. If something in your PSA renames new tickets, exclude tickets that start with `Offline devices:` from it before you schedule this workflow.
+Step 3 ran on 1.0.0. Version 1.0.1 looks for renamed tickets, but that hasn't been run live yet.
 
 The Autotask run also proves the `Desktop` device type.
 
@@ -257,6 +261,7 @@ Everything below passes the strict-mode mock harness, but hasn't been run agains
 - **Servers.** The test site had no server, so the `Server` and `ESXi Host` types, the `serverOfflineHours` threshold, servers at the top of the ticket and `serverPriority` haven't run live.
 - **Other `deviceType.category` values.** Only `Laptop` and `Desktop` have been seen live. The rest are mapped from the names the Datto web UI shows (Server, ESXi Host, Printer, Network Device, Mobile), with `deviceClass` as a fallback. A device with no type is skipped and counted in the warnings.
 - **`suspended` and `deleted` on device records.** No suspended or deleted device was in the test. The flags are read when present; if Datto names them differently, those devices would be checked like any other.
+- **Finding a renamed ticket (1.0.1).** Only the mock harness has seen it.
 - **Updating an open ticket.** The live test opened a ticket and reran with nothing changed. A note for newly offline or recovered devices, and the "everything recovered" note, haven't run live.
 - **Retry-After.** No `429` came up. Datto doesn't say it sends one; the workflow uses it when present and waits 60 seconds otherwise (Datto's advice). A `403` after repeated 429s means Datto blocked the runner's address for about 5 minutes.
 - **Whole site down.** Only the mock harness has seen it. The live test site had one laptop and no server, so it can't trigger there. The three-in-four share is a starting value, not tuned against a real outage.

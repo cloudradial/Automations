@@ -101,6 +101,8 @@ function Invoke-RestMethod {
     if ($m -eq 'GET' -and $u -like "$CW/service/tickets[?]conditions=*") {
         if ($Mock.Opt.Contains('ListFail')) { New-HttpError 500 '{"message":"Mock list error"}' }
         $rows = @([pscustomobject]@{ id = 3001; summary = 'New client onboarding: Fabrikam Inc'; company = [pscustomobject]@{ id = 250 }; closedFlag = $false; status = [pscustomobject]@{ name = 'New' } })
+        # A list with no title search (the renamed-ticket check) also shows the scenario's renamed tickets.
+        if ($Mock.Opt.Contains('RenamedRows') -and $u -notmatch 'summary contains') { if ($u -match '&page=([2-9])') { return , @() }; $rows += @($Mock.Opt['RenamedRows'] | ForEach-Object { [pscustomobject]@{ id = $_.id; summary = $_.summary; company = [pscustomobject]@{ id = 250 }; closedFlag = $false; status = [pscustomobject]@{ name = 'New' } } }) }
         if ($Mock.Opt.Contains('OpenTicket')) { $rows += [pscustomobject]@{ id = 5150; summary = 'New client onboarding: Contoso Ltd'; company = [pscustomobject]@{ id = 250 }; closedFlag = $false; status = [pscustomobject]@{ name = 'New' } } }
         $rows += [pscustomobject]@{ id = 3002; summary = 'New client onboarding: Contoso Ltd'; company = [pscustomobject]@{ id = 999 }; closedFlag = $false; status = [pscustomobject]@{ name = 'New' } }
         return , $rows
@@ -331,6 +333,19 @@ $r = Invoke-Workflow @{ company_id = '9001' } @{} @{ Existing = $true; ExistingH
 Check 'rerun preview: no ticket planned when one is already open' (-not @($r.out.planned | Where-Object { $_ -like 'Open the onboarding*' }).Count -and @(Get-Writes).Count -eq 0) "$($r.out.status) $(@($r.out.planned) -join ' | ')"
 $r = Invoke-Workflow @{ company_id = '9001'; confirm = 'true' } @{} @{ Existing = $true; ExistingHasDomain = $true; ListFail = $true }
 Check 'ticket search fails: a warning, the run goes on' ($r.error -eq '' -and $r.out.status -eq 'success' -and (@($r.out.warnings) -join ' ') -match "Couldn't check ConnectWise for an open onboarding ticket") (@($r.out.warnings) -join ' | ')
+# The onboarding ticket was renamed after the first run (ServiceAI does this): found by its marked note.
+Clear-Notes
+Add-MockNote '5150' "New client onboarding for Contoso Ltd (contoso.com).`nDone.`n[new-client-onboarding: 5150 0a1b2c3d]" $false
+Add-MockNote '3003' "New client onboarding for Contoso Ltd Holdings (contoso.net).`n[new-client-onboarding: 3003 0a1b2c3d]" $false
+$TRows = @(@{ id = 3003; summary = 'Another setup' }, @{ id = 3004; summary = 'Printer is offline' }, @{ id = 5150; summary = 'Set up a new client' })
+$r = Invoke-Workflow @{ company_id = '9001'; confirm = 'true' } @{} @{ Existing = $true; ExistingHasDomain = $true; RenamedRows = $TRows }
+Check 'renamed: the onboarding ticket is reused, no second ticket' ($r.error -eq '' -and $r.out.ticket_id -eq '5150' -and @(Get-Calls POST "$CW/service/tickets").Count -eq 0 -and (@($r.out.warnings) -join ' ') -match 'ticket 5150, since renamed') "$($r.error) $($r.out.ticket_id) $(@($r.out.warnings) -join ' | ')"
+# Only other tickets: a new one is opened, with no warning about renamed tickets.
+$r = Invoke-Workflow @{ company_id = '9001'; confirm = 'true' } @{} @{ Existing = $true; ExistingHasDomain = $true; RenamedRows = @($TRows | Select-Object -First 2) }
+Check 'renamed: other tickets are not matched, so one ticket is opened' ($r.out.psa.ticket_opened -eq $true -and @(Get-Calls POST "$CW/service/tickets").Count -eq 1 -and (@($r.out.warnings) -join ' ') -notmatch 'renamed') (@($r.out.warnings) -join ' | ')
+# More than 100 open tickets, none of them ours: a new ticket, with a warning.
+$r = Invoke-Workflow @{ company_id = '9001'; confirm = 'true' } @{} @{ Existing = $true; ExistingHasDomain = $true; RenamedRows = @(1..101 | ForEach-Object { @{ id = 7000 + $_; summary = "Other $_" } }) }
+Check 'over 100 open tickets: a new ticket, with a warning' (@(Get-Calls POST "$CW/service/tickets").Count -eq 1 -and (@($r.out.warnings) -join ' ') -match 'Not every open ticket for Contoso Ltd') (@($r.out.warnings) -join ' | ')
 Check 'every ticket note this workflow writes is internal' (-not @($Mock.Notes.Values | ForEach-Object { $_ } | Where-Object { $_.public }).Count) ''
 
 # 19. Bad input fails closed before any call.

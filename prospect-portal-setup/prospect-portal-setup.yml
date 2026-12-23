@@ -3102,13 +3102,32 @@ definition:
         if ($ncoPsa.identifier -eq '') { $ncoPsa.identifier = $ncoPsa.company_id }
 
         # An open onboarding ticket from an earlier run (ServiceAI Retry, or a rerun with company_id) is reused, so a
-        # rerun never opens a second one. Matched on the exact summary, only among this PSA company's open tickets.
+        # rerun never opens a second one. Matched on the exact summary, only among this PSA company's open tickets. With no
+        # such summary, the company's newest 100 open tickets are checked for a renamed one (people and tools, ServiceAI for
+        # example, rename tickets): by the description this workflow wrote, then by its marker and the client's name in a note.
         $ncoPsa['open_ticket'] = ''
         if ([string](Get-NcoProp $opt 'ticket_id') -eq '' -and $ncoPsa.company_id -match '^\d+$') {
             $wantSummary = "New client onboarding: $name"
             try {
                 $open = @(Find-PsaTickets -Open -CompanyId $ncoPsa.company_id -Text 'New client onboarding' -Max 100 -Order newest | Where-Object { ([string]$_.summary).Trim() -ieq $wantSummary })
                 if ($open.Count) { $ncoPsa.open_ticket = [string]$open[0].id; $warnings += "$psaName already has an open onboarding ticket for $name (ticket $($ncoPsa.open_ticket)), so it is used instead of opening another." }
+                else {
+                    $rows = @(Find-PsaTickets -Open -CompanyId $ncoPsa.company_id -Max 100 -Order newest)
+                    $unchecked = [bool]$PsaState.FindTruncated
+                    $renamed = ''
+                    foreach ($t in $rows) { if ((ConvertTo-PsaPlainText ([string]$t.description)).TrimStart().StartsWith("Onboarding checklist for $name (", [StringComparison]::OrdinalIgnoreCase)) { $renamed = [string]$t.id; break } }
+                    if (-not $renamed) {
+                        foreach ($t in $rows) {
+                            # A ticket that still has this workflow's title is another client's.
+                            if (([string]$t.summary).Trim().StartsWith('New client onboarding: ', [StringComparison]::OrdinalIgnoreCase)) { continue }
+                            try { $tn = @(Get-PsaTicketNotes -Id $t.id -TextOnly) } catch { $unchecked = $true; continue }
+                            $mine = @($tn | Where-Object { ([string]$_.text) -match "(?i)\[new-client-onboarding: $($t.id) [0-9a-f]{8}\]" -and ([string]$_.text).IndexOf("New client onboarding for $name (", [StringComparison]::OrdinalIgnoreCase) -ge 0 })
+                            if ($mine.Count) { $renamed = [string]$t.id; break }
+                        }
+                    }
+                    if ($renamed) { $ncoPsa.open_ticket = $renamed; $warnings += "$psaName already has an open onboarding ticket for $name (ticket $renamed, since renamed), so it is used instead of opening another." }
+                    elseif ($unchecked) { $warnings += "Not every open ticket for $name in $psaName could be checked for an earlier, renamed onboarding ticket, so a new one could be a second one." }
+                }
             }
             catch { $warnings += "Couldn't check $psaName for an open onboarding ticket, so a rerun could open a second one: $($_.Exception.Message)" }
         }

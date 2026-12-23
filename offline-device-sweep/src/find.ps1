@@ -247,6 +247,27 @@ try {
 }
 catch { Stop-OdsRun "Couldn't search $psaName for open Offline devices tickets, so nothing was changed: $($_.Exception.Message)" }
 
+# People and tools (ServiceAI, for example) rename tickets. So before a new ticket is planned for a company, its open
+# tickets are checked for one this workflow wrote: first by description, which costs nothing extra, then by the
+# marker in the notes, one read per ticket. Only companies about to get a new ticket are checked, at most 100 tickets
+# each and 300 note reads a run, to keep the run short. unchecked is $true when some tickets couldn't be checked.
+$renameReads = @{ left = 300 }
+$uncheckedNames = New-Object System.Collections.ArrayList
+function Find-OdsRenamedTicket {
+    param([string]$CompanyId)
+    $open = @(Find-PsaTickets -Open -CompanyId $CompanyId -Max 100 -Order newest)
+    $res = @{ row = $null; notes = $null; unchecked = [bool]$PsaState.FindTruncated }
+    foreach ($t in $open) { if (Test-OdsDescription $t.description) { $res.row = $t; return $res } }
+    foreach ($t in $open) {
+        if ($renameReads.left -le 0) { $res.unchecked = $true; break }
+        $renameReads.left--
+        # One ticket whose notes can't be read must not stop this company's new ticket for good.
+        try { $n = @(Get-PsaTicketNotes -Id $t.id -TextOnly) } catch { $res.unchecked = $true; continue }
+        if (@($n | Where-Object { Test-OdsMarkerIn $_.text }).Count) { $res.row = $t; $res.notes = $n; return $res }
+    }
+    return $res
+}
+
 $plan = New-Object System.Collections.ArrayList
 foreach ($co in $companies.Values) {
     $devs = @($co.devices | Sort-Object -Property @{ Expression = { -not $_.isServer } }, @{ Expression = { -[double]$_.hoursOffline } })
@@ -256,6 +277,12 @@ foreach ($co in $companies.Values) {
         if (-not $rows.Count -and $searchTruncated -and $devs.Count) {
             $rows = @(Find-PsaTickets -Open -CompanyId $co.companyId -Text 'Offline devices' -Max 50 -Order newest | Where-Object { Test-OdsSummary $_.summary })
         }
+        $notes = $null
+        if (-not $rows.Count -and $devs.Count) {
+            $ren = Find-OdsRenamedTicket $co.companyId
+            if ($null -ne $ren.row) { $rows = @($ren.row); $notes = $ren.notes }
+            elseif ($ren.unchecked) { $null = $uncheckedNames.Add($co.companyName) }
+        }
         if (-not $rows.Count) {
             if ($devs.Count) { $item.action = 'create'; $null = $plan.Add($item) }
             continue
@@ -263,7 +290,7 @@ foreach ($co in $companies.Values) {
         $tk = $rows[0]
         if ($rows.Count -gt 1) { $null = $warnings.Add("$($co.companyName) has $($rows.Count) open Offline devices tickets. Only the newest, #$($tk.number), is updated; close or merge the others.") }
         $item.ticketId = [string]$tk.id; $item.ticketUrl = [string]$tk.url
-        $notes = @(Get-PsaTicketNotes -Id $tk.id -TextOnly)
+        if ($null -eq $notes) { $notes = @(Get-PsaTicketNotes -Id $tk.id -TextOnly) }
         $marked = @($notes | Where-Object { Test-OdsMarkerIn $_.text })
         $item.alreadyToday = [bool](Test-PsaNoteMarker -Id $tk.id -Marker (Get-OdsMarker $settings.today) -Notes $notes)
         $prev = $null
@@ -293,6 +320,7 @@ foreach ($co in $companies.Values) {
     }
     catch { $item.action = 'failed'; $item.error = [string]$_.Exception.Message; $null = $plan.Add($item) }
 }
+if ($uncheckedNames.Count) { $null = $warnings.Add("Not every open ticket could be checked for an earlier, renamed Offline devices ticket at: $($uncheckedNames -join ', '). A new ticket there could be a second one.") }
 if ($searchTruncated) { $null = $warnings.Add("$psaName had more than 500 open tickets matching 'Offline devices', so companies with nothing offline today were not checked for recovered devices.") }
 
 $odsOut.status = 'success'

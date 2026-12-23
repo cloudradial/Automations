@@ -4,11 +4,15 @@ Give it a list of training courses and their lessons, and they're created in a c
 
 ## See it in action
 
-![Two new courses, each with its lessons in order, appear in the client's Courses page](media/demo.gif)
+**1. AutomationAI reads your list and creates the courses that are missing.**
 
-| A new course and its lessons | The run summary |
-|---|---|
-| ![The Spotting Phishing Emails course with three lessons in order](media/01-course.png) | ![Run result: two courses created with 3 and 2 lessons, one skipped because it already existed](media/02-run-result.png) |
+![The workflow in the AutomationAI designer: Read courses, Find existing courses, Create course, then Summarize](media/01-designer.png)
+
+**2. The new course is in the client's portal, with its lessons in order.**
+
+![The Spotting Phishing Emails course: 10 minutes, 3 lessons, pass mark 70%, with Check the sender, Pause before you click and Report it](media/02-new-course.png)
+
+This was a live run in a demo client's portal. It created two courses, with three and two lessons, and skipped one that already existed.
 
 ## What happens
 

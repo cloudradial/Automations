@@ -4,11 +4,15 @@ Give it a list of people and they're added as portal users under the right compa
 
 ## See it in action
 
-![The client's Directory now lists the new users, each with their job title and department](media/demo.gif)
+**1. AutomationAI reads your list and creates the users who are missing.**
 
-| A new user in the client's Directory | The run result |
-|---|---|
-| ![Ana Ortiz in the Directory, Project Coordinator in Operations](media/01-directory.png) | ![Run result: 3 users created, 1 skipped (already there), 0 errors](media/02-run-result.png) |
+![The workflow in the AutomationAI designer: Read users, Find existing users, Create user, then Summarize](media/01-designer.png)
+
+**2. The new users are in the client's Directory.**
+
+![Ana Ortiz in the client Directory, Project Coordinator in Operations, with an email address](media/02-directory.png)
+
+This was a live run with made-up people at a demo client. It created three users and skipped one who already had an account.
 
 ## What happens
 

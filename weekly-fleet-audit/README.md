@@ -4,13 +4,15 @@ Every week your team gets one email that grades every managed computer against h
 
 ## See it in action
 
-![A test run finishes and the weekly audit email shows the headline numbers, a Start here list, a by-company table and the most urgent computers](media/demo.gif)
+**1. AutomationAI audits the fleet, builds the email and sends it.**
 
-| The weekly audit email | The audit step's results |
-|---|---|
-| ![Audit email for a demo company: 1 critical, 1 to replace, 4 to plan, 7 with no warranty date, no account manager](media/01-audit-email.png) | ![Test run results: 7 computers audited, 7 flagged, 1 critical, with the refresh standards used](media/02-run-result.png) |
+![The workflow in the AutomationAI designer: Run inputs, Fleet Audit, Build Email, then Send Audit](media/01-designer.png)
 
-*Shown for a single demo company. A real run covers every client in your portal.*
+**2. Your team gets one email with the gaps to fix.**
+
+![The Weekly Fleet Audit email for a demo company: 1 critical, 1 to replace, 4 to plan, 7 with no warranty date and no account manager, followed by a by-company table and the most urgent computers](media/02-audit-email.png)
+
+This is the email a test run built for one demo company. The test run stopped before the sending step. A real run covers every client in your portal.
 
 ## What happens
 

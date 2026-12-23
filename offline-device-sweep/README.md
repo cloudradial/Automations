@@ -33,7 +33,7 @@ This was a live run on an Autotask sandbox with a demo client.
 
 Datto RMM, plus ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro or Zendesk.
 
-- **Proven live:** Datto RMM with ConnectWise PSA and Autotask. The other four PSAs pass the same tests but haven't run against a real account yet, so start with a preview run (step 4 below).
+- **Proven live:** Datto RMM with ConnectWise PSA, Autotask and HaloPSA. The other three PSAs pass the same tests but haven't run against a real account yet, so start with a preview run (step 4 below).
 - **Other RMMs:** not supported yet.
 
 ## What you need
@@ -248,7 +248,13 @@ On 2026-12-22 it ran on an Autotask sandbox, with `psa: autotask`, one Datto sit
 3. **Rerun after a rename.** An AI triage tool in the sandbox had renamed the ticket before the rerun, so the search for `Offline devices:` found nothing and the rerun opened a second ticket.
 4. **Rerun with the title put back.** `ticketsUnchanged` was 1, and nothing new was written.
 
-Step 3 ran on 1.0.0. Version 1.0.1 looks for renamed tickets, but that hasn't been run live yet.
+Step 3 ran on 1.0.0. Version 1.0.1 looks for renamed tickets, as the HaloPSA run below shows.
+
+On 2026-12-23 version 1.0.1 ran on a HaloPSA sandbox, with `psa: halopsa` and one Datto site mapped to a demo client in `companyMap`:
+
+1. **Preview.** One desktop, last seen 802 days earlier, and one ticket to open. Nothing was written.
+2. **Live run.** It opened one ticket for the demo client.
+3. **Rerun after a rename.** An AI triage tool in the sandbox had renamed the ticket, so its title no longer started with `Offline devices:`. The rerun still found it. `ticketsUnchanged` was 1, there were no warnings, and no second ticket was opened.
 
 The Autotask run also proves the `Desktop` device type.
 
@@ -261,7 +267,7 @@ Everything below passes the strict-mode mock harness, but hasn't been run agains
 - **Servers.** The test site had no server, so the `Server` and `ESXi Host` types, the `serverOfflineHours` threshold, servers at the top of the ticket and `serverPriority` haven't run live.
 - **Other `deviceType.category` values.** Only `Laptop` and `Desktop` have been seen live. The rest are mapped from the names the Datto web UI shows (Server, ESXi Host, Printer, Network Device, Mobile), with `deviceClass` as a fallback. A device with no type is skipped and counted in the warnings.
 - **`suspended` and `deleted` on device records.** No suspended or deleted device was in the test. The flags are read when present; if Datto names them differently, those devices would be checked like any other.
-- **Finding a renamed ticket (1.0.1).** Only the mock harness has seen it.
+- **Finding a renamed ticket on other PSAs (1.0.1).** Proven live on HaloPSA only.
 - **Updating an open ticket.** The live test opened a ticket and reran with nothing changed. A note for newly offline or recovered devices, and the "everything recovered" note, haven't run live.
 - **Retry-After.** No `429` came up. Datto doesn't say it sends one; the workflow uses it when present and waits 60 seconds otherwise (Datto's advice). A `403` after repeated 429s means Datto blocked the runner's address for about 5 minutes.
 - **Whole site down.** Only the mock harness has seen it. The live test site had one laptop and no server, so it can't trigger there. The three-in-four share is a starting value, not tuned against a real outage.
@@ -271,4 +277,4 @@ Everything below passes the strict-mode mock harness, but hasn't been run agains
   - the same-network check assumes a /24, because the audit gives addresses but not masks;
   - the component itself (`datto-component/wake-on-lan.ps1`) has only been checked for its packet and broadcast maths;
   - whether a woken desktop checks in to Datto within `wakeWaitMinutes`.
-- **The other four PSAs.** Ticket create, the open-ticket search (`Find-PsaTickets` with text `Offline devices`) and note reads are proven only on ConnectWise PSA and Autotask. Matching a site to an Autotask company by name wasn't tested, because the live run used `companyMap`. HaloPSA, Kaseya BMS, Syncro and Zendesk follow `_shared/psa.ps1` and `_shared/psa-tickets.ps1`; see the `Unverified` list in the [_shared README](https://github.com/cloudradial/Automations/tree/main/_shared#calls-not-yet-proven-live). Kaseya BMS has no ticket text search, so its open tickets are read and matched here.
+- **The other three PSAs.** Ticket create, the open-ticket search (`Find-PsaTickets` with text `Offline devices`) and note reads are proven only on ConnectWise PSA, Autotask and HaloPSA. Matching a site to an Autotask or HaloPSA company by name wasn't tested, because those live runs used `companyMap`. Kaseya BMS, Syncro and Zendesk follow `_shared/psa.ps1` and `_shared/psa-tickets.ps1`; see the `Unverified` list in the [_shared README](https://github.com/cloudradial/Automations/tree/main/_shared#calls-not-yet-proven-live). Kaseya BMS has no ticket text search, so its open tickets are read and matched here.

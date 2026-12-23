@@ -2,6 +2,26 @@
 
 Every ticket a client opens from your UCP portal lands on the right board, with a priority, a Type and Subtype picked by AI, and a note telling your technician why. No dispatcher needed for the first pass.
 
+## See it in action
+
+**1. Your client reports a problem in the portal.**
+
+![The Printer/Scanner Issue portal form, filled in: the front office printer will not print, it shows offline, and everyone at the front desk is affected](media/01-problem-form.png)
+
+**2. AutomationAI reads the ticket and picks a Type and Subtype from your board's list.**
+
+![The Ticket Triage workflow in the AutomationAI designer: Read the ticket and board, Pick the type and subtype, then Apply the triage](media/02-designer.png)
+
+**3. Your technician opens a ticket that's already sorted.**
+
+![The ticket in ConnectWise, on the service board with Type Printer, Subtype Not Printing and Priority 3 - Normal Response](media/03-ticket.png)
+
+**4. An internal note says why.**
+
+![The internal note on the ticket: Printer, Not Printing, because the front office printer shows as offline and print jobs from all front desk staff remain queued](media/04-internal-note.png)
+
+This was a live run on a demo client's ticket in a ConnectWise sandbox. The form shows the same kind of request but wasn't submitted: the ticket was created directly, and the workflow was started by hand. The board's name is replaced with "[service board]".
+
 ## What your clients see in the portal
 
 Nothing changes for them. They pick a form such as **Printer/Scanner Issue** or **Unlisted Issue**, answer a few short questions and submit. Behind the form, the ticket is triaged before a technician opens it.
@@ -109,7 +129,10 @@ The files in `forms/` are the portal form definitions (`item` plus `questions`) 
 - Exported from the AutomationAI test tenant (tenant version 0.0.3) on 2026-11-12, then split into `src/` with tenant-specific names removed. Build with `node src/build.js`.
 - `src/test.ps1` tests how the first step reads the settings, with ConnectWise and CloudRadial mocked. The AI and apply steps don't have tests yet.
 - **Fixed in 1.0.1:** version 1.0.0 never found settings saved for all clients, so it used the defaults instead. It looked for them in the API's list of company tokens, which never includes partner-wide ones. Version 1.0.1 reads the partner-wide token directly (`GET /v2/token/TicketTriageSettings?companyId=0`), and a 404 means there is none. If you saved settings for all clients, you don't need to save them again.
+- **Known issue in 1.0.1:** the first step loses the ticket's summary, company, contact and current status before the AI step. The AI still sees the form name and the ticket's first note, but not the ticket's title. The status is always set to the board's default, even when the ticket was already on that board.
 
 ## Tested
 
-A live ticket in the test tenant was moved to the triage board and set to Email > Outlook, with the internal note saved. The 1.0.1 settings fix is covered by the test script and has not yet run on a live ticket.
+A live ticket in the test tenant was moved to the triage board and set to Email > Outlook, with the internal note saved. The 1.0.1 settings fix is covered by the test script and has not yet run on a live ticket with saved settings.
+
+Version 1.0.1 also ran on 2026-12-23 on a demo client's ticket in a ConnectWise sandbox, with the default settings and the board passed in as an input. It moved the ticket to the board, set Priority 3 - Normal Response and Printer > Not Printing, and saved the internal note.

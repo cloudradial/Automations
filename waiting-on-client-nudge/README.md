@@ -174,6 +174,14 @@ pwsh -NoProfile -File test.ps1        # runs the shipped steps against the mock 
 
 **Fixed in 1.0.1:** on HaloPSA, version 1.0.0 could remind a client who had already replied, and then close the ticket. It didn't recognise client replies that HaloPSA returns with a blank `who_type`, and the hidden notes ServiceAI adds after a reply also hid it. A ServiceAI note could also restart the wait, so the same reminder went out twice. Version 1.0.1 fixes these, and skips ServiceAI's notes on every PSA. It also retries a read that fails with HTTP 500. If you use 1.0.0, import this version again.
 
+## Proven live
+
+HaloPSA sandbox, 1.0.2, preview runs for one demo client (2026-12-23). Nothing was written:
+
+- **Status number and name.** Waiting status `4` and its name `With User` found the same ticket.
+- **A client's reply.** That ticket was skipped, with a warning, because the client had already replied.
+- **The closed status.** Waiting status `9`, HaloPSA's own closed status, stopped the run with a plain sentence.
+
 ## Not yet proven live
 
 The list calls and some note fields aren't in the build kit's PSA reference yet. Each has an `Unverified` comment in `_shared/psa-tickets.ps1` (`Find-PsaTickets`) or `_shared/psa.ps1` (`Get-PsaTicketNotes`, `Close-PsaTicket`). Check them on the first preview run in each PSA:
@@ -181,7 +189,7 @@ The list calls and some note fields aren't in the build kit's PSA reference yet.
 - **Default status names** are common defaults, not read from your PSA. In Autotask, HaloPSA and Kaseya BMS a wrong name stops the run with a list of the statuses that do exist; in the others the run just finds nothing.
 - **ConnectWise:** the `dateEntered` condition; a note with a contact and no member counts as the client's.
 - **Autotask:** the `TicketNotes` query and `createdByContactID` as the client marker; `lastActivityDate` as the update date.
-- **HaloPSA:** the `status_id` list filter, `GET /api/Status`, `GET /api/Actions?ticket_id=`, and how a client's reply is told apart: `who_type` 2, or a blank `who_type` with no agent id. The blank form was read back from a HaloPSA sandbox on 2026-12-21; this workflow itself hasn't run live there yet.
+- **HaloPSA:** the `status_id` list filter, `GET /api/Status`, `GET /api/Actions?ticket_id=`, and how a client's reply is told apart: `who_type` 2, or a blank `who_type` with no agent id. These worked in the 2026-12-23 previews. **Still to prove:** sending a reminder, sending the closing notice and closing a ticket.
 - **Kaseya BMS:** the notes API doesn't say who wrote a note, so a client reply restarts the wait instead of being flagged.
 - **Syncro:** a visible comment with no `user_id` counts as the client's.
 - **Zendesk:** `organization:<id>` in search (results are re-checked anyway).

@@ -120,6 +120,8 @@ The harness runs the step in strict mode, the way the runner does, against mock 
 
 **Proven on a HaloPSA sandbox (2026-12-21):** finding tickets in `With User` and `End-User Responded` (that tenant's names, passed as `statuses`), reading the client's portal reply past HaloPSA ServiceAI's hidden notes, leaving a reply that also says "again" for a technician, closing the ticket to HaloPSA's Closed status (id 9) and adding the internal note. A preview first, then one real run. HaloPSA refuses to close a ticket with unfinished To-do items: the run reports that as a warning and leaves the ticket as it was.
 
+**Previewed on a HaloPSA sandbox (1.0.2, 2026-12-23), nothing written:** `statuses` given as `4,21` and as `With User,Closed` checked the same number of tickets (201). With `4,9`, HaloPSA's own closed status (9) was left out with a warning and `With User` was still checked. No ticket in these previews had a thank-you to close; the real close above was run on an earlier version.
+
 **Fixed in 1.0.2:** a watched status given as a number found no tickets on HaloPSA and Autotask. The number is now turned into its name first. On those two PSAs, a watched status that is already the closed status is also left out with a warning, so a closed ticket isn't "closed" again; if it is the only one watched, the run stops with a plain sentence.
 
 **Fixed in 1.0.1:** on HaloPSA, version 1.0.0 could miss every thank-you. It didn't recognise client replies that HaloPSA returns with a blank `who_type`, and it stopped at the hidden notes HaloPSA's ServiceAI adds after each reply. Version 1.0.1 fixes both. On every PSA, it also ignores internal notes when finding the newest reply, and retries a read that fails with HTTP 500. If you use 1.0.0, import this version again.

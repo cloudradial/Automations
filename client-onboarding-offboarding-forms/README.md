@@ -4,9 +4,23 @@ This automation reads one client's past PSA tickets and documentation, works out
 
 ## See it in action
 
-| What the run was given | The real run |
-|---|---|
-| ![Run input: the demo client's name in CloudRadial and in Autotask, both forms, 24 months of tickets, confirm on](media/01-run-request.png) | ![Result: two portal forms created with their questions and ticket tasks, and the Autotask tickets each recommendation came from](media/02-run-result.png) |
+**1. You run it for one client, and an AI agent reads that client's past tickets.**
+
+![The workflow in the AutomationAI designer: Read the request, Research the client, then Build the portal forms](media/01-designer.png)
+
+**2. The client gets an onboarding form in their portal.**
+
+![The Onboard a New Employee form it built: an introduction naming the client's apps, then name, job title, department, manager, start date and Microsoft 365 licence](media/02-onboarding-form.png)
+
+**3. It asks the questions this client's own tickets showed were needed.**
+
+![The client's own questions on the onboarding form: SharePoint sites, shared mailboxes, Salesforce and GlobalProtect VPN, each with the ticket it came from](media/03-onboarding-client-questions.png)
+
+**4. The client gets a matching offboarding form.**
+
+![The Offboard an Employee form it built, ending with a question about temporary leave that came from one of the client's tickets](media/04-offboarding-form.png)
+
+This was a live run for a demo client, using tickets in an Autotask sandbox. The new forms start out visible to Admin users only, so you can check them first. The ticket numbers under some questions show you why each one is there. Edit that help text before you open the forms to the client.
 
 ## What happens
 

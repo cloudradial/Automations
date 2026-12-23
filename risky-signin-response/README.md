@@ -15,6 +15,7 @@ Every hour, this automation finds the people Microsoft flags as high risk in a c
 ## What it protects
 
 - **One ticket per incident.** A user who already has an open ticket is left alone, so the hourly run doesn't open a second ticket or sign them out again, even if the ticket was renamed.
+- **A failed step is tried again.** If the sign-out or the password change didn't work, the next run tries just that part again on the same ticket.
 - **Risk details stay internal.** The location and sign-in detail go only into an internal ticket note, never into anything your client sees.
 - **One client at a time.** You run one copy per client, so one client's users never show up on another client's ticket.
 - **Safe to run again.** A repeated run doesn't write the same note twice.
@@ -40,7 +41,7 @@ ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk.
 
 **Once per client, in AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/risky-signin-response/v1.0.2).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/risky-signin-response/v1.0.3).
 2. Go to **Workflows > Import** and upload it.
 3. If this client's Microsoft 365 connection is saved under the company in **Companies**, open the workflow and set **Company** to that client on the steps **Find risky users**, **Respond to new risky users** and **Block confirmed accounts**. Do this again after every import.
 4. Click **Publish**, then **Deploy** to the runner that holds this client's connections.
@@ -58,17 +59,17 @@ See the [technical details](https://github.com/cloudradial/Automations/tree/main
 
 ## Technical details
 
-**Marketplace ID:** AAI-00046 | **Type:** Workflow (run hourly by a Routine, or by hand) | **Version:** 1.0.2
+**Marketplace ID:** AAI-00046 | **Type:** Workflow (run hourly by a Routine, or by hand) | **Version:** 1.0.3
 
 Every hour, find the users Microsoft flags as high risk, open a priority ticket, sign them out, require a new password and tell their manager. Accounts are blocked only when you confirm it.
 
 ## Files
 
-Each version is published as a release, with `risky-signin-response.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/risky-signin-response/v1.0.2).
+Each version is published as a release, with `risky-signin-response.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/risky-signin-response/v1.0.3).
 
 | What | Link |
 |---|---|
-| Download `risky-signin-response.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/risky-signin-response/v1.0.2) |
+| Download `risky-signin-response.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/risky-signin-response/v1.0.3) |
 | View the current source | [`risky-signin-response.yml`](https://github.com/cloudradial/Automations/blob/main/risky-signin-response/risky-signin-response.yml) |
 | Step sources, build script and test harness | [src/](https://github.com/cloudradial/Automations/tree/main/risky-signin-response/src) |
 | All files in this automation | [risky-signin-response](https://github.com/cloudradial/Automations/tree/main/risky-signin-response) |
@@ -88,21 +89,31 @@ Steps: **Read inputs > Find risky users > Respond to new risky users > Block con
    - adds an **internal note** with the risk detail and what was done. This is the only place the risk detail is written. The note ends with `[risky-signin: <ticket id>]` (the shared `Add-PsaNote -Marker`), so a retried run never adds it twice; the marker holds no name or address;
    - emails the user's **manager** a short notice from the `Notify-FromMailbox` mailbox. It says only that Microsoft flagged unusual sign-in activity and what was done. No manager, or no mailbox secret, means no email and a warning.
 
-   A user who already has an open ticket is left alone, so an hourly Routine doesn't open a second ticket or sign the user out again while the first ticket is open. When the account is safe, dismiss or remediate the risk in Entra ID Protection **before** closing the ticket: a user who is still at risk when their ticket is closed gets a new ticket on the next run.
+   A user who already has an open ticket is left alone, so an hourly Routine doesn't open a second ticket or sign the user out again while the first ticket is open. The one exception is a step that failed (see **Failed steps** below). When the account is safe, dismiss or remediate the risk in Entra ID Protection **before** closing the ticket: a user who is still at risk when their ticket is closed gets a new ticket on the next run.
 3. **Block confirmed accounts.** Nothing is blocked automatically. With `confirm` false (the default) and `block_upns` set, the run previews the block. With `confirm` true, it blocks only the accounts in `block_upns` that Microsoft **still has at risk at that moment**, that are still turned on, and that aren't synced from on-premises. For each it turns off sign-in, signs the account out again, and adds an internal note to its open ticket, marked `[risky-signin-block: <ticket id> <date>]` so a retried confirm run notes the block only once that day. The risk is **never dismissed** automatically; dismiss it in Entra ID Protection once the account is safe.
 4. **Summarize** returns the result in plain sentences.
 
 With `preview` true the run reads everything, including the PSA, and says what it would do, but changes nothing.
 
-**Safe to retry.** A rerun (ServiceAI **Retry** in Action Runs, or the next hourly Routine) finds the open ticket and leaves that user alone, and every ticket note is marker-guarded, so nothing is written twice. Every note is internal: the workflow writes no client-visible note.
+**Safe to retry.** A rerun (ServiceAI **Retry** in Action Runs, or the next hourly Routine) finds the open ticket and leaves that user alone unless a step failed, and every ticket note is marker-guarded, so nothing is written twice. Every note is internal: the workflow writes no client-visible note.
+
+**Failed steps (1.0.3):** when Microsoft 365 refuses the sign-out or the password change, the run reports `error` and the ticket's internal note records which step failed. While the ticket is open and the user is still at risk, each later run tries only that step again, on the same ticket. It opens no second ticket and sends the manager no second email.
+
+- **When the retry works,** the user's outcome is `retried`, the message says what was done, and the ticket gets one internal note ending in `[risky-signin-done: <ticket id> <steps>]`. Later runs leave the user alone.
+- **When it fails again,** the run reports `error` again. No extra note is added, so a step that keeps failing doesn't fill the ticket.
+- **What counts as finished:** an admin whose password change Microsoft 365 refused, and an account synced from on-premises. Those passwords are reset by hand, as the note says.
+- **Tickets opened by 1.0.2 and earlier** already record failed steps in the same words, so a failed step is retried and everyone else is left alone.
+- **When the ticket has no note from this automation, or its notes can't be read,** nothing is retried, because the workflow can't tell what happened. The message and `warnings` ask your team to check that account by hand.
+
+Version 1.0.2 and earlier skipped the user as already handled, so a failed step was never tried again. This has been tested offline only, not run live.
 
 **Renamed tickets (1.0.2):** when no title matches, the workflow checks the company's newest 100 open tickets for the description it wrote, then for a note that holds both its marker and the user's sign-in name. Each ticket's notes are read once a run, however many users are at risk. If some tickets couldn't be checked, `warnings` says so. The report archive log described below is then checked too, and without one the user is still handled, because an account left at risk is worse than a second ticket. Version 1.0.1 only checked the title, so it opened a second ticket and signed the user out again when the first ticket had been renamed. This has been tested offline only, not run live.
 
-**When the PSA can't be searched.** Kaseya BMS has no text search, so its open tickets for the company are listed and matched by the workflow. When a PSA search fails, or stops at its limit without a match, the workflow keeps a log instead: one item per handled user in the company's **Risky Sign-ins** report archive (Compliance > Reports, admins only). The log item holds the sign-in name, ticket number, time and detection ids, never the IP or location. A user logged there is handled again only when Microsoft updates their risk.
+**When the PSA can't be searched.** Kaseya BMS has no text search, so its open tickets for the company are listed and matched by the workflow. When a PSA search fails, or stops at its limit without a match, the workflow keeps a log instead: one item per handled user in the company's **Risky Sign-ins** report archive (Compliance > Reports, admins only). The log item holds the sign-in name, ticket number, time and detection ids, never the IP or location. The ticket number is used to read that ticket's notes, so a failed step is retried for a logged user too. A user logged there is handled again only when Microsoft updates their risk.
 
 ## Download & import
 
-**Download the workflow:** [`risky-signin-response.yml`](https://github.com/cloudradial/Automations/releases/tag/risky-signin-response/v1.0.2)
+**Download the workflow:** [`risky-signin-response.yml`](https://github.com/cloudradial/Automations/releases/tag/risky-signin-response/v1.0.3)
 
 Then in AutomationAI: **Workflows > Import**, upload the `.yml`, add the [required runner secrets](#required-runner-key-vault-secrets), then publish and deploy it to the runner that holds that client's secrets. **Attach an hourly Routine after import** (the schedule isn't part of the export). Full steps are under [Import & test](#import--test).
 
@@ -161,7 +172,7 @@ All inputs are optional. An hourly Routine sends none, so it responds to new hig
 
 ## Output
 
-`status` (`success`, `pending_confirmation` for a preview with work to do or a block waiting for confirm, `rejected`, `incomplete` or `error`), `message`, `public_note` (client-safe, no risk detail), `internal_note` (with the risk detail), `ticket_id` (the first ticket opened), `tickets`, `actions`, `warnings`, plus `counts`, `responses` (per user: outcome, ticket, priority, sign-out, password change, manager email) and `block` (requested, planned, blocked, skipped with reasons). `warnings` also carries what the shared PSA code reported, such as ConnectWise refusing to list ticket priorities. When that happens, `priority_fallback` is true on the user's response and the message and notes say which priority was requested instead of claiming it was set.
+`status` (`success`, `pending_confirmation` for a preview with work to do or a block waiting for confirm, `rejected`, `incomplete` or `error`), `message`, `public_note` (client-safe, no risk detail), `internal_note` (with the risk detail), `ticket_id` (the first ticket opened or retried), `tickets`, `actions`, `warnings`, plus `counts`, `responses` (per user: outcome, ticket, priority, sign-out, password change, manager email, and what was retried) and `block` (requested, planned, blocked, skipped with reasons). In `counts`, `retried` is the users whose failed steps now worked, `would_retry` is the same for a preview, `errors` includes retries that failed again, and `unconfirmed` is the part of `already_open` whose ticket notes couldn't show whether the user was signed out. `warnings` also carries what the shared PSA code reported, such as ConnectWise refusing to list ticket priorities. When that happens, `priority_fallback` is true on the user's response and the message and notes say which priority was requested instead of claiming it was set.
 
 ## Import & test
 

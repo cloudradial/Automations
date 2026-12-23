@@ -4,11 +4,19 @@ A Quarterly Business Review that's always up to date, right in your client's por
 
 ## See it in action
 
-| What the run was given | What it did |
-|---|---|
-| ![Run input: a demo client, Autotask, and confirm off](media/01-run-request.png) | ![Result: a preview of the dashboard's figures, with tickets, devices and a health score, and nothing written](media/02-run-result.png) |
+**1. AutomationAI refreshes the numbers.**
 
-This was a live preview on an Autotask sandbox with a demo client. It worked out the dashboard's figures and wrote nothing to the portal. Microsoft 365 wasn't connected for this client, so Secure Score shows a dash.
+![The workflow in the AutomationAI designer, with one step: Refresh the QBR dashboard](media/01-designer.png)
+
+**2. Your client opens their QBR in the portal.**
+
+![The Quarterly Business Review dashboard: 17 tickets this quarter, 50% resolved in 3 days, 10 managed endpoints, a health score of 38, and tickets created and closed by month](media/02-overview-and-tickets.png)
+
+**3. Further down, it covers projects, security and devices.**
+
+![The Projects and the Security and Device Lifecycle widgets: patch compliance 50%, antivirus coverage 90%, 10 devices and an estimated refresh budget of $9,800](media/03-projects-and-security.png)
+
+This was a live run for a demo client, with tickets from a HaloPSA sandbox and devices from a Datto RMM test account. Microsoft 365 wasn't connected, so MFA and Secure Score show a dash. The client had no open projects.
 
 ## What your clients see in the portal
 
@@ -109,5 +117,5 @@ Built on the [Client Health](../client-health/) dashboard template, filled by a 
 ## Notes
 
 - The webhook ships disabled. Run it from a Routine or manually.
-- **Version 1.1.0 (2026-12-11):** reads tickets and projects from any of the six supported PSAs through the shared PSA library, instead of ConnectWise only. Projects come from ConnectWise PSA, Autotask and HaloPSA; on Kaseya BMS, Syncro and Zendesk the Projects widget says projects aren't read. Zendesk resolve times use the newest 100 solved tickets (one metrics read each). The Autotask ticket read ran live on 2026-12-22 in a preview on a sandbox: 14 tickets, no warnings. The demo client had no open projects, so listing Autotask projects isn't proven. The HaloPSA project read and the ticket reads for the other PSAs pass the offline tests but haven't been run against a live tenant yet.
+- **Version 1.1.0 (2026-12-11):** reads tickets and projects from any of the six supported PSAs through the shared PSA library, instead of ConnectWise only. Projects come from ConnectWise PSA, Autotask and HaloPSA; on Kaseya BMS, Syncro and Zendesk the Projects widget says projects aren't read. Zendesk resolve times use the newest 100 solved tickets (one metrics read each). The Autotask ticket read ran live on 2026-12-22 in a preview on a sandbox: 14 tickets, no warnings. The demo client had no open projects, so listing Autotask projects isn't proven. The HaloPSA ticket read ran live on a sandbox on 2026-12-23: 17 tickets, 134 tokens written and the dashboard shown in a demo client's portal. That client had no open projects either, so listing HaloPSA projects isn't proven. The ticket reads for Kaseya BMS, Syncro and Zendesk pass the offline tests but haven't been run against a live tenant yet.
 - Tested live in the AutomationAI test tenant on 2026-11-19: 134 tokens written from ConnectWise, Datto RMM and Microsoft Secure Score. Build with `node src/build.js` (it pastes in `_shared/psa.ps1` and `_shared/psa-tickets.ps1`); test with `pwsh -NoProfile -File qbr-dashboard/src/test.ps1`.

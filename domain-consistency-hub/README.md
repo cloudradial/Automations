@@ -4,11 +4,15 @@ Once a month, this automation reads one client's domains from your PSA, which it
 
 ## See it in action
 
-| What the run was given | What it did |
-|---|---|
-| ![Run input: one CloudRadial company, Autotask as the PSA, no documentation tool, a Planner category, a ticket and confirm on](media/01-run-request.png) | ![Result: five domains compared, the hosting company filled in on four CloudRadial domains, one difference left for review, the Planner card updated and an internal note written on the ticket](media/02-run-result.png) |
+**1. AutomationAI compares the domains, whichever PSA you use.**
 
-This was a live run on an Autotask sandbox with a demo client.
+![The workflow in the AutomationAI designer: Prepare client, a check for Autotask or ConnectWise, then a Read domains agent and an Update CloudRadial, card and note step for each PSA](media/01-designer.png)
+
+**2. Anything that needs a person is on the client's Planner board.**
+
+![The Domain consistency review card: meridian-events.example expires 2027-07-15 in CloudRadial but 2027-08-15 in the PSA](media/02-planner-card.png)
+
+This was a live run on an Autotask sandbox with a demo client and no documentation tool. It also filled in the hosting company on four CloudRadial domains.
 
 ## What happens
 

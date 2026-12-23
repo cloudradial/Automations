@@ -4,9 +4,15 @@ Every morning, your service manager gets one short email listing yesterday's clo
 
 ## See it in action
 
-| What the run was given | The real run |
-|---|---|
-| ![Run input: HaloPSA, one day in America/New_York, the demo company id and the report address](media/01-run-request.png) | ![Result: one demo ticket closed that day with no time logged, emailed as a report, and nothing in the PSA changed](media/02-run-result.png) |
+**1. AutomationAI checks the tickets closed that day.**
+
+![The workflow in the AutomationAI designer: Read inputs, Find closed tickets, Review time entries, then Email the service manager](media/01-designer.png)
+
+**2. Your service manager gets the tickets with missing time.**
+
+![The email report: one demo ticket closed in HaloPSA on 2026-12-21 with no time logged](media/02-email-report.png)
+
+This was a live run on a HaloPSA sandbox with a demo client. It only read tickets and changed nothing.
 
 ## What happens
 

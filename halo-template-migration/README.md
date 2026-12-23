@@ -2,6 +2,14 @@
 
 Turn every HaloPSA ticket template into a CloudRadial request form that raises the same kind of ticket, asking only what a requester needs to answer, so moving to the UCP portal doesn't mean rebuilding your forms by hand.
 
+## See it in action
+
+| What the run was given | What it did |
+|---|---|
+| ![Run input: two Halo templates to move into one demo company, confirmed](media/01-run-request.png) | ![Result: two request forms created with 20 questions](media/02-run-result.png) |
+
+This was a live run with demo data: two templates from a HaloPSA sandbox became two request forms, 20 questions in all, in a demo company's CloudRadial portal.
+
 ## What happens
 
 Your team runs it in AutomationAI, a few templates at a time:
@@ -191,6 +199,8 @@ It accepts a flat JSON body, or one wrapped in `{trigger: ...}`.
 - **A live migration (run 028dcce8, 2026-10-16).** It read three Halo templates and created three forms with 17, 3 and 3 questions. Every option list, hint and the description flag were saved, and the PSA values and `halo-template:<id>` tags were set.
 - **The CloudRadial create call:** `POST /v2/catalog` with inline questions and tags, followed by one update per question (the create alone keeps only each question's label, type and order).
 - **Tickets from the migrated forms.** Halo's own names on a form (`psaValues: "halo"`) created no Halo ticket (2026-10-19), so tokens are now the default (#141). With tokens, a client submitted the migrated "New Starter Request" form on 2026-11-03 and [Create a Halo Ticket from a Template](https://github.com/cloudradial/Automations/tree/main/create-halo-ticket-from-template) created Halo ticket 14956 from the matching template.
+
+- **A second live migration (2026-12-23)** moved the "New Starter Request" and "Folder Access Request" templates into forms with 17 and 3 questions in a demo company. The preview before it created nothing, and warned about a third template ("Role Change Request") that makes Halo's built-in Delivery Address mandatory, which a form can't fill.
 
 ### Not yet proven live
 

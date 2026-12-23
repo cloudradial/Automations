@@ -198,4 +198,16 @@ foreach ($psa in @('halopsa', 'connectwise')) {
     Check "$psa machine notes: a ticket with no client reply still closes" ((Get-WorldTicket 213).status -eq 'Closed') (Get-WorldTicket 213).status
 }
 
+# ---- 11. HaloPSA: a status number finds the same tickets as its name, and the closed status is refused ----
+New-StandardWorld 'halopsa'
+$byName = Invoke-Workflow ([pscustomobject]@{ preview = $true })
+$byNumber = Invoke-Workflow ([pscustomobject]@{ preview = $true; resolved_status_name = '10' })
+Check 'halopsa: status number 10 finds the same tickets as Resolved' ($byNumber.counts.found -gt 0 -and $byNumber.counts.found -eq $byName.counts.found -and $byNumber.counts.closed -eq $byName.counts.closed) "$($byNumber.counts.found) / $($byName.counts.found)"
+Check 'halopsa: the message names the status, not its number' ($byNumber.message -like "*in 'Resolved' in HaloPSA*") $byNumber.message
+foreach ($bad in @([pscustomobject]@{ resolved_status_name = 'Closed' }, [pscustomobject]@{ resolved_status_name = '9' }, [pscustomobject]@{ resolved_status_name = 'Resolved'; close_status_name = '10' })) {
+    $why = ''
+    try { $null = Invoke-Workflow $bad } catch { $why = [string]$_.Exception.Message }
+    Check "halopsa: refuses to close a status to itself ($($bad | ConvertTo-Json -Compress))" ($why -like '*is already the closed status*' -and @(Get-Writes).Count -eq 0) "$why / $(Get-WriteList)"
+}
+
 Complete-Test

@@ -2,6 +2,14 @@
 
 Tickets that sit in Resolved for a few days are closed for you, after the client gets one last friendly notice. Your board only shows work that is really still open.
 
+## See it in action
+
+| What the run was given | What it did |
+|---|---|
+| ![Run input: a preview for one demo client in HaloPSA, for tickets untouched for 1 day](media/01-run-request.png) | ![Result: three tickets checked, one would close after a final notice, and two are left open because the client replied](media/02-run-result.png) |
+
+This was a live preview in a HaloPSA sandbox with demo data. Three demo tickets were waiting to close: one had gone quiet, so it would get a final notice and close, and two were left open because the client had written back. This sandbox calls its "waiting to close" status "Closed"; yours may be Resolved.
+
 ## What happens
 
 Once a day, the automation looks for tickets that have been in your Resolved status, untouched, for 3 days.
@@ -22,6 +30,7 @@ Once a day, the automation looks for tickets that have been in your Resolved sta
 ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk.
 
 - **Autotask and Syncro:** their built-in "resolved" status is already a closed status, so use your own "waiting to close" status (for example Pending Close).
+- **HaloPSA:** Halo won't close a ticket that still has open to-do items. The client gets the notice, the ticket stays put, and your team gets a note saying why.
 - **Kaseya BMS:** it can't tell who wrote a note, so a client reply restarts the clock instead of stopping the close.
 - **All PSAs:** some parts are not yet proven in a live run. Do a preview run first in each PSA.
 
@@ -34,7 +43,7 @@ ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk.
 
 **In AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/auto-close-resolved/v1.0.1).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/auto-close-resolved/v1.0.2).
 2. Go to **Workflows > Import** and upload it.
 3. Click **Publish**, then **Deploy**.
 4. **Preview it.** Run it once from **Test** with preview turned on (the test input is already set). It lists what it would do and changes nothing. If it finds nothing, set the status name to the exact name your team uses.
@@ -53,16 +62,16 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/aut
 
 ## Technical details
 
-**Formerly:** Auto-Close Resolved (tracker 10.5) | **Marketplace ID:** AAI-00063 | **Type:** Workflow (PowerShell, no AI, runs on a schedule) | **Version:** 1.0.1
+**Formerly:** Auto-Close Resolved (tracker 10.5) | **Marketplace ID:** AAI-00063 | **Type:** Workflow (PowerShell, no AI, runs on a schedule) | **Version:** 1.0.2
 
 ## Files
 
-Each version is published as a release, with this automation's `.yml` file(s) attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/auto-close-resolved/v1.0.1).
+Each version is published as a release, with this automation's `.yml` file(s) attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/auto-close-resolved/v1.0.2).
 
 | What | Link |
 |---|---|
 | View `auto-close-resolved.yml` | [GitHub](https://github.com/cloudradial/Automations/blob/main/auto-close-resolved/auto-close-resolved.yml) |
-| Download `auto-close-resolved.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/auto-close-resolved/v1.0.1) |
+| Download `auto-close-resolved.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/auto-close-resolved/v1.0.2) |
 | All files in this automation | [auto-close-resolved](https://github.com/cloudradial/Automations/tree/main/auto-close-resolved) |
 | Build source (`src/`) | [auto-close-resolved/src](https://github.com/cloudradial/Automations/tree/main/auto-close-resolved/src) |
 | Change history | [Commits](https://github.com/cloudradial/Automations/commits/main/auto-close-resolved) |
@@ -89,7 +98,7 @@ It only ever touches tickets whose status is exactly the resolved status, and it
 
 ## Download & import
 
-**Download the workflow:** [`auto-close-resolved.yml`](https://github.com/cloudradial/Automations/releases/tag/auto-close-resolved/v1.0.1)
+**Download the workflow:** [`auto-close-resolved.yml`](https://github.com/cloudradial/Automations/releases/tag/auto-close-resolved/v1.0.2)
 
 Then in AutomationAI: **Workflows → Import**, upload the `.yml`, add the [required runner secrets](#required-runner-key-vault-secrets), **Publish**, **Deploy** to the runner that holds the secrets, and attach a daily **Routine** (the schedule isn't part of the export). Full steps are under [Import & test](#import--test).
 
@@ -166,7 +175,18 @@ pwsh -NoProfile -File test.ps1        # runs the shipped steps against the mock 
 
 ## Version history
 
+**Fixed in 1.0.2:** a resolved status given as a number found no tickets on HaloPSA when the status list could be read, although this page says a number works. In Autotask, HaloPSA and Kaseya BMS a number is now turned into its name first. These three also stop with a plain sentence, before any client is written to, when the resolved status is already the closed status.
+
 **Fixed in 1.0.1:** on HaloPSA, version 1.0.0 could close a ticket after the client had replied to say it wasn't fixed. It didn't recognise client replies that HaloPSA returns with a blank `who_type`, and the hidden notes ServiceAI adds after a reply also hid it. Version 1.0.1 fixes both, and skips ServiceAI's notes on every PSA. It also retries a read that fails with HTTP 500. If you use 1.0.0, import this version again.
+
+## Proven live
+
+HaloPSA sandbox, 2026-12-23, one demo client:
+
+- **Finding the tickets.** The status filter, the status list and the notes all read back correctly. Three tickets were found, and the two where the client had replied were left alone, in the preview and in the real run.
+- **The final notice and the internal note** were written on the third ticket.
+- **A refused close.** Halo answered "There are To-do items that haven't been completed", so the ticket stayed where it was, the run reported `incomplete`, and a second internal note gave the reason. A run straight afterwards sent nothing more.
+- **The two 1.0.2 fixes.** Status number 21 found the same tickets as its name, and naming Halo's own closed status stopped the run before anything was written.
 
 ## Not yet proven live
 
@@ -175,7 +195,7 @@ The list calls and some note fields aren't in the build kit's PSA reference yet.
 - **Default status names** are common defaults, not read from your PSA. In Autotask, HaloPSA and Kaseya BMS a wrong name stops the run with a list of the statuses that do exist; in the others the run just finds nothing.
 - **ConnectWise:** the `lastUpdated` conditions; a note with a contact and no member counts as the client's.
 - **Autotask:** `Resolved` isn't an out-of-box status; the `TicketNotes` query and `createdByContactID` as the client marker; `lastActivityDate` as the update date.
-- **HaloPSA:** the `status_id` list filter, `GET /api/Status`, `GET /api/Actions?ticket_id=`, and how a client's reply is told apart: `who_type` 2, or a blank `who_type` with no agent id. The blank form was read back from a HaloPSA sandbox on 2026-12-21; this workflow itself hasn't run live there yet. Halo has no date filter here, so dates are checked after listing.
+- **HaloPSA:** the `status_id` list filter, `GET /api/Status`, `GET /api/Actions?ticket_id=`, and how a client's reply is told apart: `who_type` 2, or a blank `who_type` with no agent id. These worked in the 2026-12-23 run. **Still to prove:** a close that Halo accepts, the retry after a refused close, and that Halo emails the final notice (it was saved as a note the client can see, using outcome 7 unless `Halo-PublicNoteOutcomeId` is set). Halo has no date filter here, so dates are checked after listing.
 - **Kaseya BMS:** the notes API doesn't say who wrote a note, so a client reply after resolution restarts the clock instead of stopping the close. Most setups reopen a ticket when the client replies, which takes it out of Resolved.
 - **Syncro:** a visible comment with no `user_id` counts as the client's.
 - **Zendesk:** setting status `closed` through the API, and `organization:<id>` in search.

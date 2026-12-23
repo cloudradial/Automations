@@ -4,9 +4,15 @@ Once a week, your service manager gets one email listing the open tickets that n
 
 ## See it in action
 
-| What the run was given | The result |
-|---|---|
-| ![Run input: one demo client, the missing-contact fix named but not confirmed, and the report address](media/01-run-request.png) | ![Result: 7 open demo tickets checked, 6 stale and 6 open with no assignee, nothing changed, report emailed](media/02-run-result.png) |
+**1. AutomationAI checks the open tickets.**
+
+![The workflow in the AutomationAI designer: Read inputs, Find stale tickets, missing contacts and wrong status, Fix missing contacts (only on confirm), then Report](media/01-designer.png)
+
+**2. Your service manager gets the tickets that need tidying.**
+
+![The hygiene report: 27 open tickets checked, 6 stale, 3 with no contact and 13 with the wrong status](media/02-hygiene-report.png)
+
+This was a live, report-only run on an Autotask sandbox: it changed nothing. Technician names and one client name are masked.
 
 ## What happens
 

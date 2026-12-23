@@ -4,9 +4,15 @@ When one of your VIP clients opens a ticket, their account manager gets a short 
 
 ## See it in action
 
-| What the run was given | The preview result |
-|---|---|
-| ![Run input: a demo Autotask ticket id, the demo company on a one-entry VIP list, and preview set to true](media/01-run-request.png) | ![Preview result: the company matched the VIP list, with the alert email it would send to a demo account manager, and nothing sent](media/02-run-result.png) |
+**1. AutomationAI spots a ticket from a VIP client.**
+
+![The workflow in the AutomationAI designer: Check the VIP list, Build the alert, then Email the account manager and note the ticket](media/01-designer.png)
+
+**2. The account manager gets an email straight away.**
+
+![The alert email for a VIP ticket, naming the client, the ticket, its priority and what it is about](media/02-alert-email.png)
+
+This was a live run on an Autotask sandbox with a demo client. It also left an internal note on the ticket, and a second run on an alerted ticket sent nothing.
 
 ## What happens
 

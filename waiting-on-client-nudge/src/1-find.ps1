@@ -54,6 +54,17 @@ $companyIn = [string](Get-NudgeInput @('company', 'company_id', 'companyId') '')
 
 $conn = Connect-Psa $psa
 $psaName = $PsaState.Names[$psa]
+# Autotask, HaloPSA and Kaseya BMS hand out status numbers. Ticket rows carry the name, so a number is turned into its name.
+$waiting = ([string](Get-PsaStatusName $waiting)).Trim()
+# If the waiting status is already the closing status, stop now, before any client is sent a notice for a close that can't happen.
+# Names are compared (not ids), so this still works when the API user can't list statuses.
+$closeTo = if ($closeStatus) { $closeStatus }
+elseif ($psa -eq 'autotask') { if ($waiting -imatch '^complete$') { $waiting } else { '5' } }
+elseif ($psa -eq 'halopsa') { $v = [string](Get-PsaSecret 'Halo-ClosedStatusId'); if ($v) { $v } else { '9' } }
+elseif ($psa -eq 'kaseyabms') { [string](Get-PsaSecret 'KaseyaBMS-ClosedStatusId') }
+elseif ($psa -eq 'syncro') { 'Resolved' }
+else { '' }
+if ($closeTo -and ([string](Get-PsaStatusName $closeTo)).Trim() -ieq $waiting) { throw "In $psaName, '$waiting' is already the closed status, so there is nothing to close. Set waiting_status_name to the status your team uses while waiting on the client, or close_status_name to a different status." }
 
 $companyId = ''; $companyName = ''
 if ($companyIn) {

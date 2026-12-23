@@ -2569,6 +2569,24 @@ definition:
           $skipped = New-Object System.Collections.ArrayList
           $counts = @{ found = 0; closed = 0 }
 
+          # Autotask and HaloPSA hand out status numbers. Ticket rows carry the name, so a number is turned into its name.
+          # A watched status that is already the closing status is left out: its tickets have nothing left to close.
+          if ($psa -in @('autotask', 'halopsa')) {
+              $closeTo = if ($closeStatus) { $closeStatus }
+              elseif ($psa -eq 'halopsa') { $v = [string](Get-PsaSecret 'Halo-ClosedStatusId'); if ($v) { $v } else { '9' } }
+              else { '5' }
+              $closeName = ([string](Get-PsaStatusName $closeTo)).Trim()
+              $watch = @()
+              foreach ($s in $statuses) {
+                  $name = ([string](Get-PsaStatusName $s)).Trim()
+                  if ($watch -contains $name) { continue }
+                  if ($name -ieq $closeName -or ($psa -eq 'autotask' -and -not $closeStatus -and $name -imatch '^complete$')) { $null = $warnings.Add("In $psaName, '$name' is already the closed status, so its tickets were not checked. Take it out of statuses, or set close_status_name to a different status."); continue }
+                  $watch += $name
+              }
+              if (-not $watch.Count) { throw "In $psaName, every status in statuses is already the closed status, so there is nothing to close. Set statuses to the ones your team uses for tickets waiting to be closed." }
+              $statuses = $watch
+          }
+
           foreach ($st in $statuses) {
               $found = @()
               try { $found = @(Find-PsaTickets -Status $st -UpdatedAfter $now.AddDays(-$maxAgeDays) -Max $maxTickets) }

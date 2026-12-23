@@ -96,7 +96,7 @@ With `preview` true the run reads everything, including the PSA, and says what i
 
 **Safe to retry.** A rerun (ServiceAI **Retry** in Action Runs, or the next hourly Routine) finds the open ticket and leaves that user alone, and every ticket note is marker-guarded, so nothing is written twice. Every note is internal: the workflow writes no client-visible note.
 
-**Renamed tickets (1.0.2):** when no title matches, the workflow checks the company's newest 100 open tickets for the description it wrote, then for a note that holds both its marker and the user's sign-in name. Each ticket's notes are read once a run, however many users are at risk. If some tickets couldn't be checked, `warnings` says so. The report archive log described below is then checked too, and without one the user is still handled, because an account left at risk is worse than a second ticket. Version 1.0.1 only checked the title, so it opened a second ticket and signed the user out again when the first ticket had been renamed. This has been tested offline only, not run live.
+**Renamed tickets (1.0.2):** when no title matches, the workflow checks the company's newest 100 open tickets for the description it wrote, then for a note that holds both its marker and the user's sign-in name. Each ticket's notes are read once a run, however many users are at risk. If some tickets couldn't be checked, `warnings` says so. The report archive log described below is then checked too, and without one the user is still handled, because an account left at risk is worse than a second ticket. Version 1.0.1 only checked the title, so it opened a second ticket and signed the user out again when the first ticket had been renamed. The ticket part is proven live on HaloPSA with a made-up user (see [Tested live](#tested-live)).
 
 **When the PSA can't be searched.** Kaseya BMS has no text search, so its open tickets for the company are listed and matched by the workflow. When a PSA search fails, or stops at its limit without a match, the workflow keeps a log instead: one item per handled user in the company's **Risky Sign-ins** report archive (Compliance > Reports, admins only). The log item holds the sign-in name, ticket number, time and detection ids, never the IP or location. A user logged there is handled again only when Microsoft updates their risk.
 
@@ -170,5 +170,21 @@ All inputs are optional. An hourly Routine sends none, so it responds to new hig
 3. Run it with `{"preview": false}` against a test user you have marked at risk (for example by signing in from a Tor browser, or by confirming the test user compromised in Entra ID Protection). Check the ticket, its internal note, the sign-out, the password prompt at next sign-in and the manager email. Run it again and check no second ticket opens.
 4. To block, run `{"confirm": true, "block_upns": "test.user@contoso.com"}`. Check sign-in is off and the ticket has a note. Turn sign-in back on and dismiss the risk when you're done.
 5. **Attach a Routine:** Routines > New, pick this workflow and an hourly schedule (for example `5 * * * *`, five past every hour). A Routine runs the deployed version, so redeploy after every edit. Set `CloudRadial-CompanyId` and `PSA-CompanyId`, because a Routine sends no input.
+
+## Tested live
+
+**Only the ticket part has run live.** On 2026-12-23 version 1.0.2 ran against a HaloPSA sandbox. The test tenant has no Entra ID P2, so the **Find risky users** step was replaced with one that returned a made-up user. The other steps were unchanged.
+
+1. **Without P2.** A preview of the released workflow stopped with a sentence saying the tenant doesn't have Entra ID P2. Nothing was changed.
+2. **Preview with the made-up user.** It said it would handle one user, and wrote nothing.
+3. **Live run.** It opened one high-priority ticket and added one internal note. The sign-out and password change failed, as expected for a user who doesn't exist, and both the run and the note said so.
+4. **Rerun after a rename.** An AI triage tool in the sandbox had given the ticket a new title without the user's name. The same run again still found it, opened no second ticket and added no second note.
+
+**Not yet proven live:**
+
+- Reading risky users and their risk detections from Microsoft 365.
+- Signing a real user out, requiring a password change and emailing the manager.
+- Blocking an account.
+- The other PSAs.
 
 To change the steps, edit `src/*.ps1`, then run `node src/build.js` (it pastes in the shared libraries) and `pwsh -NoProfile -File src/test.ps1`. Never edit the `.yml` by hand.

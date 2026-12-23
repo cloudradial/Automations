@@ -2,6 +2,14 @@
 
 When a client loses their phone or authenticator app, they reset their own multi-factor authentication (MFA) from the portal in seconds. Built-in checks stop anyone resetting someone else's, an admin's, a disabled or an at-risk account.
 
+## See it in action
+
+| What the run was given | What it did |
+|---|---|
+| ![Run input: the front desk asks for another person's MFA to be reset](media/01-run-request.png) | ![Result: the request is refused, an internal note is added to the Autotask ticket, and no sign-in methods are removed](media/02-run-result.png) |
+
+This was a live run against a Microsoft 365 test account and an Autotask sandbox ticket. Someone asked for another person's MFA to be reset, so it was refused and nothing was removed. Email domains in the images are masked.
+
 ## What your clients see in the portal
 
 **A short MFA reset form.** The client doesn't type whose account it is. The portal already knows who is signed in, and that's the account that gets reset.
@@ -181,6 +189,15 @@ The form itself needs no questions about whose account it is. Don't add a questi
 ## Output
 
 `status` (`success`, `rejected`, `incomplete`, `error`, or `pending_confirmation` for a dry run), `message`, `public_note` (safe to show the user), `internal_note` (the full detail, without the pass), `chatReply`, `ticket_id`, `user_id`, `upn`, `dry_run`, `category` (why a request was refused: `tenant-scope`, `resolution`, `identity-unverified`, `identity-mismatch`, `disabled`, `privilege` or `risk`; `already-done` for a rerun that found the reset recorded on the ticket; `graph-error` or `psa-error` for an error), `methods_found`, `methods_removed`, `methods_not_removed`, `sessions_revoked`, `tap_issued`, `tap_emailed_to` (the manager the pass was emailed to, when the ticket note failed), `note_written`, `actions`, `warnings` and `audit`. The Temporary Access Pass is never in the output, `internal_note` included: only the ticket note holds it, and `internal_note` says where it is.
+
+## Proven live
+
+On 2026-12-22, 1.1.0 ran against a Microsoft 365 test account and an Autotask sandbox:
+
+- **A refusal.** A request for a different account returned `rejected` with `identity-mismatch`, and added one internal note to the Autotask ticket.
+- **A dry run.** The account's own request passed every check. The account had no sign-in methods beyond its password, so there was nothing to list. The tenant has no Entra ID P2, so the risk check was skipped with a warning.
+
+**Not yet proven live:** removing sign-in methods, signing the user out, and the Temporary Access Pass.
 
 ## Import & test
 

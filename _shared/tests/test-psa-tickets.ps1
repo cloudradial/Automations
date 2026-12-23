@@ -283,6 +283,25 @@ Invoke-WithLib @('psa.ps1', 'psa-tickets.ps1') {
     Check 'autotask: company names in one "in" query, a missing one falls back to "Company n"' ($a.companyName -eq 'Contoso Ltd' -and $b.companyName -eq 'Company 43' -and $a.assigneeName -eq 'Jordan Lee' -and $s.filter[0].op -eq 'in') (Show-Calls)
 }
 
+# ======== HaloPSA's "Unassigned" agent ========
+# Live shape: an unassigned ticket has agent_id 1, a blank agent_name in lists and no agent_name on GET /Tickets/{id}.
+$HaloUn = @(
+    (O @{ id = 11; agent_id = 1; agent_name = '' }), (O @{ id = 12; agent_id = 1 }), (O @{ id = 13; agent_id = 40; agent_name = '' })
+    (O @{ id = 14; agent_id = 0 }), (O @{ id = 15; agent_id = 6; agent_name = 'Unassigned' }), (O @{ id = 16; agent_id = 1; agent_name = 'Jordan Lee' }))
+foreach ($case in @(
+        @{ n = 'agent 1 is named Unassigned'; r = (O @{ id = 1; name = 'Unassigned' }); one = '' }
+        @{ n = 'the agent lookup is refused'; r = { param($c, $n) New-HttpError 403 '{"message":"denied"}' }; one = '' }
+        @{ n = 'agent 1 is a person'; r = (O @{ id = 1; name = 'Jordan Lee' }); one = '1' })) {
+    Use-Routes 'halopsa' @(@{ m = 'GET'; u = '*/api/Agent/1'; r = $case.r }, @{ m = 'GET'; u = '*/api/Tickets/11[?]*'; r = $HaloUn[1] })
+    Invoke-WithLib @('psa.ps1', 'psa-tickets.ps1') {
+        $null = Connect-Psa
+        $got = @($HaloUn | ForEach-Object { [string](ConvertTo-PsaTicketRow -Raw $_).assigneeId }) -join '|'
+        Check "halopsa: rows, $($case.n)" ($got -eq "$($case.one)|$($case.one)|40|||1") $got
+        Check "halopsa: Get-PsaTicket, $($case.n)" ((Get-PsaTicket -Id '11').assigneeId -eq $case.one) (Show-Calls)
+        Check "halopsa: agent 1 looked up once, $($case.n)" (@(Get-Calls 'GET' '*/api/Agent/1').Count -eq 1) (Show-Calls)
+    }
+}
+
 # ======== Get-PsaTicketSla ========
 Use-Routes 'connectwise' @(
     @{ m = 'GET'; u = '*/service/SLAs/5/priorities*'; r = , @((O @{ priority = (O @{ id = 2 }); respondHours = 2; resolutionHours = 8 })) }

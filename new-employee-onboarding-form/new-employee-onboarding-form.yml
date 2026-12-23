@@ -539,6 +539,24 @@ definition:
               return $v
           }
 
+          # HaloPSA stores "Unassigned" as an agent record of its own (id 1), so an unassigned ticket still has an
+          # agent_id, and its agent_name is often blank or missing. Returns '' for that agent, else the id as text.
+          # Agent 1 without a name is looked up once per run; if the lookup fails it is taken as Unassigned.
+          function Get-PsaHaloAssignee {
+              param($AgentId, $AgentName)
+              if ((Test-PsaBlank $AgentId) -or [string]$AgentId -eq '-1') { return '' }
+              $name = ([string]$AgentName).Trim()
+              if (-not $name -and [string]$AgentId -eq '1') {
+                  if (-not $PsaState.ContainsKey('HaloAgentOne')) {
+                      $PsaState.HaloAgentOne = 'Unassigned'
+                      try { $n = ([string](Get-PsaProp (Invoke-Psa GET '/Agent/1') 'name')).Trim(); if ($n) { $PsaState.HaloAgentOne = $n } } catch { }
+                  }
+                  $name = $PsaState.HaloAgentOne
+              }
+              if ($name -eq 'Unassigned') { return '' }
+              return [string]$AgentId
+          }
+
           # Normalized ticket: @{ id; summary; description; companyId; status; assigneeId; assigneeIds; raw }.
           function Get-PsaTicket {
               param([string]$Id)
@@ -560,8 +578,8 @@ definition:
                   }
                   'halopsa' {
                       $t = Invoke-Psa GET "/Tickets/$($Id)?includedetails=true"
-                      $a = Get-PsaProp $t 'agent_id'
-                      return @{ id = $Id; summary = [string](Get-PsaProp $t 'summary'); description = [string](Get-PsaProp $t 'details'); companyId = [string](Get-PsaProp $t 'client_id'); status = [string](Get-PsaProp $t 'status_id'); assigneeId = $(if (Test-PsaBlank $a) { '' } else { [string]$a }); assigneeIds = @(); raw = $t }
+                      $a = Get-PsaHaloAssignee (Get-PsaProp $t 'agent_id') (Get-PsaProp $t 'agent_name')
+                      return @{ id = $Id; summary = [string](Get-PsaProp $t 'summary'); description = [string](Get-PsaProp $t 'details'); companyId = [string](Get-PsaProp $t 'client_id'); status = [string](Get-PsaProp $t 'status_id'); assigneeId = $a; assigneeIds = @(); raw = $t }
                   }
                   'kaseyabms' {
                       $t = Get-PsaProp (Invoke-Psa GET "/servicedesk/tickets/$Id") 'Result'

@@ -4,9 +4,15 @@ When a ticket is fixed, the fix becomes a clean, general knowledge base article 
 
 ## See it in action
 
-| What the run was given | The preview result |
-|---|---|
-| ![Run input: a completed demo Autotask ticket number, with psa set to autotask and confirm set to false](media/01-run-request.png) | ![Preview result: a general draft article about a printer printing blank pages after a toner change, with no names in it, and nothing saved](media/02-run-result.png) |
+**1. AutomationAI reads how the ticket was fixed.**
+
+![The workflow in the AutomationAI designer: Read the resolution, Draft the article, then Save the draft for review](media/01-designer.png)
+
+**2. Your team gets a draft to review.**
+
+![The saved draft: Printer prints blank pages after a toner cartridge change, with a review banner, symptoms, the cause and eight numbered steps](media/02-draft-article.png)
+
+This was a live run on a completed Autotask sandbox ticket. For the demo, the draft was saved in a demo client company instead of our own.
 
 ## What happens
 
@@ -15,14 +21,14 @@ When a ticket closes, ServiceAI (or your PSA) starts the workflow with the ticke
 - **It reads how the ticket was fixed:** the resolution, or the technicians' notes when there's no resolution.
 - **It takes out anything private** before the AI sees it: client and people's names, email addresses and domains, phone numbers, IP addresses, server paths, passwords, PINs and product keys.
 - **AI drafts a general article:** what it applies to, the symptoms, the cause and numbered steps to fix it. It writes only what the notes support, and it skips one-off fixes that aren't worth an article.
-- **The draft is saved in your own CloudRadial company,** marked "Draft for review" and dated far in the future, so clients don't see it. An internal note on the ticket names the draft.
+- **The draft is saved in your own CloudRadial company,** marked "Draft for review", so your clients don't see it. An internal note on the ticket names the draft.
 
 A technician reads the draft, moves it to the right company, sets a real publish date and removes the draft banner.
 
 ## What it protects
 
 - **Private details never reach the AI,** and the draft is cleaned again after the AI writes it, in case a detail came back.
-- **Drafts stay out of clients' sight.** They're saved under your own company, never a client's and never MSP-wide.
+- **Drafts stay out of clients' sight.** They're saved under your own company, never a client's and never MSP-wide. Anyone who can sign in to your own company's portal can read them.
 - **Preview first.** A preview run shows the draft and saves nothing.
 - **One draft per ticket.** A rerun for the same ticket doesn't make a second draft.
 - **Nothing is posted to the client.**
@@ -31,7 +37,7 @@ A technician reads the draft, moves it to the right company, sets a real publish
 
 ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk, and your CloudRadial portal's knowledge base.
 
-- **Not yet run against a real ticket.** Check with a client login that a saved draft really is hidden before you rely on it.
+- **Use your own company's number, never a client's.** The far-future date doesn't hide a draft: in our test, an ordinary user in the company it was saved to could open it.
 - **Cleaning out private details is a safety net, not a guarantee.** Read every draft before publishing it.
 
 ## What you need
@@ -49,7 +55,7 @@ ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk, and your Clo
 5. Preview a closed ticket from **Test**, then save one draft and check it in your company's knowledge base.
 6. Start it when a ticket closes: add a ServiceAI Action that calls the webhook with the ticket number, or call it from your PSA. The technical details show the body to send.
 
-**Test it.** Open the portal as a client user and check the saved draft isn't visible.
+**Test it.** Open the portal as a user at one of your clients and check the saved draft isn't visible.
 
 ## Need more detail?
 
@@ -108,10 +114,10 @@ Three steps. Only step 2 uses AI, and it can't call any tools.
 
 ### How a draft stays out of clients' sight
 
-CloudRadial has no draft state for articles: an article is live once it's created. So a draft is kept hidden two ways:
+CloudRadial has no draft state for articles: an article is live once it's created. What keeps a draft from clients is where it's saved:
 
 - **It's saved under your own CloudRadial company** (the `KbDraft-CompanyId` secret), never the client's company. Company `0` is refused, because MSP-wide articles there are shown to every client.
-- **Its publish date is 2099-12-31**, so it isn't shown until someone sets a real date.
+- **Its publish date, 2099-12-31, doesn't hide it.** On 2026-12-23 an ordinary user in the company it was saved to saw the draft in the Knowledge Base and opened it. The date only marks it as unpublished for reviewers. The banner inside the draft and the ticket note say otherwise; that wording is still to be corrected.
 
 To publish one, review it, move it to the right company (or MSP-wide), set the publish date, and remove the banner and `[Draft]` from the title.
 
@@ -188,7 +194,7 @@ It accepts a flat JSON body, the CloudRadial `{Ticket: {...}, Company: {...}}` s
    - The run's `draft` reads as a general article.
 3. **Save it.** Run again with `"confirm": true`. Then:
    - Expect one article in your `KbDraft-CompanyId` company, titled `[Draft] ...` and dated 2099-12-31, and one internal note on the ticket.
-   - **Open the portal as a client user** and confirm the draft isn't visible.
+   - **Open the portal as a user at a client company** and confirm the draft isn't visible.
 4. **Rerun.** Run once more. Expect "already made" and nothing saved.
 5. **Wire the trigger.** Enable the webhook in **Properties**. AutomationAI issues the URL and secret, and the caller sends the secret in the `X-Crauto-Webhook-Secret` header. Call it when a ticket is closed:
    - from your PSA's ticket-closed callback, or
@@ -198,7 +204,7 @@ It accepts a flat JSON body, the CloudRadial `{Ticket: {...}, Company: {...}}` s
 
 ### Not yet proven live
 
-**Previewed on an Autotask sandbox (2026-12-18):** reading a completed ticket, taking the fix from the Autotask resolution field, reading the ticket's contact, taking out the contact's name, and the AI draft. Only a preview ran, so saving the draft in CloudRadial and the ticket note are still unproven on Autotask.
+**Previewed on an Autotask sandbox (2026-12-18):** reading a completed ticket, taking the fix from the Autotask resolution field, reading the ticket's contact, taking out the contact's name, and the AI draft. **Run live there on 2026-12-23:** saving the draft in CloudRadial and the ticket note.
 
 - **Already proven by the shared library:** reading the ticket and notes, and the internal note.
 - **Not yet proven live:**

@@ -4,9 +4,15 @@ When one of your VIP clients opens a ticket, their account manager gets a short 
 
 ## See it in action
 
-| What the run was given | The preview result |
-|---|---|
-| ![Run input: a demo Autotask ticket id, the demo company on a one-entry VIP list, and preview set to true](media/01-run-request.png) | ![Preview result: the company matched the VIP list, with the alert email it would send to a demo account manager, and nothing sent](media/02-run-result.png) |
+**1. AutomationAI spots a ticket from a VIP client.**
+
+![The workflow in the AutomationAI designer: Check the VIP list, Build the alert, then Email the account manager and note the ticket](media/01-designer.png)
+
+**2. The account manager gets an email straight away.**
+
+![The alert email for a VIP ticket, naming the client, the ticket, its priority and what it is about](media/02-alert-email.png)
+
+This was a live run on an Autotask sandbox with a demo client. It also left an internal note on the ticket, and a second run on an alerted ticket sent nothing.
 
 ## What happens
 
@@ -30,7 +36,7 @@ ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk.
 
 - **Kaseya BMS:** you need to give it the link format for your tickets, so the email can link to them.
 - **ConnectWise PSA, Autotask, HaloPSA and Syncro:** the built-in ticket links haven't been tested live yet. If a link is wrong, set your own link format.
-- **Autotask and HaloPSA:** checking for an earlier alert note hasn't been tested live yet.
+- **HaloPSA:** checking for an earlier alert note hasn't been tested live yet.
 
 ## What you need
 
@@ -205,7 +211,7 @@ The triage AI decides when to call the Action, so it may call it for a company t
 
 ### Not yet proven live
 
-**Proven on an Autotask sandbox (2026-12-18):** reading the ticket, matching the company id against the `vip_list` input, building the alert with an Autotask ticket link, sending it through Postmark and writing the internal note. A preview first, then one real run. A second alert for the same ticket, which the note check should stop, hasn't been tried on Autotask. Autotask ticket numbers such as `T20261218.0012` are refused: pass the ticket's internal id.
+**Proven on an Autotask sandbox (2026-12-18):** reading the ticket, matching the company id against the `vip_list` input, building the alert with an Autotask ticket link, sending it through Postmark and writing the internal note. A preview first, then one real run. On 2026-12-23, a second run on an already alerted ticket sent nothing. Autotask ticket numbers such as `T20261218.0012` are refused: pass the ticket's internal id.
 
-- The ticket notes read (`Get-PsaTicketNotes` in `_shared/psa.ps1`) for Autotask and HaloPSA, and the built-in ticket links for ConnectWise, Autotask, HaloPSA and Syncro. Each one is marked `Unverified` in the shared source. Set the `PSA-TicketUrlTemplate` secret if the link is wrong.
+- The ticket notes read (`Get-PsaTicketNotes` in `_shared/psa.ps1`) for HaloPSA, and the built-in ticket links for ConnectWise, Autotask, HaloPSA and Syncro. Each one is marked `Unverified` in the shared source. Set the `PSA-TicketUrlTemplate` secret if the link is wrong.
 - The ServiceAI Triage body: the Action's `{{variable}}` placeholders are filled by the triage AI. Check the first call in **Action Runs**.

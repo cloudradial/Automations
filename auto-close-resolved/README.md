@@ -4,11 +4,15 @@ Tickets that sit in Resolved for a few days are closed for you, after the client
 
 ## See it in action
 
-| What the run was given | What it did |
-|---|---|
-| ![Run input: a preview for one demo client in HaloPSA, for tickets untouched for 1 day](media/01-run-request.png) | ![Result: three tickets checked, one would close after a final notice, and two are left open because the client replied](media/02-run-result.png) |
+**1. AutomationAI finds tickets the client has gone quiet on.**
 
-This was a live preview in a HaloPSA sandbox with demo data. Three demo tickets were waiting to close: one had gone quiet, so it would get a final notice and close, and two were left open because the client had written back. This sandbox calls its "waiting to close" status "Closed"; yours may be Resolved.
+![The workflow in the AutomationAI designer: Find resolved tickets past threshold, Send final notice, then Close with internal note](media/01-designer.png)
+
+**2. Your client gets a final notice, and the ticket closes.**
+
+![An Autotask ticket, now Complete: a public note telling the client it is being closed, then an internal note saying why](media/02-ticket-notes.png)
+
+This was a live run on an Autotask sandbox with a demo ticket. The sandbox has no Resolved status, so it watched Waiting Customer instead, with the wait set to 1 day. Other notes and staff names are hidden in the picture.
 
 ## What happens
 
@@ -188,13 +192,17 @@ HaloPSA sandbox, 2026-12-23, one demo client:
 - **A refused close.** Halo answered "There are To-do items that haven't been completed", so the ticket stayed where it was, the run reported `incomplete`, and a second internal note gave the reason. A run straight afterwards sent nothing more.
 - **The two 1.0.2 fixes.** Status number 21 found the same tickets as its name, and naming Halo's own closed status stopped the run before anything was written.
 
+Autotask sandbox, 2026-12-23, one demo ticket in Waiting Customer (the sandbox has no Resolved status):
+
+- **The whole close.** A preview, then a real run: the public final notice, the internal note, and the ticket set to Complete.
+
 ## Not yet proven live
 
 The list calls and some note fields aren't in the build kit's PSA reference yet. Each has an `Unverified` comment in `_shared/psa-tickets.ps1` (`Find-PsaTickets`) or `_shared/psa.ps1` (`Get-PsaTicketNotes`, `Close-PsaTicket`). Check them on the first preview run in each PSA:
 
 - **Default status names** are common defaults, not read from your PSA. In Autotask, HaloPSA and Kaseya BMS a wrong name stops the run with a list of the statuses that do exist; in the others the run just finds nothing.
 - **ConnectWise:** the `lastUpdated` conditions; a note with a contact and no member counts as the client's.
-- **Autotask:** `Resolved` isn't an out-of-box status; the `TicketNotes` query and `createdByContactID` as the client marker; `lastActivityDate` as the update date.
+- **Autotask:** `Resolved` isn't an out-of-box status. The run above didn't include a client reply, so still to prove: the `TicketNotes` query and `createdByContactID` as the client marker; `lastActivityDate` as the update date.
 - **HaloPSA:** the `status_id` list filter, `GET /api/Status`, `GET /api/Actions?ticket_id=`, and how a client's reply is told apart: `who_type` 2, or a blank `who_type` with no agent id. These worked in the 2026-12-23 run. **Still to prove:** a close that Halo accepts, the retry after a refused close, and that Halo emails the final notice (it was saved as a note the client can see, using outcome 7 unless `Halo-PublicNoteOutcomeId` is set). Halo has no date filter here, so dates are checked after listing.
 - **Kaseya BMS:** the notes API doesn't say who wrote a note, so a client reply after resolution restarts the clock instead of stopping the close. Most setups reopen a ticket when the client replies, which takes it out of Resolved.
 - **Syncro:** a visible comment with no `user_id` counts as the client's.

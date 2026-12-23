@@ -4,11 +4,15 @@ Every week, each client gets a short Signal desktop notice: how many tickets you
 
 ## See it in action
 
-![A run counts a demo client's ConnectWise tickets for the week and sends the summary as a Signal](media/demo.gif)
+**1. AutomationAI counts the client's week.**
 
-| The run result |
-|---|
-| ![Run result: 0 resolved, 1 new, 1 still open, 0 waiting, Signal sent](media/01-run-result.png) |
+![The workflow in the AutomationAI designer, with one step: Send the weekly ticket summary](media/01-designer.png)
+
+**2. Your client gets a short notice.**
+
+![The Signal notice, Your week with IT: 1 ticket resolved, 7 new requests, 6 still open and 1 waiting on a reply](media/02-client-signal.png)
+
+This was a live run for a demo client on a ConnectWise sandbox. The picture is the portal's own preview of the notice, with the company name replaced by Your MSP.
 
 ## What your clients see
 

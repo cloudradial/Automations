@@ -2,6 +2,24 @@
 
 Turn 30, 60 or 90 days of PSA tickets into a branded value review for a client, with Planner cards for the endpoints that need attention and a QBR prep card your account manager can work from.
 
+## See it in action
+
+**1. Pick the client's review period on the portal form.**
+
+![The Client Value Review portal form for a demo client, with the Review Timeframe list open: 30, 60 or 90 days](media/01-request-form.png)
+
+**2. AutomationAI builds the review.**
+
+![The Client Value Review workflow in the AutomationAI designer: Build Review Data, Lookup CloudRadial Company, Endpoint lifecycle cards, Add to QBR prep card, Finalize Review Outputs, then Post to Report Archive](media/02-designer.png)
+
+**3. The finished review is in the client's Report Archives.**
+
+![The top of the finished review: 5 requests opened, 0 resolved and 5 still open for the demo client, under a banner with your logo and tagline](media/03-report.png)
+
+![The endpoint section of the review: 7 of 7 computers need a decision, with 1 to replace, 4 to plan for, 1 needing data and 1 for human review](media/04-report-endpoints.png)
+
+This was a live run from the portal form, on a demo client in a ConnectWise sandbox. The timeframe was left blank, so it covered the last 12 months. The logo and tagline in the pictures are placeholders, and the workflow's steps are arranged in rows so they fit.
+
 ## What your clients see in the portal
 
 Nothing until you share it. The review is posted to the client's **Report Archives**, which only your team can see. When you're ready, walk the client through it in the QBR or share it from there.
@@ -107,3 +125,5 @@ From the form: the ticket's company and `reviewTimeframe` (`30 Days`, `60 Days` 
 ## Tested
 
 Run on a demo client with 117 endpoints in the test tenant: Report Archive posted, 3 lifecycle cards (Replace 20, Plan replacement 27, Human review 2) and the QBR prep card created.
+
+Run again from the portal form on 2026-12-23, for a demo client in a ConnectWise sandbox with 5 tickets and 7 endpoints. It used tenant version 0.0.14, the version this release was exported from. The review was posted to Report Archives, 4 lifecycle cards and the QBR prep card were updated, and no email was sent. The demo client had no agreements, invoices or logged time, so the value and hours figures were not proven by this run.

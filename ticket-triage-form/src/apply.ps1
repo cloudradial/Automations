@@ -23,7 +23,7 @@ $hit = $pairs | Where-Object { $_.type -ieq $wantT -and ([string]$_.subType -ieq
 if (-not $hit) { $hit = $pairs | Where-Object { $_.type -ieq $wantT } | Select-Object -First 1 }
 $ops = @(@{ op = 'replace'; path = 'board'; value = @{ id = [int](P $rd 'boardId') } })
 if ([int](P $rd 'priorityId') -gt 0) { $ops += @{ op = 'replace'; path = 'priority'; value = @{ id = [int](P $rd 'priorityId') } } }
-if (-not [bool](P $rd 'statusOnBoard') -and [int](P $rd 'defaultStatusId') -gt 0) { $ops += @{ op = 'replace'; path = 'status'; value = @{ id = [int](P $rd 'defaultStatusId') } } }
+if ([int](P $rd 'newStatusId') -gt 0) { $ops += @{ op = 'replace'; path = 'status'; value = @{ id = [int](P $rd 'newStatusId') } } }
 if (-not [bool](P $rd 'aiType')) { $hit = $null; $why = '' }
 if ($hit) { $ops += @{ op = 'replace'; path = 'type'; value = @{ id = [int]$hit.typeId } }; if ([int]$hit.subTypeId -gt 0) { $ops += @{ op = 'replace'; path = 'subType'; value = @{ id = [int]$hit.subTypeId } } } }
 $typeText = if ($hit) { "$($hit.type)$(if ($hit.subType) { " > $($hit.subType)" })" } elseif (-not [bool](P $rd 'aiType')) { 'left as is (AI type selection is off in the settings)' } else { 'not set (the AI choice did not match this board)' }

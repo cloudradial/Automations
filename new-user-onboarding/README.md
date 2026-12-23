@@ -4,11 +4,24 @@ Your clients ask for a new starter in the portal, and AutomationAI takes it from
 
 ## See it in action
 
-| What the run was given | What it did |
-|---|---|
-| ![Run input: a new starter's name, role, start date, manager and groups, with confirm off](media/01-run-request.png) | ![Result: a plan listing the account, manager, groups, portal user, ticket note and first sign-in email, with nothing created](media/02-run-result.png) |
+**1. Your client fills in the Add a New User form in the portal.**
 
-This was a live preview of the simpler no-AI version, against a Microsoft 365 test tenant and a demo client. Nothing was created and the ticket wasn't touched. Email domains and the tenant id in the images are masked.
+![The Add a New User portal form, filled in for Sam Starter, an Account Executive in Sales starting January 11, 2027. Its four pages are New User Details, Account Access Information, Account Details and Equipment Details](media/01-request-form.png)
+
+**2. AutomationAI works through the request, one stage at a time.**
+
+![The New User Onboarding workflow in the AutomationAI designer: Read the request, Intake, Procurement, Access plan, Provision, Send first sign-in, Portal and training, Verify, then Note the ticket](media/02-designer.png)
+
+**3. Your team sees the plan before anything changes.** For this starter, a preview of the simpler no-AI version said it would:
+
+- Create the Microsoft 365 account, with a password change forced at first sign-in
+- Set the manager and add the Sales and CRM Users groups
+- Create the portal user
+- Add an internal note to the ticket
+- Email the sign-in name and temporary password to the manager
+- Leave the laptop for your team to quote. It doesn't order equipment.
+
+That preview ran against a Microsoft 365 test tenant and a demo client, with the same starter's details entered by hand. The form in the picture wasn't submitted, nothing was created and no ticket was touched. The designer picture is the current release, with its steps arranged in rows so they fit.
 
 ## What your clients see in the portal
 

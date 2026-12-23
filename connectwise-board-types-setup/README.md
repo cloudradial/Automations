@@ -2,6 +2,22 @@
 
 Give a ConnectWise service board a clean, standard list of ticket Types and Subtypes in one run, so your team and [Ticket Triage from Portal Forms](../ticket-triage-form/) categorize tickets the same way.
 
+## See it in action
+
+**1. Run the workflow with your board's name.**
+
+![The ConnectWise Board Types Setup workflow in the AutomationAI designer, with one step: Set up board types and subtypes](media/01-designer.png)
+
+**2. The standard Types are on the board in ConnectWise.**
+
+![The board's Types list in ConnectWise, including Account & Access, Email, General, Hardware, Network, Phone, Printer, Security, Software and User Management](media/02-board-types.png)
+
+**3. So are the Subtypes, each linked to its Type.**
+
+![The first part of the board's Subtypes list in ConnectWise, including Computer or Laptop, Internet Down, Locked Out, MFA, Not Printing, Outlook and Password Reset](media/03-board-subtypes.png)
+
+These pictures are from a ConnectWise sandbox. The board had been set up before, so this run found all 35 pairs in place and changed nothing. The other Types and Subtypes in the lists were the board's own, and they're left alone.
+
 ## What your clients see in the portal
 
 Nothing. This is a one-time setup tool for your team.
@@ -87,3 +103,5 @@ ConnectWise's automation host can redirect writes to plain http. The step calls 
 ## Tested
 
 Run against a demo board in the test tenant: 35 pairs created and linked.
+
+Version 1.0.0 ran again on 2026-12-23 on a ConnectWise sandbox board that already had the standard list: 35 pairs found, 0 changes, no errors.

@@ -2,6 +2,14 @@
 
 When one of your clients' users reports a suspicious email, your team gets a ticket that already shows who really sent it, where its links go, what is attached and how risky it looks.
 
+## See it in action
+
+| The evidence your team gets | The ticket it opens |
+|---|---|
+| ![Findings for a test email: judged malicious, with sender checks passed, a link that shows one site but goes to an IP address, and the link written so nobody can click it](media/01-findings.png) | ![Result on HaloPSA: a high priority ticket opened with the findings as an internal note, the AI's reasons, and a clean-up script drafted but not run](media/02-ticket-opened.png) |
+
+A harmless test email was used. Names and addresses are replaced in the pictures.
+
 ## What your clients see in the portal
 
 **A "Report a suspicious email" form.** The user gives the email's subject and sender (or its message ID if they have it) and submits.
@@ -15,7 +23,8 @@ It can also start from a help desk ticket through ServiceAI.
 - **Nothing is ever deleted.** The workflow never purges, deletes or moves an email. Clean-up is a draft a technician runs.
 - **The email's text stays out of the ticket.** Only the facts are copied. Attachments are listed by name and type, never opened.
 - **One client's email never lands in another client's ticket.** Each run checks the report came from that client's own Microsoft 365.
-- **A person decides close calls.** If the AI and the built-in rules strongly disagree, the email is marked suspicious for your team to check.- **No duplicates.** Running it again for the same email adds nothing twice.
+- **A person decides close calls.** If the AI and the built-in rules strongly disagree, the email is marked suspicious for your team to check.
+- **Repeat runs are caught when the title is unchanged.** Running it again for the same email reuses its open ticket from the last 3 days. If someone, or a tool like ServiceAI, has renamed that ticket, version 1.0.0 opens a second one.
 
 ## Works with
 
@@ -93,6 +102,8 @@ Four steps. Only step 3 uses AI, and it can't call any tools.
    - **Malicious:** the internal note also carries a **draft** Security & Compliance search-and-purge (`New-ComplianceSearch` for the sender, subject and arrival dates, then `New-ComplianceSearchAction -Purge -PurgeType SoftDelete`) for a technician to review and run. **This workflow never purges, deletes or moves any email.**
 
 **Retry-safe.** The findings note ends with a marker made from the reported email (a short code from its Internet Message-ID, never a name or address), so a ServiceAI Action Runs **Retry** adds nothing twice. Without a `ticket_id`, a confirm run first looks for an open ticket for the company from the last 3 days, titled `Phishing report`, that already holds this report's marker, and reuses it instead of opening a second ticket. If that lookup fails, the run says so in `warnings` and opens the ticket anyway, because a missing phishing ticket is worse than a duplicate.
+
+**Known limit in 1.0.0:** the lookup searches for the words `Phishing report`, so a ticket that was renamed isn't found and a second ticket is opened. ServiceAI can rename new tickets within a minute or two. Sending a `ticket_id` avoids this.
 
 `confirm` defaults to `false`: the run returns the verdict, the full note and what it would do (`status: pending_confirmation`) and writes nothing to the PSA. Send `confirm: true` to write. Portal forms and ServiceAI Triage Actions send `"confirm": "true"` in their body, because nobody is there to rerun them.
 
@@ -202,3 +213,13 @@ The draft purge runs outside this workflow. The technician who runs it needs the
 4. **Wire the trigger.** Enable the webhook in **Properties** (AutomationAI issues the URL and secret), redeploy, and point the portal form's Webhook activity or the ServiceAI Action at it.
 
 > Webhook secrets are stripped from this export, so the portal issues a new URL and secret on import. The step logic lives in `src/`: edit `parse.ps1`, `enrich.ps1`, `ticket.ps1` or the `classify.*.txt` prompts, run `node src/build.js`, then `pwsh -NoProfile -File src/test.ps1` (strict mode, mocked Graph and PSAs). Never edit the `.yml` by hand.
+
+## Tested live
+
+HaloPSA sandbox, 1.0.0, one demo client and one harmless test email in a real Microsoft 365 mailbox (2026-12-23):
+
+- **Preview:** it found the email by sender and subject, judged it malicious (98% confidence) and wrote nothing.
+- **Real run:** it opened a high priority ticket and added the findings as one internal note, with the draft purge. The purge wasn't run.
+- **Same report again:** it opened a second ticket, because ServiceAI had renamed the first one. See **Known limit in 1.0.0** above.
+
+Not tested live: the portal form and ServiceAI triggers, the tenant check (`company_tenant_id` wasn't sent), an existing `ticket_id`, attachments, and the other PSAs.

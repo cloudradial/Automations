@@ -2,6 +2,14 @@
 
 Your clients ask for a new starter in the portal, and AutomationAI takes it from request to ready for day one: account, access, quotes for equipment, portal login and training, with a note on the ticket that says what is done and what still needs your team.
 
+## See it in action
+
+| What the run was given | What it did |
+|---|---|
+| ![Run input: a new starter's name, role, start date, manager and groups, with confirm off](media/01-run-request.png) | ![Result: a plan listing the account, manager, groups, portal user, ticket note and first sign-in email, with nothing created](media/02-run-result.png) |
+
+This was a live preview of the simpler no-AI version, against a Microsoft 365 test tenant and a demo client. Nothing was created and the ticket wasn't touched. Email domains and the tenant id in the images are masked.
+
 ## What your clients see in the portal
 
 **They fill in the Add a New User form.** Name, start date, role, which coworker the new person should match, and any equipment or software they need.
@@ -265,7 +273,7 @@ A submitted Add a New User form becomes a Microsoft 365 account with its licence
 
 `new-user-onboarding-direct.yml` is a PowerShell-only workflow (no Agent nodes, no AI). Use it when you want predictable account creation from the form. Use the agent workflow above when you want access mirrored from a similar user, quotes raised and the result verified.
 
-> **Untested in a live tenant.** Every node has been run against mocked Microsoft Graph, CloudRadial and PSA responses, but not against real ones. Keep `confirm` false until one preview and one live run have been checked end to end.
+> **Only the preview is proven live.** On 2026-12-22 a preview ran against a real Microsoft 365 test tenant and CloudRadial portal. It matched the manager, two groups and the portal company, returned `pending_confirmation` with a plan, and changed nothing. A request for a different tenant was rejected. Creating the account, assigning a licence, the portal user, the emails and the ticket note have only run against mocked responses. Keep `confirm` false until one live run has been checked end to end.
 
 ### How it works
 

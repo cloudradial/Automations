@@ -244,6 +244,8 @@ Check 'live: summary carries the marker' (@($tb | Where-Object { $_.summary -lik
 Check 'live: company from PSA-CompanyId' (@($tb | Where-Object { $_.company.id -eq 250 }).Count -eq 3 -and @(Get-Calls GET '*/company/companies*').Count -eq 0) ''
 $adminT = @($tb | Where-Object { $_.summary -match 'admin\.ceo' })[0]; $aliceT = @($tb | Where-Object { $_.summary -match 'alice' })[0]
 Check 'live: admin ticket critical, others high' ($adminT.priority.id -eq 1 -and $aliceT.priority.id -eq 2) "$($adminT.priority.id) $($aliceT.priority.id)"
+Check 'live: ticket description does not claim the sign-out or password change worked, and points to the note' ($tb.Count -and -not @($tb | Where-Object { $_.initialDescription -match 'was signed out|and asked to set' -or $_.initialDescription -notmatch 'tries to sign the user out of all sessions' -or $_.initialDescription -notmatch 'internal note says what worked' }).Count) ([string]$tb[0].initialDescription)
+Check 'live: ticket description keeps the words that find a renamed ticket' (-not @($tb | Where-Object { $_.initialDescription -notmatch 'Microsoft Entra ID Protection flagged .+ \(\S+@\S+\) as' -or $_.initialDescription -notmatch 'This ticket was opened automatically' }).Count) ([string]$tb[0].initialDescription)
 Check 'live: ticket description has no risk detail' (-not (@($tb | Where-Object { $_.initialDescription -match '203\.0\.113|198\.51\.100|Lagos|unfamiliar|leaked' }).Count)) ''
 $notes = @(Get-Calls POST 'https://cw.example-msp.test/*/service/tickets/*/notes')
 $aliceNote = @($notes | Where-Object { $_.Uri -like "*/tickets/$((Get-Resp $o 'alice@contoso.com').ticket_id)/notes" })

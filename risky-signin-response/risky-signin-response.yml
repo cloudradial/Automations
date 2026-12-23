@@ -4004,7 +4004,9 @@ definition:
                 # ---- 2. Ticket ----
                 $done = @()
                 $summary = "$(Get-RsMarker $upn): Microsoft flagged $($r.risk_level) risk"
-                $desc = "Microsoft Entra ID Protection flagged $name ($upn) as $($r.risk_level) risk. This ticket was opened automatically. The user was signed out of all sessions and asked to set a new password at next sign-in where Microsoft 365 allows it. The risk details are in an internal note. Please review the activity with the user and decide whether the account should be blocked."
+                # Written before the sign-out and password change are tried, so it can't say they worked. Find-RsRenamedTicket
+                # looks for the "flagged" and "opened automatically" words, so don't change those.
+                $desc = "Microsoft Entra ID Protection flagged $name ($upn) as $($r.risk_level) risk. This ticket was opened automatically. The automation tries to sign the user out of all sessions and, where Microsoft 365 allows it, to require a new password at next sign-in. An internal note says what worked and holds the risk details. Please review the activity with the user and decide whether the account should be blocked."
                 if ($isAdmin) { $desc += ' This account holds an admin role, so the ticket was requested as critical.' }
                 try {
                     $nt = New-RsTicket -CompanyId $psaCompany -Summary $summary -Description $desc -Priority $prio

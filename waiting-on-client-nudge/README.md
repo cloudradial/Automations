@@ -2,6 +2,12 @@
 
 Tickets waiting on a client reply get a polite reminder on day 2 and day 4, then close with a notice on day 7. Stalled tickets stop piling up, and nobody on your team has to chase them by hand.
 
+## See it in action
+
+| The preview | The real run |
+|---|---|
+| ![Preview on HaloPSA: one demo ticket would get its first reminder, one would get the closing notice and close, and one is skipped because the client had replied](media/01-preview.png) | ![Real run on HaloPSA: the demo ticket that waited 8 days is closed, the closing notice is not sent a second time, and the ticket with a client reply is left alone](media/02-run-result.png) |
+
 ## What happens
 
 **Once a day, in the background.** The automation looks at every ticket in your "waiting on client" status and works out how long each one has been waiting.
@@ -25,6 +31,7 @@ Tickets waiting on a client reply get a polite reminder on day 2 and day 4, then
 ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk.
 
 - **Kaseya BMS:** you need to tell it which status to close tickets to. Kaseya BMS doesn't record who wrote a note, so a client reply restarts the wait instead of being flagged.
+- **HaloPSA:** it won't close a ticket that has unfinished To-do items. The client still gets the closing notice, the run reports the problem, and the next run after the items are ticked closes the ticket without sending the notice again.
 - **All PSAs:** some of the PSA connections haven't been proven in a live run yet, so start with a preview run (step 4 below).
 
 ## What you need
@@ -176,11 +183,15 @@ pwsh -NoProfile -File test.ps1        # runs the shipped steps against the mock 
 
 ## Proven live
 
-HaloPSA sandbox, 1.0.2, preview runs for one demo client (2026-12-23). Nothing was written:
+HaloPSA sandbox, 1.0.2, preview and real runs for one demo client (2026-12-23):
 
 - **Status number and name.** Waiting status `4` and its name `With User` found the same ticket.
 - **A client's reply.** That ticket was skipped, with a warning, because the client had already replied.
 - **The closed status.** Waiting status `9`, HaloPSA's own closed status, stopped the run with a plain sentence.
+- **A reminder.** A ticket on day 3 got one public reminder and an internal note. The next run sent nothing more.
+- **A close that HaloPSA refused, then the retry.** A ticket on day 8 got its closing notice, but HaloPSA refused the close because of two unfinished To-do items. After they were ticked, the next run closed it (status 9, `Closed*`) and the client still had only one notice.
+
+The two tickets were new, so their earlier start dates were set with an internal note in the workflow's own marker format. The day counting itself was not left to run for a week, and email delivery was not checked because the demo contact uses a `.example` address.
 
 ## Not yet proven live
 
@@ -189,7 +200,7 @@ The list calls and some note fields aren't in the build kit's PSA reference yet.
 - **Default status names** are common defaults, not read from your PSA. In Autotask, HaloPSA and Kaseya BMS a wrong name stops the run with a list of the statuses that do exist; in the others the run just finds nothing.
 - **ConnectWise:** the `dateEntered` condition; a note with a contact and no member counts as the client's.
 - **Autotask:** the `TicketNotes` query and `createdByContactID` as the client marker; `lastActivityDate` as the update date.
-- **HaloPSA:** the `status_id` list filter, `GET /api/Status`, `GET /api/Actions?ticket_id=`, and how a client's reply is told apart: `who_type` 2, or a blank `who_type` with no agent id. These worked in the 2026-12-23 previews. **Still to prove:** sending a reminder, sending the closing notice and closing a ticket.
+- **HaloPSA:** the `status_id` list filter, `GET /api/Status`, `GET /api/Actions?ticket_id=`, and how a client's reply is told apart: `who_type` 2, or a blank `who_type` with no agent id. These worked in the 2026-12-23 runs, as did the reminder, the closing notice and the close.
 - **Kaseya BMS:** the notes API doesn't say who wrote a note, so a client reply restarts the wait instead of being flagged.
 - **Syncro:** a visible comment with no `user_id` counts as the client's.
 - **Zendesk:** `organization:<id>` in search (results are re-checked anyway).

@@ -1,6 +1,12 @@
 # Onboard a New Client from One Form
 
-Fill in one portal form with the client's name, email domain and primary contact. The client is created in your PSA and your portal, linked, set up in Datto RMM and given their portal packages, with an onboarding ticket and a report of everything that was done.
+Fill in one portal form with the client's name, email domain and primary contact. The client is created in your portal, linked to your PSA, set up in Datto RMM and given their portal packages, and the request ticket gets a report of everything that was done. With ConnectWise PSA, the client is created there too.
+
+## See it in action
+
+| What the run was given | The preview |
+|---|---|
+| ![Run input: HaloPSA, a demo client name, its email domain and its primary contact, with confirm set to false](media/01-run-request.png) | ![Preview: would create the CloudRadial company linked to the HaloPSA client, add the domain, create the Datto RMM site and add the company to the All group](media/02-run-result.png) |
 
 ## What your clients see in the portal
 
@@ -10,11 +16,11 @@ Your team submits the **Onboard a New Client** form. The request ticket gets a n
 
 ## What happens behind the scenes
 
-- **PSA:** finds the client or creates it, then opens the onboarding checklist ticket.
+- **PSA:** finds the client by its exact name. In ConnectWise PSA, a client that isn't there yet is created, with its primary contact. In the other PSAs, add the client first.
 - **Portal:** creates the company, links it to the PSA company, adds the email domain, and sets up the portal (primary contact, Onboarding and QBR report archive folders).
 - **Datto RMM:** creates the client's site, or reuses one with the same name, so new devices land in the right place.
 - **Company group:** adds the company to **All**, so it gets your standard packages, for example Sample Problem Reports and Sample Service Catalog.
-- **Microsoft 365:** previews the standard security groups and Conditional Access baseline for the client's tenant. It only reports; it changes nothing in Microsoft 365.
+- **Microsoft 365 (optional, off by default):** previews the standard security groups and Conditional Access baseline for the client's tenant. It only reports; it changes nothing in Microsoft 365.
 - **Safe to rerun.** Anything that already exists is reused, never duplicated.
 
 ## Works with
@@ -81,10 +87,10 @@ Start -> Read inputs -> Check CloudRadial and the PSA -> Microsoft 365 baseline 
       -> Hand off to portal setup -> Portal setup agent -> Create Datto RMM site -> Add to the All company group -> Report back on the request -> End
 ```
 
-1. **Read inputs** maps the form's Field IDs to the workflow inputs. From the form, `confirm` defaults to true; a manual run defaults to a preview.
+1. **Read inputs** maps the form's Field IDs to the workflow inputs. `confirm` defaults to true when it isn't sent, which is what the form relies on. The workflow's test input sets it to `false`, so keep that line for a preview.
 2. **Check CloudRadial and the PSA** finds or plans the PSA company, the CloudRadial company and the domain.
-3. **Microsoft 365 baseline preview** reads the tenant and reports the groups and Conditional Access policies it would apply. Read-only.
-4. **Create the company and open the ticket** creates and links the companies, adds the domain and opens the onboarding checklist ticket. It links the PSA company when the CloudRadial company has no PSA key yet.
+3. **Microsoft 365 baseline preview** is skipped unless the run input has `include_m365` set to `true`, which the form doesn't send. When on, it reads the tenant and reports the groups and Conditional Access policies it would apply. Read-only.
+4. **Create the company and open the ticket** creates and links the companies and adds the domain. Despite its name, this version doesn't open a separate checklist ticket: the form's own request ticket is the onboarding ticket. It links the PSA company when the CloudRadial company has no PSA key yet.
 5. **Hand off to portal setup** passes the agent only what it needs, or a skip reason.
 6. **Portal setup agent** (`new-client-portal-setup`) adds the primary contact as a portal user, makes sure the Onboarding and QBR report archive folders exist, and lists the day-one content. It works only on the new company and never deletes.
 7. **Create Datto RMM site** creates or reuses the site with the client's name.
@@ -113,3 +119,5 @@ The agent step runs the tenant agent with the slug `new-client-portal-setup`, wi
 ## Tested
 
 A live run in the test tenant created a demo client in ConnectWise and the portal, linked them, created the Datto RMM site and added the company to the All group.
+
+**HaloPSA sandbox, preview only (2026-12-23):** it found the demo client by its exact name, saw it wasn't in the portal yet, and listed what it would create: the CloudRadial company with its HaloPSA link, the email domain, the Datto RMM site and the All group membership. Nothing was created. A real run on HaloPSA is still to be done.

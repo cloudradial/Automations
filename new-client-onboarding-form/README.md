@@ -16,7 +16,7 @@ Your team submits the **Onboard a New Client** form. The request ticket gets a n
 
 ## What happens behind the scenes
 
-- **PSA:** finds the client by its exact name. In ConnectWise PSA, a client that isn't there yet is created, with its primary contact and a managed services agreement. In the other PSAs, add the client first.
+- **PSA:** finds the client by its exact name. In ConnectWise PSA, a client that isn't there yet is created, with its primary contact. In the other PSAs, add the client first.
 - **Portal:** creates the company, links it to the PSA company, adds the email domain, and sets up the portal (primary contact, Onboarding and QBR report archive folders).
 - **Datto RMM:** creates the client's site, or reuses one with the same name, so new devices land in the right place.
 - **Company group:** adds the company to **All**, so it gets your standard packages, for example Sample Problem Reports and Sample Service Catalog.
@@ -87,7 +87,7 @@ Start -> Read inputs -> Check CloudRadial and the PSA -> Microsoft 365 baseline 
       -> Hand off to portal setup -> Portal setup agent -> Create Datto RMM site -> Add to the All company group -> Report back on the request -> End
 ```
 
-1. **Read inputs** maps the form's Field IDs to the workflow inputs. From the form, `confirm` defaults to true; a manual run defaults to a preview.
+1. **Read inputs** maps the form's Field IDs to the workflow inputs. `confirm` defaults to true when it isn't sent, which is what the form relies on. The workflow's test input sets it to `false`, so keep that line for a preview.
 2. **Check CloudRadial and the PSA** finds or plans the PSA company, the CloudRadial company and the domain.
 3. **Microsoft 365 baseline preview** is skipped unless the run input has `include_m365` set to `true`, which the form doesn't send. When on, it reads the tenant and reports the groups and Conditional Access policies it would apply. Read-only.
 4. **Create the company and open the ticket** creates and links the companies and adds the domain. Despite its name, this version doesn't open a separate checklist ticket: the form's own request ticket is the onboarding ticket. It links the PSA company when the CloudRadial company has no PSA key yet.

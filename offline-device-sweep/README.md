@@ -4,11 +4,15 @@ Once a day, every managed device that Datto RMM hasn't seen for too long lands o
 
 ## See it in action
 
-| What the run was given | The ticket it opened |
-|---|---|
-| ![Run input: Autotask, the Client Portal queue, one Datto site mapped to a demo company, other test sites left out, preview off](media/01-run-request.png) | ![Result: one ticket opened, listing a desktop last seen 801 days ago with the advice to confirm it is retired and remove it from Datto RMM](media/02-run-result.png) |
+**1. AutomationAI finds the devices Datto RMM has not seen lately.**
 
-This was a live run on an Autotask sandbox with a demo client.
+![The workflow in the AutomationAI designer: Find offline devices, Wake offline desktops, then Open or update tickets](media/01-designer.png)
+
+**2. Your service desk gets one ticket per client.**
+
+![The HaloPSA ticket: one desktop last seen 802 days ago, with the advice to confirm it is retired and remove it from Datto RMM](media/02-halo-ticket.png)
+
+This was a live run on a HaloPSA sandbox with a demo client and a test Datto site. The wake-up step is optional and was off. An AI triage tool in the sandbox shortened the ticket title. Other notes and staff names are hidden in the picture.
 
 ## What happens
 

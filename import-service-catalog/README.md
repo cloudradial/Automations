@@ -4,11 +4,15 @@ Give it a list of service request forms and their questions, and it builds them 
 
 ## See it in action
 
-![A new Request Software Access form appears in the client's Request Service page and opens with its questions](media/demo.gif)
+**1. AutomationAI reads your list and creates the forms that are missing.**
 
-| The new form in the client's portal | The run result |
-|---|---|
-| ![The Request Software Access form, with a dropdown, a text box and a manager field](media/01-request-form.png) | ![Run result: 2 catalog items created, 1 skipped (already there), 0 errors](media/02-run-result.png) |
+![The workflow in the AutomationAI designer: Read catalog items, Find existing catalog items, Create catalog item, then Summarize](media/01-designer.png)
+
+**2. The new form is in the client's portal, ready to fill in.**
+
+![The Request Software Access form, with a dropdown for the app, a text box for the reason and a manager name field](media/02-new-form.png)
+
+This was a live run in a demo client's portal. It created two forms and skipped one that was already there.
 
 ## What happens
 

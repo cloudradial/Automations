@@ -4,11 +4,19 @@ When Zoom, Microsoft, Google, Slack or another service your clients rely on has 
 
 ## See it in action
 
-![A simulated Zoom outage posts a Service Status article in the client portal, then the all-clear marks it resolved](media/demo.gif)
+**1. AutomationAI checks the vendors' status pages.**
 
-| The alert in the client portal | The all-clear | The run result |
-|---|---|---|
-| ![Service Status: Zoom article in the client Knowledge Base: Zoom is reporting a problem](media/01-service-alert-article.png) | ![Service Status: Zoom (resolved) article: Zoom has fixed the problem](media/02-resolved-article.png) | ![Run result: 3 new incidents announced, with banner, article and Signal sent for the client company](media/03-run-result.png) |
+![The workflow in the AutomationAI designer, with one step: Check the status pages](media/01-designer.png)
+
+**2. Your client sees the outage in their portal.**
+
+![The Service Status: Zoom article: Zoom is reporting a problem, we're watching it and will update you when it's fixed](media/02-alert-article.png)
+
+**3. When it's fixed, the all-clear is posted.**
+
+![The Service Status: Zoom (resolved) article: Zoom has fixed the problem and everything should be working again](media/03-all-clear.png)
+
+These were live runs in a demo client's portal, with a simulated Zoom outage.
 
 ## What your clients see in the portal
 

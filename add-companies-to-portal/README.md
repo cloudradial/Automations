@@ -4,11 +4,15 @@ Give it a list of client companies and it adds them to CloudRadial for you. Comp
 
 ## See it in action
 
-![The run creates two new companies and skips one that already exists, and both new companies appear in the Clients list](media/demo.gif)
+**1. AutomationAI reads your list and creates the companies that are missing.**
 
-| The new companies in your Clients list | The run result |
-|---|---|
-| ![Clients list filtered to the demo companies, showing Harbor Point Dental and Summit Ridge Logistics with their territories](media/01-company-list.png) | ![Run result: 2 companies created, 1 skipped (already there), 0 errors](media/02-run-result.png) |
+![The workflow in the AutomationAI designer: Read companies, Find existing companies, Create company, then Summarize](media/01-designer.png)
+
+**2. The new companies are in your Clients list.**
+
+![Clients list filtered to the demo companies, showing the new Harbor Point Dental and Summit Ridge Logistics with their territories](media/02-new-companies.png)
+
+This was a live run with demo companies. It created Harbor Point Dental and Summit Ridge Logistics, and skipped one company that was already there.
 
 ## What happens
 

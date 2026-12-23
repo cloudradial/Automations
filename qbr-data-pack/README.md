@@ -4,11 +4,19 @@ Before a quarterly business review, one run gathers a client's key numbers and p
 
 ## See it in action
 
-![One run reads the client's devices, tickets, domains and certificates and posts a "QBR prep" card on their Planner board](media/demo.gif)
+**1. AutomationAI gathers the numbers and posts the card.**
 
-| The QBR prep card | Device tables on the card | The run result |
-|---|---|---|
-| ![QBR prep: Q4 2026 card on the client's Planner board, opening with plain-sentence numbers for the review](media/01-qbr-card.png) | ![The card's tables: devices by age, warranty and operating system support](media/02-qbr-card-tables.png) | ![Run result: the Planner card was created, with a note that Microsoft 365 licences were left out](media/03-run-result.png) |
+![The workflow in the AutomationAI designer: Read inputs, Read CloudRadial data, Read PSA ticket trends, Read Microsoft 365 licences, then Post QBR-prep card](media/01-designer.png)
+
+**2. The QBR prep card is on the client's Planner board.**
+
+![The QBR prep: Q4 2026 card, opening with plain-sentence numbers about the demo client: 7 managed devices, 1 that is 5 or more years old, 1 due for replacement](media/02-qbr-prep-card.png)
+
+**3. Further down, the card has the device tables.**
+
+![Tables on the card: physical devices by age, warranty and operating system support](media/03-device-tables.png)
+
+This was a live run for a demo client. Microsoft 365 licences were left out of this run.
 
 ## What happens
 

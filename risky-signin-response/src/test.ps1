@@ -440,12 +440,15 @@ $SCo = @{ 'PSA-CompanyId' = '250' }
 function Get-OpenAll { param($o) $h = @{}; foreach ($x in @($o.responses)) { if ($x.upn -ne 'existing@contoso.com') { $h[$x.upn] = [string]$x.ticket_id } }; return $h }
 function Get-PwCalls { param([string]$K) return @(Get-Calls PATCH "https://graph.microsoft.com/v1.0/users/$K" | Where-Object { $_.Body -match 'passwordProfile' }) }
 function Get-Revokes { param([string]$K = '*') return @(Get-Calls POST "*/users/$K/revokeSignInSessions") }
+function Get-MailText { $m = @(Get-Calls POST '*/sendMail' | ForEach-Object { ($_.Body | ConvertFrom-Json).message.body.content } | Where-Object { $_ -match "on Alice Example's account" }); return $(if ($m.Count -eq 1) { [string]$m[0] } else { "$($m.Count) emails about Alice" }) }
 $TAll = { param($o) $a = Get-Resp $o 'alice@contoso.com'; "$($a | ConvertTo-Json -Compress -Depth 5) || $($o.status) || $($o.message) || $(@($o.warnings) -join ' | ')" }
 
 # Failed revoke, then a rerun.
 Clear-Notes; $Mock.NextId = 9000
 $r = Invoke-Workflow $null $SCo @{ FailRevoke = $true }
 $TOpen = Get-OpenAll $r.out; $TT = $TOpen['alice@contoso.com']
+$MT = Get-MailText
+Check 'failed revoke: the manager email says the sign-out has not worked yet, and that a new password is needed' ($MT -match "haven't been able to sign them out of their devices yet" -and $MT -notmatch 'we signed them out' -and $MT -match 'As a precaution they will be asked to set a new password' -and $MT -notmatch 'Mock server error|500') $MT
 Check 'failed revoke: the note says the next run tries again' ((Get-MockNotes $TT)[0].text -match 'Signing the user out failed:' -and (Get-MockNotes $TT)[0].text -match 'The next run tries') (Get-MockNotes $TT)[0].text
 $r = Invoke-Workflow @{ preview = $true } $SCo @{ OpenAll = $TOpen }
 Check 'failed revoke, preview: says it would retry the sign-out only, changes nothing' ($r.out.status -eq 'pending_confirmation' -and $r.out.counts.would_retry -eq 3 -and (Get-Resp $r.out 'alice@contoso.com').outcome -eq 'would-retry' -and @((Get-Resp $r.out 'alice@contoso.com').planned).Count -eq 1 -and $r.out.message -match "would retry" -and @(Get-Writes).Count -eq 0) (& $TAll $r.out)
@@ -465,6 +468,8 @@ Check 'failed revoke, third run: finished, so nothing is repeated' ($r.out.statu
 Clear-Notes; $Mock.NextId = 9100
 $r = Invoke-Workflow $null $SCo @{ FailPassword = $true }
 $TOpen = Get-OpenAll $r.out; $TT = $TOpen['alice@contoso.com']
+$MT = Get-MailText
+Check 'failed password change: the manager email says signed out and does not mention a password' ($MT -match 'As a precaution we signed them out of their devices\. Our team' -and $MT -notmatch "password|haven't been able") $MT
 Check 'failed password change: first run reports the error' ($r.out.status -eq 'error' -and $r.out.counts.errors -eq 1 -and $r.out.message -match "Couldn't require a password change") (& $TAll $r.out)
 $r = Invoke-Workflow $null $SCo @{ OpenAll = $TOpen }
 Check 'failed password change, rerun: only the password change is retried, for alice only' ((Get-Resp $r.out 'alice@contoso.com').outcome -eq 'retried' -and @(Get-PwCalls '*').Count -eq 1 -and @(Get-PwCalls 'u1').Count -eq 1 -and @(Get-Revokes).Count -eq 0 -and @(Get-Calls POST $CwT).Count -eq 0) (& $TAll $r.out)
@@ -477,6 +482,8 @@ Check 'failed password change, third run: nothing is repeated' (@(Get-GraphWrite
 Clear-Notes; $Mock.NextId = 9200
 $r = Invoke-Workflow $null $SCo @{ FailRevoke = $true; FailPassword = $true }
 $TOpen = Get-OpenAll $r.out; $TT = $TOpen['alice@contoso.com']
+$MT = Get-MailText
+Check 'both fail: the manager email claims neither' ($MT -match "haven't been able to sign them out of their devices yet" -and $MT -notmatch 'we signed them out|password|As a precaution') $MT
 $r = Invoke-Workflow $null $SCo @{ OpenAll = $TOpen; FailPassword = $true }
 $TA = Get-Resp $r.out 'alice@contoso.com'
 Check 'both fail, rerun finishes the sign-out: still an error, and says both' ($r.out.status -eq 'error' -and $TA.outcome -eq 'error' -and $TA.revoked -eq 'done' -and $TA.password -eq 'failed' -and $r.out.message -match "alice@contoso\.com \(ticket $TT`: signed out of every session\)" -and $r.out.message -match "Problems with: alice@contoso\.com \(Retried on ticket $TT`: Couldn't require a password change") (& $TAll $r.out)
@@ -493,6 +500,8 @@ Check 'both fail, both finish on the rerun: nothing left on the third run' (@(Ge
 Clear-Notes; $Mock.NextId = 9300
 $r = Invoke-Workflow $null $SCo
 $TOpen = Get-OpenAll $r.out; $TT = $TOpen['alice@contoso.com']
+$MT = Get-MailText
+Check 'successful run: the manager email reads as before' ($MT -match 'As a precaution we signed them out of their devices and they will be asked to set a new password the next time they sign in\. Our team has opened a ticket') $MT
 $r = Invoke-Workflow $null $SCo @{ OpenAll = $TOpen }
 Check 'successful run, rerun: nobody signed out or changed, no ticket, note or email' ($r.out.status -eq 'success' -and $r.out.counts.already_open -eq 4 -and $r.out.counts.retried -eq 0 -and -not @(Get-Writes).Count -and $r.out.message -match "Already handled, so nothing was repeated: alice@contoso\.com \(ticket $TT\)") (& $TAll $r.out)
 

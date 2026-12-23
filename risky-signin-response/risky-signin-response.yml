@@ -4034,8 +4034,11 @@ definition:
                 elseif (-not $mailbox) { $r.manager_mail = 'skipped: no Notify-FromMailbox secret' }
                 else {
                     $mgrName = [string](Get-RsProp $mgr 'name'); if (-not $mgrName) { $mgrName = 'there' }
-                    $pw = if ($r.password -eq 'required') { ' and they will be asked to set a new password the next time they sign in' } else { '' }
-                    $body = "Hello $mgrName,`n`nMicrosoft flagged unusual sign-in activity on $name's account. As a precaution we signed them out of their devices$pw. Our team has opened a ticket and is looking into it.`n`nYou don't need to do anything. If $name mentions a sign-in they didn't make, or can't get back in, please let us know.`n`nThank you"
+                    # Say only what worked. The next run retries a failed sign-out, but sends no second email.
+                    $newPw = 'they will be asked to set a new password the next time they sign in'
+                    $did = $(if ($r.revoked -eq 'done') { "As a precaution we signed them out of their devices$(if ($r.password -eq 'required') { " and $newPw" })." }
+                        else { "$(if ($r.password -eq 'required') { "As a precaution $newPw. " })We haven't been able to sign them out of their devices yet, and our team is following up on that." })
+                    $body = "Hello $mgrName,`n`nMicrosoft flagged unusual sign-in activity on $name's account. $did Our team has opened a ticket and is looking into it.`n`nYou don't need to do anything. If $name mentions a sign-in they didn't make, or can't get back in, please let us know.`n`nThank you"
                     $msg = @{ message = @{ subject = "Security check on $name's account"; body = @{ contentType = 'Text'; content = $body }; toRecipients = @(@{ emailAddress = @{ address = $mgrMail } }) }; saveToSentItems = $false }
                     try { $null = Invoke-Graph -Method POST -Path "/v1.0/users/$([uri]::EscapeDataString($mailbox))/sendMail" -Body $msg -Permission 'Mail.Send'; $r.manager_mail = "sent to $mgrMail" }
                     catch { $r.manager_mail = 'failed'; Add-RsWarning "Couldn't email the manager of $($upn): $($_.Exception.Message)" }

@@ -4,9 +4,15 @@ Once a week, your service manager gets one email listing every open ticket that 
 
 ## See it in action
 
-| What the run was given | The result |
-|---|---|
-| ![Run input: one demo client, the report address, and short default SLA hours so the demo tickets count as late](media/01-run-request.png) | ![Result: 6 of 7 open demo tickets breached, the report emailed, with the counts and the ticket list](media/02-run-result.png) |
+**1. AutomationAI finds the late tickets.**
+
+![The workflow in the AutomationAI designer: List breached and near-breach tickets, then Email the service manager](media/01-designer.png)
+
+**2. Your service manager gets a list of what to chase first.**
+
+![The SLA breach report: 5 of 15 open tickets breached, grouped by client and technician, each with its priority, status, target time and how far over it is](media/02-sla-report.png)
+
+This was a live run on a HaloPSA sandbox with a demo client, measured by HaloPSA's own SLA dates. The picture is the report the run built; this run didn't email it. The technician's name is masked. The sandbox has an open status named Closed, so some of these open tickets show it.
 
 ## What happens
 
@@ -162,4 +168,6 @@ There's no `confirm` input because the workflow never changes anything.
 
 ### Proven live
 
-**Proven on an Autotask sandbox (2026-12-18):** reading one demo client's open tickets, measuring them against short default SLA hours (`use_psa_sla: false`), and emailing the report through Postmark. The sandbox tickets have no Autotask SLA dates, so measuring by the PSA's own SLA hasn't been tried on Autotask. The stills show a placeholder address in place of the real recipient.
+**Proven on an Autotask sandbox (2026-12-18):** reading one demo client's open tickets, measuring them against short default SLA hours (`use_psa_sla: false`), and emailing the report through Postmark. The sandbox tickets have no Autotask SLA dates, so measuring by the PSA's own SLA hasn't been tried on Autotask.
+
+**Proven on a HaloPSA sandbox (2026-12-23):** reading one demo client's 15 open tickets and measuring them by HaloPSA's own SLA dates (5 breached). The report was built but not emailed in that run.

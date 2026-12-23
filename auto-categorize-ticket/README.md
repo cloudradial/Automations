@@ -4,9 +4,15 @@ New tickets arrive with their type and subtype already filled in from your PSA's
 
 ## See it in action
 
-| What the run was given | The run result |
-|---|---|
-| ![Run input: a new demo Autotask ticket number, with psa set to autotask and confirm set to true](media/01-run-request.png) | ![Run result: issue type IT:Applications and sub-issue type Email set on the Autotask ticket, with the internal note](media/02-run-result.png) |
+**1. AutomationAI reads the ticket and picks from your own categories.**
+
+![The workflow in the AutomationAI designer: Read the ticket and its categories, Pick the category, then Set the category and note it](media/01-designer.png)
+
+**2. Your team sees a sorted ticket, with the reason.**
+
+![A HaloPSA ticket about Outlook asking for a password, with an internal note: set the category Standard Applications, Outlook, confidence 0.99, and why](media/02-halo-ticket.png)
+
+This was a live run on a HaloPSA sandbox with a demo ticket. The sandbox's own AI triage had already filled in the category, so we cleared it before this run. Other notes and staff names are hidden in the picture.
 
 ## What happens
 
@@ -29,7 +35,7 @@ ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk.
 - **ConnectWise PSA:** fills type, subtype and item, using your board's own combinations.
 - **Autotask and Kaseya BMS:** fills issue type and sub-issue type.
 - **HaloPSA:** fills the category. **Syncro:** fills the issue type. **Zendesk:** fills the ticket type.
-- **HaloPSA, Kaseya BMS and Syncro:** the category lookups haven't been proven on a live PSA yet, and parts of the ConnectWise lookup haven't either. Watch one run on your PSA before letting it make changes on its own.
+- **Kaseya BMS and Syncro:** the category lookups haven't been proven on a live PSA yet, and parts of the ConnectWise lookup haven't either. Watch one run on your PSA before letting it make changes on its own.
 
 ## What you need
 
@@ -193,13 +199,14 @@ It accepts a flat JSON body, the CloudRadial `{Ticket: {...}, Company: {...}}` s
 
 ### Not yet proven live
 
+**Proven on a HaloPSA sandbox (2026-12-23):** reading the category list (63 values), setting the category on one demo ticket and the internal note.
+
 **Proven on an Autotask sandbox (2026-12-18):** the `T…` ticket-number lookup, reading the issue type and sub-issue type picklists, setting both fields and the internal note. A preview first, then one real run. A ticket whose fields were already set was left alone, as designed.
 
 - **Already proven by the shared library:** reading the ticket, the ticket-number lookup and the internal note.
 - **ConnectWise and Autotask:** the category calls are the ones their catalog extensions make: board types, subtypes and items on ConnectWise, and the ticket picklists on Autotask.
 - **Marked `Unverified` in `src/psa-categories.ps1`:**
   - the ConnectWise type, subtype and item combinations and items lists
-  - the HaloPSA category list
   - the Kaseya BMS issue-type lookups
   - the Syncro ticket settings
 

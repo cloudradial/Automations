@@ -4,9 +4,19 @@ When a service goes down, a technician tells ServiceAI what is down and what to 
 
 ## See it in action
 
-| What the technician sends | The real run |
-|---|---|
-| ![Run input: Contoso Hosted PBX is down, a plain message for clients, one demo company, the problem ticket on Autotask, desktop notices and email off, confirm on](media/01-run-request.png) | ![Result: the outage notice posted to one demo company with 3 changes made, the client wording, and the full internal note for the problem ticket](media/02-run-result.png) |
+**1. AutomationAI finds the affected clients and posts the notice.**
+
+![The workflow in the AutomationAI designer: Read the request, Find the affected companies, then Post the notice and record it](media/01-designer.png)
+
+**2. Your clients see it in their portal.**
+
+![The Service status: Contoso Hosted PBX article: phone calls aren't working right now, the provider is fixing it, and this page will be updated when it's resolved](media/02-portal-notice.png)
+
+**3. Your team sees who was told, on the problem ticket.**
+
+![The internal note on the HaloPSA problem ticket, listing the affected company, the message sent and the change made](media/03-ticket-note.png)
+
+This was a live run with a made-up outage, one demo client and a HaloPSA sandbox. The banner, email and desktop notices were off for this run. A second run marked it resolved. Other notes and staff names are hidden in the picture.
 
 ## What happens
 
@@ -201,6 +211,8 @@ On 2026-12-22, on an Autotask sandbox with one demo company (`signal: false`, `e
 - A preview changed nothing and listed the planned changes.
 - With `confirm: true`, the company's `@ServiceStatus` token was set, the Service Status article was published and pinned, and the internal note was added to the Autotask ticket. The token and the article were read back through the CloudRadial API.
 - With `mode: resolved`, the token was emptied, the article was renamed `(resolved)` and unpinned, and a second internal note was added.
+
+On 2026-12-23, on a HaloPSA sandbox with the same demo company and the banner off too (`postBanner: false`): a broadcast published the Service Status article and added the internal note to the HaloPSA ticket, and a `mode: resolved` run marked the article resolved.
 
 If your CloudRadial keys belong to a company in AutomationAI instead of the runner, open **Find the affected companies** and **Post the notice and record it** and set **Company** on the Settings tab before you publish. This run needed it.
 

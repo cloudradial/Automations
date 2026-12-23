@@ -4,9 +4,15 @@ When a ticket closes, the requester gets a one-click satisfaction survey right o
 
 ## See it in action
 
-| What the run was given | The result |
-|---|---|
-| ![Run input: survey mode for a completed demo Autotask ticket, the demo requester and a placeholder survey page](media/01-run-request.png) | ![Result: the five one-click score links posted on the demo ticket as a public note, with survey_sent true](media/02-run-result.png) |
+**1. AutomationAI picks up the closed ticket and sends the survey.**
+
+![The workflow in the AutomationAI designer: Read the request, Send the survey, then Route low scores and kudos](media/01-designer.png)
+
+**2. Your client gets one-click score links on the ticket.**
+
+![The survey note on a closed HaloPSA ticket: How did we do, with one link for each score from Excellent (5) to Very poor (1)](media/02-survey-note.png)
+
+This was a live run on a HaloPSA sandbox with a demo ticket and a placeholder survey page. HaloPSA files the note under its Private Note heading, but this one isn't hidden from the user. Other notes and staff names are hidden in the picture.
 
 ## What happens
 
@@ -223,6 +229,8 @@ The caller POSTs to the workflow's webhook URL with the secret in the **`X-Craut
 > Webhook secrets are stripped from this export, so the portal issues a new URL and secret on import. The step logic lives in `src/`: edit `parse.ps1`, `survey.ps1`, `route.ps1` or `step.ps1`, run `node src/build.js` (it pastes in `_shared/psa.ps1`, `_shared/cloudradial.ps1` and `_shared/postmark.ps1`), then `pwsh -NoProfile -File src/test.ps1` (strict mode, mocked PSAs, Postmark and CloudRadial). Never edit the `.yml` by hand.
 
 ### Not yet proven live
+
+**Proven on a HaloPSA sandbox (2026-12-23):** posting the survey on a closed ticket as a note the user can see. Whether HaloPSA emails the user for it wasn't checked.
 
 **Proven on an Autotask sandbox (2026-12-18):** reading a completed ticket, a survey preview, posting the survey as a public note, and score mode (a 4 out of 5 written as an internal note, with no email and no kudos). Not tried on Autotask: a second survey run ("already sent"), the low-score email, kudos and whether Autotask emails the requester for the note. Autotask ticket numbers such as `T20261218.0013` are refused: pass the ticket's internal id.
 

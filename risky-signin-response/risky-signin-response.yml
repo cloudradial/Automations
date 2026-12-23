@@ -3601,7 +3601,7 @@ definition:
 
         # === NODE: Respond to new risky users ===
         # For each risky user from the previous step that doesn't already have an open "[Risky sign-in] <upn>"
-        # ticket in the PSA, without asking (this is what the automation is for):
+        # ticket in the PSA (found by its title, or by its description or marked note when it was renamed), without asking (this is what the automation is for):
         #   1. opens a ticket for the company: high priority, critical when the user holds an admin role. The
         #      ticket description is generic; the risk detail (IP, location, detection types, times) goes only in
         #      an internal note
@@ -3642,21 +3642,67 @@ definition:
         function Add-RsWarning { param([string]$Text) $rs['warnings'] = @(@($rs['warnings']) + $Text) }
         function Get-RsMarker { param([string]$Upn) return "[Risky sign-in] $Upn" }
 
-        # The open ticket whose summary holds the user's marker. Returns @{ supported; id; summary }.
+        # The open ticket whose summary holds the user's marker. Returns @{ supported; partial; id; summary }.
         # Uses the shared Find-PsaTickets (open tickets, only the company's when its PSA id is known), searching on
         # the sign-in name and checking the marker here, because the PSAs treat brackets differently in their
         # search syntax. Kaseya BMS has no text search, so its open tickets are read and matched here.
         # supported is $false when the search stopped at its limit (FindTruncated) with no match, so the caller
         # falls back to the report archive log rather than risk a second ticket.
+        # With no title match it looks for a renamed ticket (Find-RsRenamedTicket). When that check couldn't cover every
+        # ticket, partial is $true: the caller also uses the archive log if it has one, but still responds without it,
+        # because an account left at risk is worse than a second ticket.
+
+        # The company's newest 100 open tickets and their notes, read at most once a run however many users are risky.
+        $rsOpen = @{ rows = $null; cut = $false; notes = @{} }
+        # People and tools (ServiceAI, for example) rename tickets. A renamed one is known by the description this workflow
+        # wrote, or by a note holding both this ticket's "risky-signin" marker and the sign-in name.
+        # Returns @{ id; summary; unchecked }.
+        function Find-RsRenamedTicket {
+            param([string]$Upn, [string]$CompanyId)
+            if ($null -eq $rsOpen.rows) {
+                $list = @(Find-PsaTickets -Open -CompanyId $CompanyId -Max 100 -Order newest)
+                $rsOpen.cut = [bool]$PsaState.FindTruncated
+                # Tickets that still have this workflow's title belong to the user named there.
+                $rsOpen.rows = @($list | Where-Object { ([string]$_.summary).IndexOf('[Risky sign-in] ', [StringComparison]::OrdinalIgnoreCase) -lt 0 })
+            }
+            # The whole sign-in name only: ann@contoso.com is not joann@contoso.com or ann@contoso.com.au.
+            $whole = "(?i)(?<![\w.+'-])$([regex]::Escape($Upn))(?![\w-]|\.\w)"
+            $unchecked = $rsOpen.cut
+            foreach ($t in $rsOpen.rows) {
+                $d = [string]$t.description
+                if ($d -match 'Microsoft Entra ID Protection flagged' -and $d -match 'This ticket was opened automatically' -and $d -match $whole) { return @{ id = [string]$t.id; summary = [string]$t.summary; unchecked = $false } }
+            }
+            foreach ($t in $rsOpen.rows) {
+                $id = [string]$t.id
+                if (-not $rsOpen.notes.ContainsKey($id)) {
+                    try { $rsOpen.notes[$id] = @(Get-PsaTicketNotes -Id $id -TextOnly) } catch { $rsOpen.notes[$id] = $null }
+                }
+                if ($null -eq $rsOpen.notes[$id]) { $unchecked = $true; continue }
+                foreach ($n in $rsOpen.notes[$id]) {
+                    if ((Test-PsaNoteMarker -Id $id -Marker "risky-signin: $id" -Notes @($n)) -and [string]$n.text -match $whole) { return @{ id = $id; summary = [string]$t.summary; unchecked = $false } }
+                }
+            }
+            return @{ id = ''; summary = ''; unchecked = $unchecked }
+        }
         function Find-RsOpenTicket {
             param([string]$Upn, [string]$CompanyId = '')
             $marker = Get-RsMarker $Upn
             $co = $(if ($CompanyId -match '^\d+$') { $CompanyId } else { '' })
             $rows = @(Find-PsaTickets -Open -Text $Upn -CompanyId $co -Max 200 -Order newest)
             $hit = @($rows | Where-Object { $null -ne $_ -and ([string]$_.summary).IndexOf($marker, [StringComparison]::OrdinalIgnoreCase) -ge 0 }) | Select-Object -First 1
-            if ($null -ne $hit) { return @{ supported = $true; id = [string]$hit.id; summary = [string]$hit.summary } }
-            if ($PsaState.FindTruncated) { return @{ supported = $false; id = ''; summary = '' } }
-            return @{ supported = $true; id = ''; summary = '' }
+            if ($null -ne $hit) { return @{ supported = $true; partial = $false; id = [string]$hit.id; summary = [string]$hit.summary } }
+            $cut = [bool]$PsaState.FindTruncated
+            $unchecked = $false
+            if ($co) {
+                try {
+                    $ren = Find-RsRenamedTicket $Upn $co
+                    if ($ren.id) { return @{ supported = $true; partial = $false; id = $ren.id; summary = $ren.summary } }
+                    $unchecked = [bool]$ren.unchecked
+                }
+                catch { $unchecked = $true }
+            }
+            if ($cut) { return @{ supported = $false; partial = $false; id = ''; summary = '' } }
+            return @{ supported = (-not $unchecked); partial = $unchecked; id = ''; summary = '' }
         }
 
         # Fallback de-duplication: one item per handled risk in the company's "Risky Sign-ins" report archive.
@@ -3736,7 +3782,7 @@ definition:
             else { $null = $L.Add('If the user''s domain is federated to another identity provider, the password change set in Microsoft 365 has no effect. Reset the password at that provider.') }
             $null = $L.Add("To block the account, run the Risky sign-in response workflow with confirm set to true and block_upns set to $(Get-RsProp $U 'upn'). It only blocks the account if it is still at risk at that time.")
             $null = $L.Add('The risk is not dismissed automatically. Once the account is safe, dismiss it in Entra ID Protection > Risky users.')
-            if ($Mode -eq 'archive') { $null = $L.Add('The PSA couldn''t be searched for open tickets on this run, so this user is logged as handled in the company''s Risky Sign-ins report archive to stop a second ticket.') }
+            if ($Mode -eq 'archive') { $null = $L.Add('The PSA couldn''t be fully searched for open tickets on this run, so this user is logged as handled in the company''s Risky Sign-ins report archive to stop a second ticket.') }
             return ($L -join "`n")
         }
 
@@ -3797,14 +3843,20 @@ definition:
                 $r = [ordered]@{ upn = $upn; name = $name; risk_level = [string](Get-RsProp $u 'risk_level'); is_admin = $isAdmin; priority = $prio; priority_fallback = $false; outcome = ''; dedupe = ''; ticket_id = ''; revoked = ''; password = ''; manager_mail = ''; note = ''; planned = @(); errors = @() }
 
                 # ---- 1. Already handled? ----
-                $existing = ''; $known = $false; $mode = 'psa'
+                $existing = ''; $known = $false; $mode = 'psa'; $partial = $false
                 if ($psaOk) {
-                    try { $f = Find-RsOpenTicket $upn $psaCompany; if ($f.supported) { $known = $true; $existing = $f.id } else { $mode = 'archive'; Add-RsWarning "$(Get-PsaName) has too many open tickets to be sure $upn has none, so the report archive log was used instead." } }
+                    try { $f = Find-RsOpenTicket $upn $psaCompany; if ($f.supported) { $known = $true; $existing = $f.id }
+                        elseif ($f.partial) {
+                            $partial = $true
+                            if ($crOk) { $mode = 'archive' } else { $known = $true }
+                            Add-RsWarning "Not every open ticket in $(Get-PsaName) could be checked for an earlier, renamed ticket for $upn, so $(if ($crOk) { 'the report archive log was checked too' } else { 'a ticket opened now could be a second one' })."
+                        }
+                        else { $mode = 'archive'; Add-RsWarning "$(Get-PsaName) has too many open tickets to be sure $upn has none, so the report archive log was used instead." } }
                     catch { $mode = 'archive'; Add-RsWarning "Couldn't search $(Get-PsaName) for an open ticket for $($upn), so the report archive log was used instead: $($_.Exception.Message)" }
                     if ($mode -eq 'archive') {
                         if ($crOk) {
                             try { if (Test-RsLogged ([int]$cid) (Get-RsLogKey $u)) { $existing = 'logged' }; $known = $true }
-                            catch { Add-RsWarning "Couldn't read the Risky Sign-ins report archive: $($_.Exception.Message)" }
+                            catch { $known = $partial; Add-RsWarning "Couldn't read the Risky Sign-ins report archive: $($_.Exception.Message)" }
                         }
                         else { Add-RsWarning "$(Get-PsaName) couldn't be searched for open tickets and there's no CloudRadial company to keep a log in, so $upn couldn't be checked. Set the CloudRadial-CompanyId and CloudRadial-* secrets." }
                     }

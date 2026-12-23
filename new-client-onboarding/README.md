@@ -15,7 +15,7 @@ Your team runs it by hand for each new client, with the client's name and email 
 ## What it protects
 
 - **Preview first.** The first run shows every change and makes none. Run it again to make them.
-- **No duplicates.** A client who's already in CloudRadial is refused, and a rerun reuses the open onboarding ticket rather than opening another.
+- **No duplicates.** A client who's already in CloudRadial is refused, and a rerun reuses the open onboarding ticket rather than opening another, even if it was renamed.
 - **The right client.** It needs exactly one matching company in your PSA, and the Microsoft 365 tenant must own the client's domain, so one client is never reported under another.
 - **Their tenant is never changed.** The security baseline is a preview, because a sign-in policy switched on too early can lock everyone out.
 
@@ -34,7 +34,7 @@ CloudRadial, and ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro or Zende
 
 ## Set it up
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/new-client-onboarding/v1.0.0).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/new-client-onboarding/v1.0.1).
 2. Go to **Workflows > Import** and upload it.
 3. Click **Publish**, then **Deploy** to the runner that holds your CloudRadial and PSA keys. The [technical details](https://github.com/cloudradial/Automations/tree/main/new-client-onboarding#required-runner-key-vault-secrets) list exactly what it needs.
 4. Run it from **Test** with the client's name and domain. Read the planned changes and the baseline.
@@ -50,16 +50,16 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/new
 
 ## Technical details
 
-**Marketplace ID:** TBD | **Type:** Workflow (run by hand, MSP-wide) | **Version:** 1.0.0
+**Marketplace ID:** TBD | **Type:** Workflow (run by hand, MSP-wide) | **Version:** 1.0.1
 
 ## Files
 
-Each version is published as a release, with this automation's `.yml` file attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/new-client-onboarding/v1.0.0).
+Each version is published as a release, with this automation's `.yml` file attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/new-client-onboarding/v1.0.1).
 
 | What | Link |
 |---|---|
 | View `new-client-onboarding.yml` | [GitHub](https://github.com/cloudradial/Automations/blob/main/new-client-onboarding/new-client-onboarding.yml) |
-| Download `new-client-onboarding.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/new-client-onboarding/v1.0.0) |
+| Download `new-client-onboarding.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/new-client-onboarding/v1.0.1) |
 | Step source, build script and test harness | [src/](https://github.com/cloudradial/Automations/tree/main/new-client-onboarding/src) |
 | All files in this automation | [new-client-onboarding](https://github.com/cloudradial/Automations/tree/main/new-client-onboarding) |
 | Change history | [Commits](https://github.com/cloudradial/Automations/commits/main/new-client-onboarding) |
@@ -92,13 +92,15 @@ AutomationAI has no approval step, so the workflow **previews first**. With `con
    1. Creates the CloudRadial company with its PSA link (or, with `company_id`, links that company to the PSA if it has no link yet).
    2. Adds `primary_domain` to the company as its default domain.
    3. Adds the company to `company_group`.
-   4. Opens **one** onboarding checklist ticket for the client in the PSA (ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro or Zendesk). The checklist is in the ticket description. Skipped when `ticket_id` is given, or when the check step finds an open ticket for this PSA company with the summary `New client onboarding: <company_name>` (found with the shared `Find-PsaTickets`); that ticket is used instead.
+   4. Opens **one** onboarding checklist ticket for the client in the PSA (ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro or Zendesk). The checklist is in the ticket description. Skipped when `ticket_id` is given, or when the check step finds an open ticket for this PSA company with the summary `New client onboarding: <company_name>` (found with the shared `Find-PsaTickets`), or a renamed one; that ticket is used instead.
 
    It then writes the Microsoft 365 baseline into the company's **Onboarding** report archive (Compliance > Reports, admins only, never the knowledge base) and adds an **internal** note to the ticket with what was set up and the baseline. If either of those fails, the run still finishes, says so in `warnings`, and returns the report as `report_html`.
 
 If a confirm run stops after creating the company, the message tells you to run again with `company_id` (and `ticket_id` if the ticket was opened), so nothing is created twice.
 
-**Safe to retry.** A ServiceAI **Retry** (or a rerun with `company_id`) never opens a second onboarding ticket: the open one is reused. The internal note goes through the shared `Add-PsaNote -Marker` and ends with `[new-client-onboarding: <ticket id> <note hash>]`, where the hash is the first 8 hex characters of the note's SHA-256. A rerun with the same outcome adds no second note; a rerun that finished more of the work adds its new note. The marker holds no name or domain. Every note is internal: the workflow writes no client-visible note (`public_note` is only returned in the output).
+**Safe to retry.** A ServiceAI **Retry** (or a rerun with `company_id`) reuses the open onboarding ticket instead of opening a second one. The internal note goes through the shared `Add-PsaNote -Marker` and ends with `[new-client-onboarding: <ticket id> <note hash>]`, where the hash is the first 8 hex characters of the note's SHA-256. A rerun with the same outcome adds no second note; a rerun that finished more of the work adds its new note. The marker holds no name or domain. Every note is internal: the workflow writes no client-visible note (`public_note` is only returned in the output).
+
+**Renamed tickets (1.0.1):** when no open ticket has that summary, the workflow checks the newest 100 open tickets of this PSA company for the description it wrote, then for a note that holds both its marker and the client's name. If some tickets couldn't be checked, `warnings` says so and a new ticket is opened. Version 1.0.0 only checked the summary, so a rerun opened a second ticket when a person, or a tool like ServiceAI, had renamed the first. This has been tested offline only, not run live.
 
 ### What the CloudRadial API can and can't set
 

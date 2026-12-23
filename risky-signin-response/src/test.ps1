@@ -121,6 +121,12 @@ function Invoke-RestMethod {
     if ($m -eq 'GET' -and $u -like "$cw/service/tickets[?]conditions=*") {
         if ($Mock.Opt.Contains('SearchFail')) { New-HttpError 500 '{"message":"Mock search error"}' }
         $co = [pscustomobject]@{ id = 250; name = 'Contoso' }
+        # A list with no title search (the renamed-ticket check): the scenario's rows, ids and titles as given.
+        if ($u -notmatch 'summary contains') {
+            if ($Mock.Opt.Contains('ListFail')) { New-HttpError 500 '{"message":"Mock list error"}' }
+            if ($u -match '&page=([2-9])') { return , @() }
+            return , @($(if ($Mock.Opt.Contains('OpenRows')) { $Mock.Opt['OpenRows'] } else { @() }) | ForEach-Object { [pscustomobject]@{ id = $_.id; summary = $_.summary; company = $co; closedFlag = $false; status = [pscustomobject]@{ name = 'New' } } })
+        }
         if ($Mock.Opt.Contains('OpenRisky') -and $u -match [regex]::Escape($Mock.Opt['OpenRisky'].upn)) { return , @([pscustomobject]@{ id = $Mock.Opt['OpenRisky'].id; summary = "[Risky sign-in] $($Mock.Opt['OpenRisky'].upn): Microsoft flagged high risk"; company = $co; closedFlag = $false; status = [pscustomobject]@{ name = 'New' } }) }
         if ($u -match 'existing@contoso\.com') { return , @([pscustomobject]@{ id = 4242; summary = '[Risky sign-in] existing@contoso.com: Microsoft flagged high risk'; company = $co; closedFlag = $false; status = [pscustomobject]@{ name = 'New' } }) }
         if ($u -match 'alice@contoso\.com') { return , @([pscustomobject]@{ id = 4100; summary = 'Printer for alice@contoso.com'; company = $co; closedFlag = $false; status = [pscustomobject]@{ name = 'New' } }) }
@@ -380,6 +386,25 @@ Check 'rerun: no marker holds a name or address' (-not @($Mock.Notes.Values | Fo
 # The same run retried: the open ticket is found by its summary, so no second ticket, sign-out or note.
 $r = Invoke-Workflow @{} @{ 'PSA-CompanyId' = '250' } @{ OpenRisky = @{ upn = 'alice@contoso.com'; id = [int]$TAliceT } }
 Check 'rerun: alice already open, nothing written for her' ((Get-Resp $r.out 'alice@contoso.com').outcome -eq 'already-open' -and @(Get-Calls POST '*/users/u1/revokeSignInSessions').Count -eq 0 -and @(Get-Calls POST "https://cw.example-msp.test/*/service/tickets/$TAliceT/notes").Count -eq 0 -and (Get-MockNotes $TAliceT).Count -eq 1) "$((Get-Resp $r.out 'alice@contoso.com').outcome)"
+# The ticket was renamed after the first run (ServiceAI does this): found by its marked note, for that user only.
+$TRows = @(@{ id = 4900; summary = 'Printer is offline' }, @{ id = [int]$TAliceT; summary = 'Suspicious sign-in on a user account' })
+$r = Invoke-Workflow @{} @{ 'PSA-CompanyId' = '250' } @{ OpenRows = $TRows }
+$TA2 = Get-Resp $r.out 'alice@contoso.com'
+Check 'renamed: alice already open on the same ticket, nothing done again' ($TA2.outcome -eq 'already-open' -and $TA2.ticket_id -eq $TAliceT -and @(Get-Calls POST '*/users/u1/revokeSignInSessions').Count -eq 0 -and -not @(Get-Calls POST 'https://cw.example-msp.test/v4_6_release/apis/3.0/service/tickets' | Where-Object { $_.Body -match 'alice@' }).Count) "$($TA2.outcome) $($TA2.ticket_id) $($r.error)"
+Check 'renamed: other users are not matched to her ticket' ((Get-Resp $r.out 'synced.user@contoso.com').outcome -eq 'handled') ''
+Check 'renamed: each open ticket''s notes are read once, not once per user' (@(Get-Calls GET '*/service/tickets/4900/notes*').Count -eq 1) @(Get-Calls GET '*/service/tickets/4900/notes*').Count
+# A longer sign-in name that contains hers is another user.
+Clear-Notes
+Add-MockNote '4901' "Microsoft Entra ID Protection has malice@contoso.com at high risk.`n[risky-signin: 4901]" $false
+$r = Invoke-Workflow @{} @{ 'PSA-CompanyId' = '250' } @{ OpenRows = @(@{ id = 4901; summary = 'Suspicious sign-in' }) }
+Check 'renamed: malice@ is not alice@' ((Get-Resp $r.out 'alice@contoso.com').outcome -eq 'handled' -and (Get-Resp $r.out 'alice@contoso.com').dedupe -eq 'psa') (Get-Resp $r.out 'alice@contoso.com').outcome
+# More than 100 open tickets: the archive log is checked too, and the user is still handled.
+$TMany = @(1..101 | ForEach-Object { @{ id = 10000 + $_; summary = "Other $_" } })
+$r = Invoke-Workflow @{} @{ 'PSA-CompanyId' = '250' } @{ OpenRows = $TMany }
+Check 'over 100 open tickets: handled, logged in the archive, with a warning' ((Get-Resp $r.out 'alice@contoso.com').outcome -eq 'handled' -and (Get-Resp $r.out 'alice@contoso.com').dedupe -eq 'archive' -and (@($r.out.warnings) -join ' ') -match 'Not every open ticket in ConnectWise') (@($r.out.warnings) -join ' | ')
+# Neither the list nor an archive: an account at risk is still handled, with a warning.
+$r = Invoke-Workflow @{} @{ 'PSA-CompanyId' = '250'; 'CloudRadial-CompanyId' = $null } @{ ListFail = $true }
+Check 'renamed check fails with no archive: still handled, with a warning' ((Get-Resp $r.out 'alice@contoso.com').outcome -eq 'handled' -and (@($r.out.warnings) -join ' ') -match 'could be a second one') "$($r.error) $(@($r.out.warnings) -join ' | ')"
 # Block confirm retried the same day: the block note is written once.
 Clear-Notes; $Mock.NextId = 8600
 $r = Invoke-Workflow @{ confirm = 'true'; block_upns = 'alice@contoso.com' } @{ 'PSA-CompanyId' = '250' }

@@ -2488,7 +2488,8 @@ definition:
         # ---------- src/common.ps1: helpers shared by the Offline Device Sweep steps ----------
         # Paste after _shared/psa.ps1. Every internal note this workflow writes ends with a marker for the day:
         #   [offline-device-sweep: yyyy-MM-dd]
-        # A later run finds its own open ticket for a company by the summary ("Offline devices: ...") and reads the
+        # A later run finds its own open ticket for a company by the summary ("Offline devices: ..."), or by its
+        # description or a marked note when the ticket was renamed, and reads the
         # newest marked note to see which devices were offline last time. The marker also makes a rerun on the same
         # day (an Action Runs Retry, or a manual run after the Routine) safe: Add-PsaNote -Marker skips a note whose
         # marker is already on the ticket. Each note and the ticket description carry one plain line that lists
@@ -2505,6 +2506,9 @@ definition:
         function Get-OdsMarker { param([string]$Day) return "$($OdsText.Marker): $Day" }
         function Test-OdsMarkerIn { param([string]$Text) return ([string]$Text -match $OdsText.MarkerPattern) }
         function Test-OdsSummary { param([string]$Summary) return ([string]$Summary).Trim().StartsWith($OdsText.SummaryPrefix, [StringComparison]::OrdinalIgnoreCase) }
+        # $true for a ticket description this workflow wrote. Lists don't always include the description, so a blank or
+        # different one proves nothing.
+        function Test-OdsDescription { param([string]$Text) return ((ConvertTo-PsaPlainText $Text).TrimStart().StartsWith('Offline Device Sweep found ', [StringComparison]::OrdinalIgnoreCase)) }
         function Get-OdsPlural { param([int]$n, [string]$One, [string]$Many) if ($n -eq 1) { return "1 $One" }; return "$n $Many" }
 
         # The hostnames on the "Offline in this check:" line of a note or description (the last such line), or $null
@@ -3100,6 +3104,27 @@ definition:
         }
         catch { Stop-OdsRun "Couldn't search $psaName for open Offline devices tickets, so nothing was changed: $($_.Exception.Message)" }
 
+        # People and tools (ServiceAI, for example) rename tickets. So before a new ticket is planned for a company, its open
+        # tickets are checked for one this workflow wrote: first by description, which costs nothing extra, then by the
+        # marker in the notes, one read per ticket. Only companies about to get a new ticket are checked, at most 100 tickets
+        # each and 300 note reads a run, to keep the run short. unchecked is $true when some tickets couldn't be checked.
+        $renameReads = @{ left = 300 }
+        $uncheckedNames = New-Object System.Collections.ArrayList
+        function Find-OdsRenamedTicket {
+            param([string]$CompanyId)
+            $open = @(Find-PsaTickets -Open -CompanyId $CompanyId -Max 100 -Order newest)
+            $res = @{ row = $null; notes = $null; unchecked = [bool]$PsaState.FindTruncated }
+            foreach ($t in $open) { if (Test-OdsDescription $t.description) { $res.row = $t; return $res } }
+            foreach ($t in $open) {
+                if ($renameReads.left -le 0) { $res.unchecked = $true; break }
+                $renameReads.left--
+                # One ticket whose notes can't be read must not stop this company's new ticket for good.
+                try { $n = @(Get-PsaTicketNotes -Id $t.id -TextOnly) } catch { $res.unchecked = $true; continue }
+                if (@($n | Where-Object { Test-OdsMarkerIn $_.text }).Count) { $res.row = $t; $res.notes = $n; return $res }
+            }
+            return $res
+        }
+
         $plan = New-Object System.Collections.ArrayList
         foreach ($co in $companies.Values) {
             $devs = @($co.devices | Sort-Object -Property @{ Expression = { -not $_.isServer } }, @{ Expression = { -[double]$_.hoursOffline } })
@@ -3109,6 +3134,12 @@ definition:
                 if (-not $rows.Count -and $searchTruncated -and $devs.Count) {
                     $rows = @(Find-PsaTickets -Open -CompanyId $co.companyId -Text 'Offline devices' -Max 50 -Order newest | Where-Object { Test-OdsSummary $_.summary })
                 }
+                $notes = $null
+                if (-not $rows.Count -and $devs.Count) {
+                    $ren = Find-OdsRenamedTicket $co.companyId
+                    if ($null -ne $ren.row) { $rows = @($ren.row); $notes = $ren.notes }
+                    elseif ($ren.unchecked) { $null = $uncheckedNames.Add($co.companyName) }
+                }
                 if (-not $rows.Count) {
                     if ($devs.Count) { $item.action = 'create'; $null = $plan.Add($item) }
                     continue
@@ -3116,7 +3147,7 @@ definition:
                 $tk = $rows[0]
                 if ($rows.Count -gt 1) { $null = $warnings.Add("$($co.companyName) has $($rows.Count) open Offline devices tickets. Only the newest, #$($tk.number), is updated; close or merge the others.") }
                 $item.ticketId = [string]$tk.id; $item.ticketUrl = [string]$tk.url
-                $notes = @(Get-PsaTicketNotes -Id $tk.id -TextOnly)
+                if ($null -eq $notes) { $notes = @(Get-PsaTicketNotes -Id $tk.id -TextOnly) }
                 $marked = @($notes | Where-Object { Test-OdsMarkerIn $_.text })
                 $item.alreadyToday = [bool](Test-PsaNoteMarker -Id $tk.id -Marker (Get-OdsMarker $settings.today) -Notes $notes)
                 $prev = $null
@@ -3146,6 +3177,7 @@ definition:
             }
             catch { $item.action = 'failed'; $item.error = [string]$_.Exception.Message; $null = $plan.Add($item) }
         }
+        if ($uncheckedNames.Count) { $null = $warnings.Add("Not every open ticket could be checked for an earlier, renamed Offline devices ticket at: $($uncheckedNames -join ', '). A new ticket there could be a second one.") }
         if ($searchTruncated) { $null = $warnings.Add("$psaName had more than 500 open tickets matching 'Offline devices', so companies with nothing offline today were not checked for recovered devices.") }
 
         $odsOut.status = 'success'
@@ -4694,7 +4726,8 @@ definition:
         # ---------- src/common.ps1: helpers shared by the Offline Device Sweep steps ----------
         # Paste after _shared/psa.ps1. Every internal note this workflow writes ends with a marker for the day:
         #   [offline-device-sweep: yyyy-MM-dd]
-        # A later run finds its own open ticket for a company by the summary ("Offline devices: ...") and reads the
+        # A later run finds its own open ticket for a company by the summary ("Offline devices: ..."), or by its
+        # description or a marked note when the ticket was renamed, and reads the
         # newest marked note to see which devices were offline last time. The marker also makes a rerun on the same
         # day (an Action Runs Retry, or a manual run after the Routine) safe: Add-PsaNote -Marker skips a note whose
         # marker is already on the ticket. Each note and the ticket description carry one plain line that lists
@@ -4711,6 +4744,9 @@ definition:
         function Get-OdsMarker { param([string]$Day) return "$($OdsText.Marker): $Day" }
         function Test-OdsMarkerIn { param([string]$Text) return ([string]$Text -match $OdsText.MarkerPattern) }
         function Test-OdsSummary { param([string]$Summary) return ([string]$Summary).Trim().StartsWith($OdsText.SummaryPrefix, [StringComparison]::OrdinalIgnoreCase) }
+        # $true for a ticket description this workflow wrote. Lists don't always include the description, so a blank or
+        # different one proves nothing.
+        function Test-OdsDescription { param([string]$Text) return ((ConvertTo-PsaPlainText $Text).TrimStart().StartsWith('Offline Device Sweep found ', [StringComparison]::OrdinalIgnoreCase)) }
         function Get-OdsPlural { param([int]$n, [string]$One, [string]$Many) if ($n -eq 1) { return "1 $One" }; return "$n $Many" }
 
         # The hostnames on the "Offline in this check:" line of a note or description (the last such line), or $null
@@ -6740,7 +6776,8 @@ definition:
         # ---------- src/common.ps1: helpers shared by the Offline Device Sweep steps ----------
         # Paste after _shared/psa.ps1. Every internal note this workflow writes ends with a marker for the day:
         #   [offline-device-sweep: yyyy-MM-dd]
-        # A later run finds its own open ticket for a company by the summary ("Offline devices: ...") and reads the
+        # A later run finds its own open ticket for a company by the summary ("Offline devices: ..."), or by its
+        # description or a marked note when the ticket was renamed, and reads the
         # newest marked note to see which devices were offline last time. The marker also makes a rerun on the same
         # day (an Action Runs Retry, or a manual run after the Routine) safe: Add-PsaNote -Marker skips a note whose
         # marker is already on the ticket. Each note and the ticket description carry one plain line that lists
@@ -6757,6 +6794,9 @@ definition:
         function Get-OdsMarker { param([string]$Day) return "$($OdsText.Marker): $Day" }
         function Test-OdsMarkerIn { param([string]$Text) return ([string]$Text -match $OdsText.MarkerPattern) }
         function Test-OdsSummary { param([string]$Summary) return ([string]$Summary).Trim().StartsWith($OdsText.SummaryPrefix, [StringComparison]::OrdinalIgnoreCase) }
+        # $true for a ticket description this workflow wrote. Lists don't always include the description, so a blank or
+        # different one proves nothing.
+        function Test-OdsDescription { param([string]$Text) return ((ConvertTo-PsaPlainText $Text).TrimStart().StartsWith('Offline Device Sweep found ', [StringComparison]::OrdinalIgnoreCase)) }
         function Get-OdsPlural { param([int]$n, [string]$One, [string]$Many) if ($n -eq 1) { return "1 $One" }; return "$n $Many" }
 
         # The hostnames on the "Offline in this check:" line of a note or description (the last such line), or $null
@@ -6954,7 +6994,7 @@ definition:
                         $row.ticketId = [string]$t.id; $row.ticketUrl = Get-PsaTicketUrl $t.id
                         $row.action = 'created'; $out.counts.ticketsCreated++
                         $null = $lines.Add("$($row.company): opened ticket #$($t.id), $($row.summary).")
-                        # The marker note. If it fails the ticket still stands; the next run finds it by its summary.
+                        # The marker note. If it fails the ticket still stands; the next run finds it by its summary or description.
                         try { $null = Add-PsaNote -Id $t.id -Text (Get-OdsOpenedNote $p $settings) -Title $OdsText.NoteTitle -Marker (Get-OdsMarker ([string]$settings.today)) }
                         catch { $warnings += "Ticket #$($t.id) for $($row.company) was opened, but its internal note couldn't be added: $($_.Exception.Message)" }
                     }

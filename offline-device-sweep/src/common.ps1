@@ -1,7 +1,8 @@
 # ---------- src/common.ps1: helpers shared by the Offline Device Sweep steps ----------
 # Paste after _shared/psa.ps1. Every internal note this workflow writes ends with a marker for the day:
 #   [offline-device-sweep: yyyy-MM-dd]
-# A later run finds its own open ticket for a company by the summary ("Offline devices: ...") and reads the
+# A later run finds its own open ticket for a company by the summary ("Offline devices: ..."), or by its
+# description or a marked note when the ticket was renamed, and reads the
 # newest marked note to see which devices were offline last time. The marker also makes a rerun on the same
 # day (an Action Runs Retry, or a manual run after the Routine) safe: Add-PsaNote -Marker skips a note whose
 # marker is already on the ticket. Each note and the ticket description carry one plain line that lists
@@ -18,6 +19,9 @@ $OdsText = @{
 function Get-OdsMarker { param([string]$Day) return "$($OdsText.Marker): $Day" }
 function Test-OdsMarkerIn { param([string]$Text) return ([string]$Text -match $OdsText.MarkerPattern) }
 function Test-OdsSummary { param([string]$Summary) return ([string]$Summary).Trim().StartsWith($OdsText.SummaryPrefix, [StringComparison]::OrdinalIgnoreCase) }
+# $true for a ticket description this workflow wrote. Lists don't always include the description, so a blank or
+# different one proves nothing.
+function Test-OdsDescription { param([string]$Text) return ((ConvertTo-PsaPlainText $Text).TrimStart().StartsWith('Offline Device Sweep found ', [StringComparison]::OrdinalIgnoreCase)) }
 function Get-OdsPlural { param([int]$n, [string]$One, [string]$Many) if ($n -eq 1) { return "1 $One" }; return "$n $Many" }
 
 # The hostnames on the "Offline in this check:" line of a note or description (the last such line), or $null

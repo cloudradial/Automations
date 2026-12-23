@@ -4,9 +4,15 @@ When a client questions an invoice, your account manager opens the ticket and fi
 
 ## See it in action
 
-| What the technician sent | The run result |
-|---|---|
-| ![Run input: a demo ConnectWise ticket and the billing period December 2026](media/01-run-request.png) | ![Run result: the invoice context note for the demo client, with tickets opened, time logged, agreements and the AI summary](media/02-run-result.png) |
+**1. AutomationAI gathers the billing facts.**
+
+![The workflow in the AutomationAI designer: Collect billing records, Summarize for the account manager, then Post the internal note](media/01-designer.png)
+
+**2. Your team sees what is behind the bill, on the ticket.**
+
+![The internal note on an Autotask ticket: 20 tickets opened, 3.0 billable hours on 4 tickets, no invoice found and no agreements, with a short summary](media/02-ticket-note.png)
+
+This was a live run on an Autotask sandbox with a demo client. The sandbox client had no invoice or agreement, and the note says so. Other notes and staff names are hidden in the picture.
 
 ## What happens
 
@@ -203,4 +209,6 @@ ServiceAI's Action Runs **Retry** (or a Routine running again) replays the reque
 
 **Proven on a ConnectWise sandbox (2026-12-18):** reading the ticket, the company's tickets, time entries and agreements for a period, and adding the note. The demo client had no time or agreements, so the `billableOption` values and invoice lookup are still unchecked.
 
-The ticket lists, time entries, agreements and invoices come from the shared `_shared/psa-tickets.ps1`. Calls not yet in `reference/build-kit/PSA.md` carry an `Unverified` or `Vendor docs` comment there saying what to check, notably the ConnectWise `billableOption` values, Autotask `TimeEntries` by ticket, the HaloPSA action time fields and invoice search, and every Kaseya BMS and Syncro time and contract call. The AI Prompt step's property names (`promptTemplate`, `systemMessage`, `maxTokens`, `outputKey`) follow the Phishing Report Triage workflow and are also unverified.
+**Proven on an Autotask sandbox (2026-12-23):** the ticket list, time entries by ticket with their billable split, and the internal note. The demo client had no invoice or agreement, so those lookups found nothing to check against.
+
+The ticket lists, time entries, agreements and invoices come from the shared `_shared/psa-tickets.ps1`. Calls not yet in `reference/build-kit/PSA.md` carry an `Unverified` or `Vendor docs` comment there saying what to check, notably the ConnectWise `billableOption` values, the HaloPSA action time fields and invoice search, and every Kaseya BMS and Syncro time and contract call. The AI Prompt step's property names (`promptTemplate`, `systemMessage`, `maxTokens`, `outputKey`) follow the Phishing Report Triage workflow and are also unverified.

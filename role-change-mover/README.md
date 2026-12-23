@@ -4,11 +4,15 @@ When someone changes department, one run brings their Microsoft 365 groups, depa
 
 ## See it in action
 
-| What the technician enters | The real run |
-|---|---|
-| ![Run input: a test user, the new department and job title, Autotask, the ticket number, confirm on](media/01-run-request.png) | ![Result: 7 changes applied, with three groups added, three removed, the department and job title set, and an internal note on the ticket](media/02-run-result.png) |
+**1. AutomationAI works out what the new department needs.**
 
-This was a live run on a Microsoft 365 test user with an Autotask sandbox ticket. The addresses are masked.
+![The workflow in the AutomationAI designer: Read the request, department map and user, then Preview or apply, then note the ticket](media/01-designer.png)
+
+**2. Your team sees every change on the ticket.**
+
+![The internal note on an Autotask ticket: all 7 changes applied, with three groups added, three removed, and the department and job title set](media/02-ticket-note.png)
+
+This was a live run on a Microsoft 365 test user with an Autotask sandbox ticket. The email domain is replaced in the picture. Other notes and staff names are hidden in the picture.
 
 ## What happens
 

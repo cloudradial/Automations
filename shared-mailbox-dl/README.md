@@ -45,7 +45,7 @@ If a client's Microsoft 365 connection is saved under that company rather than s
 
 1. Create a request form called **New Shared Mailbox or Distribution List**.
 2. Add a choice question, "What do you need?", with Field ID `kind` and the options Shared mailbox and Distribution list.
-3. Add a **Text** question, "What should it be called?", with Field ID `display_name`.
+3. Add a **Text** question, "What should it be called?", with Field ID `displayName`. Type it exactly as shown, without an underscore, and check it before you save: the portal can replace a Field ID that has an underscore, and locks it once the question exists.
 4. Add a **Text** question, "Who should have it?", with Field ID `members`, for email addresses separated by commas.
 5. At the end of the form, add an **Action** question and pick **Create a Shared Mailbox or Distribution List**.
 6. Make sure the company's Microsoft 365 tenant is set in the portal, and the form still sends tickets to your PSA.
@@ -209,7 +209,7 @@ Send a flat JSON body, or the CloudRadial `{Ticket:{TicketId, Questions:[{Id, Va
 
 ### Starting it from a form Action
 
-On portals with Actions, add a question of type **Action** to the form and pick **Create a Shared Mailbox or Distribution List**. There's nothing to map. The portal sends each answer under its Field ID (so the form needs `kind`, `display_name` and, usually, `members` questions, and optionally `send_as`, `alias`, `domain` and `external_allowed`), plus its own `ticket`, `company` and `user` objects. From an Action:
+On portals with Actions, add a question of type **Action** to the form and pick **Create a Shared Mailbox or Distribution List**. There's nothing to map. The portal sends each answer under its Field ID (so the form needs `kind`, `displayName` and, usually, `members` questions, and optionally `sendAs`, `alias`, `domain` and `externalAllowed`), plus its own `ticket`, `company` and `user` objects. From an Action:
 
 - **The requester** (the owner) is the portal's `user.email`, **the ticket** is `ticket.id` (the ticket the form creates), and **the tenant** is `company.tenantId`.
 - **An everyday request is created straight away.** One that needs a technician waits on the ticket as `pending_confirmation`.

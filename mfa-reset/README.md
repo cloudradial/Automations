@@ -4,11 +4,19 @@ When a client loses their phone or authenticator app, they reset their own multi
 
 ## See it in action
 
-| What the run was given | What it did |
-|---|---|
-| ![Run input: the front desk asks for another person's MFA to be reset](media/01-run-request.png) | ![Result: the request is refused, an internal note is added to the Autotask ticket, and no sign-in methods are removed](media/02-run-result.png) |
+**1. Someone who has lost their phone submits a short form.** It resets only the account they're signed in with.
 
-This was a live run against a Microsoft 365 test account and an Autotask sandbox ticket. Someone asked for another person's MFA to be reset, so it was refused and nothing was removed. Email domains in the images are masked.
+![The MFA Reset portal form, which explains that the person will be signed out everywhere and asked to set up MFA again](media/01-portal-form.png)
+
+**2. AutomationAI checks who is asking before it touches the account.**
+
+![The workflow in the AutomationAI designer: Read the request, Check the requester and account, then Clear MFA and record it](media/02-designer.png)
+
+**3. A request for someone else's account is refused, and your team is told.**
+
+![The private note on the HaloPSA ticket: MFA reset denied, because the front desk asked to reset a different account. Nothing was changed](media/03-ticket-note.png)
+
+This was a live run against a Microsoft 365 test account, started by hand with a demo ticket in a HaloPSA sandbox. It shows the refusal, so no sign-in methods were removed. The form wasn't submitted. Email domains are masked.
 
 ## What your clients see in the portal
 
@@ -194,7 +202,7 @@ The form itself needs no questions about whose account it is. Don't add a questi
 
 On 2026-12-22, 1.1.0 ran against a Microsoft 365 test account and an Autotask sandbox:
 
-- **A refusal.** A request for a different account returned `rejected` with `identity-mismatch`, and added one internal note to the Autotask ticket.
+- **A refusal.** A request for a different account returned `rejected` with `identity-mismatch`, and added one internal note to the Autotask ticket. On 2026-12-23 the same request was refused the same way with a HaloPSA sandbox ticket.
 - **A dry run.** The account's own request passed every check. The account had no sign-in methods beyond its password, so there was nothing to list. The tenant has no Entra ID P2, so the risk check was skipped with a warning.
 
 **Not yet proven live:** removing sign-in methods, signing the user out, and the Temporary Access Pass.

@@ -4,11 +4,19 @@ When someone leaves, a client asks in your UCP portal and the plan lands on the 
 
 ## See it in action
 
-| What the run was given | What it did |
-|---|---|
-| ![Run input: the departing user, an Autotask ticket, and confirm off](media/01-run-request.png) | ![Result: a plan of seven changes is added to the ticket and nothing is changed](media/02-run-result.png) |
+**1. A client fills in the request form.**
 
-This was a live preview of a Microsoft 365 test account, with the plan noted on an Autotask sandbox ticket. Names and email domains in the images are masked.
+![The Offboard a User portal form, filled in with the email address of the person who is leaving](media/01-portal-form.png)
+
+**2. AutomationAI reads the account and plans the changes.**
+
+![The workflow in the AutomationAI designer: Read the user and plan the offboarding, then Preview or offboard, then report](media/02-designer.png)
+
+**3. Your technician gets the plan on the ticket, before anything changes.**
+
+![The private note on the HaloPSA ticket: block sign-in, reset the password, sign out of every session and leave four groups, plus one person who needs a new manager](media/03-ticket-note.png)
+
+This was a live preview of a Microsoft 365 test account, started by hand with a demo ticket in a HaloPSA sandbox. Nothing was changed. The form shows the same request but wasn't submitted. Names and email domains are masked.
 
 ## What your clients see in the portal
 
@@ -31,7 +39,7 @@ This was a live preview of a Microsoft 365 test account, with the plan noted on 
 
 Microsoft 365 (Entra ID and Exchange Online). The notes go on the ticket in ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro or Zendesk.
 
-- **Proven live:** the preview, with the plan noted on an Autotask ticket, for a test user with no mailbox.
+- **Proven live:** the preview, with the plan noted on an Autotask or HaloPSA ticket, for a test user with no mailbox.
 - **Not yet run against a real account:** making the changes, and the mailbox steps. They pass the tests, so try them on a disposable test user first.
 
 ## What you need
@@ -56,7 +64,7 @@ If a client's Microsoft 365 connection is saved under that company rather than s
 
 1. Create a request form called **Offboard a User**.
 2. Add an **Email** question, "Who is leaving?", and set its Field ID to `upn`.
-3. Optionally, add a **Yes/No** question, "Forward their new email to their manager?", with Field ID `forward_to_manager`, or an **Email** question, "Forward their new email to", with Field ID `forward_to`.
+3. Optionally, add a **Yes/No** question, "Forward their new email to their manager?", with Field ID `forwardToManager`, or an **Email** question, "Forward their new email to", with Field ID `forwardTo`. Type the Field IDs exactly as shown, without underscores, and check them before you save: the portal can replace one that has an underscore, and locks it once the question exists.
 4. At the end of the form, add an **Action** question and pick **Offboard a Departing Employee**.
 5. Make sure the company's Microsoft 365 tenant is set in the portal, and the form still sends tickets to your PSA.
 
@@ -226,7 +234,7 @@ Send a flat JSON body, or the CloudRadial `{Ticket:{TicketId, Questions:[{Id, Va
 
 ### Starting it from a form Action
 
-On portals with Actions, add a question of type **Action** to the form and pick **Offboard a Departing Employee**. There's nothing to map. The portal sends each answer under its Field ID (so the form needs a `upn` question, and optionally `forward_to_manager`, `forward_to` and `keep_licenses_days`), plus its own `ticket`, `company` and `user` objects. From an Action:
+On portals with Actions, add a question of type **Action** to the form and pick **Offboard a Departing Employee**. There's nothing to map. The portal sends each answer under its Field ID (so the form needs a `upn` question, and optionally `forwardToManager`, `forwardTo` and `keepLicensesDays`), plus its own `ticket`, `company` and `user` objects. From an Action:
 
 - **The requester** is the portal's `user.email`, **the ticket** is `ticket.id` (the ticket the form creates), and **the tenant** is `company.tenantId`.
 - **The run is always a preview** (`confirm` false). It posts the plan to the ticket and changes nothing.
@@ -259,7 +267,7 @@ On portals with Actions, add a question of type **Action** to the form and pick 
 
 ## Proven live
 
-On 2026-12-22, 1.1.2 previewed the offboarding of a Microsoft 365 test user with four groups and no mailbox, using an Autotask sandbox. It returned `pending_confirmation` with seven planned changes, added the plan to the ticket as an internal note, and changed nothing in Microsoft 365. A run with `confirm` true hasn't been done live.
+On 2026-12-22, 1.1.2 previewed the offboarding of a Microsoft 365 test user with four groups and no mailbox, using an Autotask sandbox. It returned `pending_confirmation` with seven planned changes, added the plan to the ticket as an internal note, and changed nothing in Microsoft 365. On 2026-12-23 the same preview ran with a HaloPSA sandbox ticket, with the same result. A run with `confirm` true hasn't been done live.
 
 **Fixed in 1.1.2:** Exchange Online can put the reason for an error in its details instead of its main message. The workflow now reads both, so it recognizes "couldn't be found" and carries on instead of stopping. In 1.1.1, the same user stopped the run with "Get-Mailbox failed (HTTP 404)".
 

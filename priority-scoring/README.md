@@ -4,11 +4,19 @@ Outages, security incidents and tickets that block many people are raised to the
 
 ## See it in action
 
-![A confirmed run scores a demo ConnectWise ticket 45 (high), sets it to Priority 2 and adds the score as an internal note](media/demo.gif)
+**1. AutomationAI scores the ticket, then sets its priority.**
 
-| The run result | The ticket in ConnectWise | The internal note |
-|---|---|---|
-| ![Run result: score 45, high, priority set from Priority 3 - Normal Response to Priority 2 - Quick Response, one internal note written](media/01-run-result.png) | ![ConnectWise ticket for Meridian Consulting on the Test Board, now at Priority 2 - Quick Response](media/02-ticket-priority.png) | ![The internal note with the score breakdown and the priority-scoring marker](media/03-internal-note.png) |
+![The workflow in the AutomationAI designer: Score the ticket, then Set the priority and note the score](media/01-designer.png)
+
+**2. The ticket's priority changes.** This one went from Priority 3 to Priority 2.
+
+![ConnectWise ticket for Meridian Consulting on the Test Board, now at Priority 2 - Quick Response](media/02-ticket-priority.png)
+
+**3. An internal note shows how the score was worked out.**
+
+![The internal note with the score breakdown and the priority-scoring marker](media/03-internal-note.png)
+
+This was a live run on a demo client's ticket in a ConnectWise sandbox.
 
 ## What happens
 

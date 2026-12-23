@@ -4,9 +4,15 @@ When a technician escalates or hands off a ticket, one click adds an internal no
 
 ## See it in action
 
-| What the technician sent | The run result |
-|---|---|
-| ![Run input: a demo ConnectWise ticket, the reason Outlook still crashing after repair, escalated to Tier 2](media/01-run-request.png) | ![Run result: the handoff summary with the problem, impact, what was tried, where it stands and next steps, added as an internal note](media/02-run-result.png) |
+**1. A technician escalates a ticket, and AutomationAI reads its history and writes the handoff.**
+
+![The workflow in the AutomationAI designer: Read the ticket history, an AI prompt that writes the handoff summary, then Post the handoff note](media/01-designer.png)
+
+**2. The next tier opens the ticket and finds the summary waiting.**
+
+![The internal note in ConnectWise: why it's being escalated, the problem, the impact, what was tried, where it stands, three suggested next steps and what is worth confirming](media/02-handoff-note.png)
+
+This was a live run on a demo client's ticket in a ConnectWise sandbox. The picture leaves out the last lines of the note, which link to the ticket.
 
 ## What happens
 

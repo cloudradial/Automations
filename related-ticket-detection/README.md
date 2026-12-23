@@ -4,9 +4,19 @@ When a new ticket comes in, your technician sees a note listing the same client'
 
 ## See it in action
 
-| What the technician sent | The run result |
-|---|---|
-| ![Run input: a new demo ConnectWise ticket, with ServiceAI's suggested related ticket and confirm set to true](media/01-run-request.png) | ![Run result: one related ticket found at 94% confidence, an internal note on the new ticket and a cross-reference note on the older one](media/02-run-result.png) |
+**1. AutomationAI shortlists the client's open tickets, and an AI prompt picks the true matches.**
+
+![The workflow in the AutomationAI designer: Find candidate tickets, an AI prompt that picks true matches, then Note and link](media/01-designer.png)
+
+**2. The new ticket gets a note naming the match and why.**
+
+![The internal note on the new ConnectWise ticket: one related ticket, 94% confident, because both describe Outlook crashing for front desk staff since the same morning](media/02-new-ticket-note.png)
+
+**3. The older ticket gets a note pointing back.**
+
+![The internal note on the older ConnectWise ticket: ticket 113868 looks like the same issue, and nothing was merged or closed](media/03-older-ticket-note.png)
+
+This was a live run on a demo client's tickets in a ConnectWise sandbox. The first note's picture leaves out its last lines, which are about the sandbox's address.
 
 ## What happens
 

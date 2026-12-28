@@ -4,9 +4,15 @@ Lets any automation finish by opening a ticket in your PSA, sending an email or 
 
 ## See it in action
 
-**One step opens the ticket or sends the email. There is no AI in it, so it can't repeat itself.**
+**1. One step opens the ticket or sends the email. There is no AI in it, so it can't repeat itself.**
 
 ![The ticket workflow in the AutomationAI designer: Start, Create ticket once, then End](media/01-designer.png)
+
+**2. Your team gets one ticket, with an internal note.**
+
+![An Autotask ticket for a demo client: the message for the client in the description, and an internal note telling the team to quote a storage add-on](media/02-ticket.png)
+
+This was a live run on an Autotask sandbox with a demo client. The sandbox's own AI triage then shortened the title and set the issue type. Running it again still found this ticket and didn't open another. Other notes are hidden in the picture.
 
 ## What happens
 

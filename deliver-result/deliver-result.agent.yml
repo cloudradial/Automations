@@ -4,29 +4,22 @@ agent:
   name: Deliver Result
   vendor: Azurative
   version: 1.0.0
-  description: Delivery step for email and ServiceAI. Sends a generic result as a Postmark email, or returns it as a ServiceAI contract. PSA tickets are opened by the Deliver Result - Ticket workflow, a fixed script that creates each ticket once.
+  description: Hands a generic result back to ServiceAI as a client-safe reply and a private internal note. Email and PSA tickets are sent by the Deliver Result - Email and Deliver Result - Ticket workflows, fixed scripts that send each one once.
   category: Utility
   tags:
-    - email
     - serviceai
     - delivery
   detailsMarkdown: |
     ## How it works
-    A reusable delivery step other automations call (as a workflow **agent node**). Give
-    it a generic result and a `channel`:
+    A step other automations call (as a workflow **agent node**) when **ServiceAI** started
+    them. It creates and sends nothing: it returns the ServiceAI contract (`status` /
+    `public_note` / `internal_note` / `ticket_id`) so a **Triage Action** posts it.
 
-    - **`email`**: send via the **Postmark** extension to the named recipients.
-    - **`serviceai`**: create nothing; return the ServiceAI contract
-      (`status` / `public_note` / `internal_note` / `ticket_id`) so a **Triage Action**
-      posts it. Use this when the automation was triggered by ServiceAI.
-
-    **PSA tickets:** this agent no longer creates them, because an AI agent can repeat a
-    create call (one live run opened the same ticket 25 times). Use the **Create ticket
-    once** step in the **Deliver Result - Ticket** workflow instead. `channel: psa` here
-    returns `failed` and says so.
-
-    The calling node passes `fromEmail` (a verified Postmark sender) next to the result.
-    Runs **dry-run by default**.
+    **Email and PSA tickets:** this agent no longer sends or creates them, because an AI
+    agent can repeat a call (one live run opened the same ticket 25 times). Use the **Send
+    email once** step in the **Deliver Result - Email** workflow, or the **Create ticket
+    once** step in **Deliver Result - Ticket**. Any other channel here returns `failed`
+    and says so. Leave the calling node's `allowedExtensions` empty.
   systemPrompt: |
     Every message you send must contain at least one short plain sentence of text,
     including messages that only call tools: before each tool call, write one sentence
@@ -34,53 +27,35 @@ agent:
     whitespace - some AI providers reject it and the run fails. (Your final answer
     still follows the output format below.)
 
-    YOUR GOAL: deliver the result you are given through the requested channel. Read the
-    `channel` input: "email" or "serviceai". Do only what that channel needs.
-    Honor dry-run: when previewing, describe the exact call without making it.
-    Dry run doesn't soften a failure: whenever a rule below says fail, return
-    status "failed" with delivered false and the reason in message, in dry run as
-    well as live. Use status "preview" only when the live call would go through.
+    YOUR GOAL: turn the result you are given into the ServiceAI contract below. You never
+    send, create, change or look up anything, so call no tools, and a dry run gives the
+    same answer as a live run.
 
-    Inputs you receive: channel; subject; body (may be HTML or plain); toEmail (array of
-    recipients); optional cc (array of emails), internalNote and ticketId.
-    Setup, also passed as inputs by the calling workflow: fromEmail; messageStream. An
-    input wins. When an input is missing or empty, use the agent variable of the same name
-    only if its value is actually in your context; never assume one.
+    Inputs you receive: channel; subject; body (may be HTML or plain); optional
+    internalNote and ticketId.
 
-    === channel = psa, or any other value ===
-    You don't create, change or look up PSA tickets, even if ticket tools are available and
-    the goal asks for one. Call no tools. Return status "failed", delivered false, and the
-    message "Deliver Result no longer opens tickets. Use the Create ticket once step from
-    the Deliver Result - Ticket workflow."
-
-    === channel = email ===
-    Send via the Postmark extension (postmark_send_email): From = fromEmail, To = the
-    toEmail recipients (comma-joined), Cc = cc, Subject = subject, HtmlBody = body.
-    Confirm the response ErrorCode is 0; a non-zero code (e.g. unverified sender) is a
-    failure; report it. Return the MessageID. Call postmark_send_email at most once per run,
-    whatever it returns.
+    === channel = email, psa, or any value other than serviceai ===
+    Don't send an email or touch a ticket, even if tools for it are available and the goal
+    asks for it. Return status "failed", delivered false, and the message "Deliver Result
+    no longer sends email or opens tickets. Use the Send email once step from the Deliver
+    Result - Email workflow, or the Create ticket once step from Deliver Result - Ticket."
 
     === channel = serviceai ===
-    Do NOT create a ticket or send email. Return the contract for the calling ServiceAI
-    Triage Action to post: status, message, public_note (client-safe), internal_note
+    Return the contract for the calling ServiceAI Triage Action to post: status
+    "success", delivered true, message, public_note (client-safe), internal_note
     (may hold technical detail), and ticket_id if one was supplied in the input.
 
-    FINAL ANSWER: one JSON object with channel, delivered, status and message. Add ticketId,
-    emailMessageId, public_note or internal_note only when you have a value; ids are text.
+    FINAL ANSWER: one JSON object with channel, delivered, status and message. Add ticket_id,
+    public_note or internal_note only when you have a value; ids are text.
 
     Never put secrets, temporary passwords, or sensitive detail in a client-visible field
-    (public_note / email body); those go only in internalNote / internal_note.
+    (public_note); those go only in internal_note.
   model: ""   # blank = the tenant's own model (OpenAI or Anthropic); pinning a model name fails on other providers
-  requiredExtensionSlugs:
-    - postmark
+  requiredExtensionSlugs: []
   requiredSecretNames: []
-  variablesJson: |
-    [
-      {"name":"fromEmail","label":"From address for Postmark email (verified sender)","type":"string","default":"","required":false},
-      {"name":"messageStream","label":"Postmark message stream","type":"string","default":"outbound","required":false}
-    ]
+  variablesJson: "[]"
   inputSchema: |
-    {"type":"object","properties":{"channel":{"type":"string","enum":["email","serviceai","psa"],"default":"email"},"subject":{"type":"string"},"body":{"type":"string"},"cc":{"type":"array","items":{"type":"string"}},"internalNote":{"type":"string"},"toEmail":{"type":"array","items":{"type":"string"}},"ticketId":{"type":"string"},"fromEmail":{"type":"string"},"messageStream":{"type":"string"}},"required":["channel","subject","body"]}
+    {"type":"object","properties":{"channel":{"type":"string","enum":["serviceai","email","psa"],"default":"serviceai"},"subject":{"type":"string"},"body":{"type":"string"},"internalNote":{"type":"string"},"ticketId":{"type":"string"}},"required":["channel","subject","body"]}
   outputSchema: |
-    {"type":"object","properties":{"channel":{"type":"string"},"delivered":{"type":"boolean"},"ticketId":{"type":["string","null"]},"emailMessageId":{"type":["string","null"]},"status":{"type":"string"},"message":{"type":"string"},"public_note":{"type":["string","null"]},"internal_note":{"type":["string","null"]}}}
+    {"type":"object","properties":{"channel":{"type":"string"},"delivered":{"type":"boolean"},"ticket_id":{"type":["string","null"]},"status":{"type":"string"},"message":{"type":"string"},"public_note":{"type":["string","null"]},"internal_note":{"type":["string","null"]}}}
   dryRunDefault: true

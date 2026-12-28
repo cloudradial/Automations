@@ -1,5 +1,6 @@
 // Embeds audit.ps1 (with the shared Endpoint LifeCycle Manager rules) into the "node-audit" step
-// and email.ps1 into the "node-message" step of the Weekly Fleet Audit export.
+// email.ps1 into the "node-message" step, and Deliver Result's send-email.ps1 (with _shared/postmark.ps1) into the
+// "node-deliver" step of the Weekly Fleet Audit export.
 // Usage: node build-audit.js <path to weekly-fleet-audit.yml>   (edited in place; defaults to ../weekly-fleet-audit.yml)
 const fs = require('fs');
 const y = require('js-yaml');
@@ -26,7 +27,17 @@ const msgNode = acts.find((a) => a.id === 'node-message');
 if (!msgNode) throw new Error('node-message step not found');
 msgNode.properties.script = read(__dirname + '/email.ps1').trimEnd() + '\n';
 
+// The same send-once step as deliver-result-email.yml. Its input is Build Email's output.
+const sendNode = acts.find((a) => a.id === 'node-deliver');
+if (!sendNode) throw new Error('node-deliver step not found');
+sendNode.type = 'powershell-script';
+sendNode.properties = {
+  script: read(__dirname + '/../../_shared/postmark.ps1').trimEnd() + '\n' + read(__dirname + '/../../deliver-result/src/send-email.ps1').trimEnd() + '\n',
+  timeoutSeconds: 300, retryCount: 0, parameters: [], aiExtensions: [],
+};
+if (acts.some((a) => ['agent', 'ai-prompt', 'foreach'].includes(a.type))) throw new Error('no AI or loop nodes: the email must go out once');
+
 const out = (header ? header + '\n' : '') + y.dump(wf, { lineWidth: -1, noRefs: true });
 y.load(out);
 fs.writeFileSync(target, out);
-console.log('embedded audit.ps1 + email.ps1 into', target, '|', out.length, 'bytes');
+console.log('embedded audit.ps1 + email.ps1 + send-email.ps1 into', target, '|', out.length, 'bytes');

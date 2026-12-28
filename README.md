@@ -129,7 +129,7 @@ Extensions aren't kept here. AutomationAI ships them as default (catalog) extens
 | [`vip-ticket-alert/`](vip-ticket-alert/) | Alert the Account Manager When a VIP Client Opens a Ticket | Workflow (PowerShell steps, no AI) | [AAI-00047](https://automations.cloudradial.com/marketplace/AAI-00047) |
 | [`waiting-on-client-nudge/`](waiting-on-client-nudge/) | Nudge Clients Who Haven't Replied, Then Close the Ticket | Workflow (PowerShell, no AI, runs on a schedule) | [AAI-00060](https://automations.cloudradial.com/marketplace/AAI-00060) |
 | [`weekly-client-summary/`](weekly-client-summary/) | Weekly Ticket Summary on the Client's Desktop | Workflow (one PowerShell step, no AI) | [AAI-00082](https://automations.cloudradial.com/marketplace/AAI-00082) |
-| [`weekly-fleet-audit/`](weekly-fleet-audit/) | Get a Weekly List of Warranty and Ownership Gaps | Workflow (PowerShell audit + Deliver Result agent) | [AAI-00032](https://automations.cloudradial.com/marketplace/AAI-00032) |
+| [`weekly-fleet-audit/`](weekly-fleet-audit/) | Get a Weekly List of Warranty and Ownership Gaps | Workflow (PowerShell, no AI) | [AAI-00032](https://automations.cloudradial.com/marketplace/AAI-00032) |
 
 ## Conventions
 

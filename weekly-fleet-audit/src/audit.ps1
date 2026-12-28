@@ -109,6 +109,8 @@ $msg = "Audited $($totals.computers) computers across $($totals.companies) compa
 $msg += $(if ($amCheck -eq 'ok') { " $($totals.noAccountManager) $(if ($totals.noAccountManager -eq 1) { 'company has' } else { 'companies have' }) no account manager." } else { ' Account managers could not be checked.' })
 Set-NodeOutput ([ordered]@{
     status              = 'ok'
+    toEmail             = @(Get-Prop $prev 'toEmail' | Where-Object { $_ })   # carried along for the send step
+    preview             = (Get-Prop $prev 'preview') -eq $true
     auditDate           = $runDate.ToString('yyyy-MM-dd', $ci)
     accountManagerCheck = $amCheck
     totals              = $totals

@@ -1,9 +1,9 @@
 # =====================================================================
 #  Weekly Fleet Audit - Build Email step
 #  Turns the Fleet Audit step's output (its node output arrives as this
-#  step's input) into the subject and HTML body Deliver Result sends.
+#  step's input) into the subject and HTML body the Send Audit step sends.
 #  The body is one line with single-quoted attributes and no double quotes
-#  or backslashes, because Send Audit's binding puts it inside a JSON string.
+#  or backslashes, so it is also safe to bind into a JSON string.
 # =====================================================================
 $ErrorActionPreference = 'Stop'
 function Get-Prop { param($o, $n) if ($null -eq $o) { return $null }; if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($n)) { return $o[$n] }; return $null }; $p = $o.PSObject.Properties[$n]; if ($p) { return $p.Value }; return $null }
@@ -111,11 +111,13 @@ $custom = @(Get-Prop $a 'standardsApplied' | Where-Object { $_ }).Count -gt 0
 W "<p style='margin-top:24px;padding-top:12px;border-top:1px solid $line;font-size:12px;color:$muted;line-height:1.5'>Computers are graded with the Endpoint LifeCycle Manager rules$(if ($custom) { ', using your own standards' }): <strong>Replace</strong> at $sRep or more years old, on an unsupported operating system that can't take Windows 11, or under $sMin GB of memory. <strong>Plan replacement</strong> at $sPlan or more years. <strong>Critical</strong> means $sCrit or more years old, Windows 10 or older, macOS $sMac or older, or under $sMin GB of memory. Servers and virtual machines are listed separately.$(if ($orph) { " $(if ($orph -eq 1) { '1 endpoint belongs to a deleted company and was' } else { "$orph endpoints belong to deleted companies and were" }) left out." }) This report is read-only: nothing in CloudRadial was changed.</p>"
 W "</div></body></html>"
 
-# One line, and nothing that would break the JSON string the Send Audit binding puts it in.
+# One line, and nothing that would break a JSON string if a binding puts it in one.
 $body = $b.ToString() -replace '[\r\n\t]+', ' ' -replace '\\', '&#92;' -replace '"', '&quot;'
 $subject = "Weekly Fleet Audit - $date$(if ($failed) { ' - audit failed' } elseif ($critical) { " - $critical critical" })"
 Set-NodeOutput ([ordered]@{
     channel = 'email'
+    preview = (Get-Prop $a 'preview') -eq $true   # the audit sends unless its run input asks for a preview
+    toEmail = @(Get-Prop $a 'toEmail' | Where-Object { $_ })
     subject = $subject
     body    = $body
     message = "Audit email ready ($([math]::Round($body.Length / 1024, 1)) KB)."

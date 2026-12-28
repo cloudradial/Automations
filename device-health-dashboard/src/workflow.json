@@ -1,7 +1,7 @@
 {
   "name": "Device Health Refresh (Datto RMM)",
   "description": "Reads Datto RMM device, patch and antivirus health, starts a Windows Update repair on named devices with patch problems, and updates the @DH tokens behind the Device Health dashboard. No AI.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "definition": {
     "schemaVersion": 1,
     "activities": [

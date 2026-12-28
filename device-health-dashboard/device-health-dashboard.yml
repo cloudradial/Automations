@@ -153,7 +153,8 @@ definition:
           $T.DHStale = [string]$staleList.Count; $T.DHNoteStale = 'not seen in 30+ days'
           $mx = [math]::Max(1, ($cnt.Values | Measure-Object -Maximum).Maximum)
           foreach ($k in 'Full', 'Pend', 'Err', 'Rbt', 'None') { $T["DHPatchN$k"] = [string]$cnt[$k]; $T["DHPatchBar$k"] = [string][math]::Round(100 * $cnt[$k] / $mx) }
-          for ($i = 1; $i -le 4; $i++) { $e = if ($i -le $osTop.Count) { $osTop[$i - 1] } else { $null }; $T["DHOsName$i"] = $(if ($e) { $e.Key } else { '' }); $T["DHOsN$i"] = $(if ($e) { [string]$e.Value } else { '' }); $T["DHOsPct$i"] = $(if ($e -and $n) { [string][math]::Round(100 * $e.Value / $n) } else { '' }) }
+          for ($i = 1; $i -le 4; $i++) { $e = if ($i -le $osTop.Count) { $osTop[$i - 1] } else { $null }; $T["DHOsName$i"] = $(if ($e) { $e.Key } else { '' }); $T["DHOsN$i"] = $(if ($e) { [string]$e.Value } else { '' }); $T["DHOsPct$i"] = $(if ($e -and $n) { [string][math]::Round(100 * $e.Value / $n) } else { '' })
+              $T["DHOsShare$i"] = $(if ($T["DHOsPct$i"]) { "$($T["DHOsPct$i"])%" } else { '' }) }   # with its % sign, so an unused row is blank; DHOsPct stays for widgets added before 1.0.1
           $SEV = @{ 3 = @('High', '#fee2e2', '#991b1b'); 2 = @('Medium', '#fef3c7', '#92400e'); 1 = @('Low', '#e0f2fe', '#075985') }
           for ($i = 1; $i -le 6; $i++) { $e = if ($i -le $needTop.Count) { $needTop[$i - 1] } else { $null }
               if ($e) { $s = $SEV[[int]$e.sev]; $T["DHNeedName$i"] = $e.name; $T["DHNeedIssue$i"] = $e.issue; $T["DHNeedSeen$i"] = $e.seen; $T["DHNeedSev$i"] = $s[0]; $T["DHNeedBg$i"] = $s[1]; $T["DHNeedFg$i"] = $s[2] }

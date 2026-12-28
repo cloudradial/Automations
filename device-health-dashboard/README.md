@@ -47,7 +47,7 @@ Datto RMM. Signal for the optional summary.
 
 **Once, in AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/device-health-dashboard/v1.0.0).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/device-health-dashboard/v1.0.1).
 2. Go to **Workflows > Import** and upload it.
 3. Click **Publish**, then **Deploy**.
 4. Run it once with **Test** and `"confirm": true` for your client (input below). That creates the tokens.
@@ -69,14 +69,14 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/dev
 
 ## Technical details
 
-**Marketplace ID:** AAI-00086 | **Type:** Workflow (one PowerShell step, no AI) plus a 4-widget dashboard | **Version:** 1.0.0
+**Marketplace ID:** AAI-00086 | **Type:** Workflow (one PowerShell step, no AI) plus a 4-widget dashboard | **Version:** 1.0.1
 
 ## Files
 
 | What | Link |
 |---|---|
 | View `device-health-dashboard.yml` | [GitHub](https://github.com/cloudradial/Automations/blob/main/device-health-dashboard/device-health-dashboard.yml) |
-| Download `device-health-dashboard.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/device-health-dashboard/v1.0.0) |
+| Download `device-health-dashboard.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/device-health-dashboard/v1.0.1) |
 | Widget HTML and demo token values | [widgets/](https://github.com/cloudradial/Automations/tree/main/device-health-dashboard/widgets) |
 | Step source, widget template builder and build script | [src/](https://github.com/cloudradial/Automations/tree/main/device-health-dashboard/src) |
 
@@ -106,6 +106,13 @@ The widget HTML never changes; every value is a company token (`@DHScoreNum`, `@
 |---|---|
 | `Datto-ApiUrl`, `Datto-ApiKey`, `Datto-ApiSecret` | Devices, components and fixes |
 | `CloudRadial-BaseUrl`, `CloudRadial-PublicKey`, `CloudRadial-PrivateKey` | Tokens and the Signal |
+
+## Updating from 1.0.0
+
+Version 1.0.1 removes a stray `%` that the **Patch Compliance** widget showed when a client had fewer than four operating systems. Dashboards already in use keep working. To get the fix:
+
+1. Import the new workflow, publish and deploy it, point your **Routine** at it, and run it once. That creates the new `@DHOsShare` tokens.
+2. Then replace the HTML of the **Patch Compliance** widget with the one in [widgets/widgets.json](https://github.com/cloudradial/Automations/blob/main/device-health-dashboard/widgets/widgets.json).
 
 ## Notes
 

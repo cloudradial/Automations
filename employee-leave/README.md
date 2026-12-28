@@ -12,7 +12,11 @@ Employees and managers submit one portal form, for themselves or for someone on 
 
 ![The workflow in the AutomationAI designer: Put the employee on leave](media/02-designer.png)
 
-The form is from a demo portal and wasn't submitted.
+**3. The ticket records what will happen, and when.**
+
+![An internal ticket note in ConnectWise: access pauses on January 4 and turns back on automatically on February 1](media/03-ticket-note.png)
+
+The form is from a demo portal and wasn't submitted. The ticket note is from a separate run with a test employee, in a ConnectWise sandbox.
 
 ## What your clients see in the portal
 

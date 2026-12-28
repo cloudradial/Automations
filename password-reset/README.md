@@ -12,7 +12,13 @@ Your clients reset their own Microsoft 365 password from the portal in seconds. 
 
 ![The workflow in the AutomationAI designer: Parse and Validate, Resolve and Ownership Gate, Safety Gates, Reset Password, then Finish](media/02-designer.png)
 
-The form is from a demo portal and wasn't submitted.
+**3. The client sees on the ticket that the reset is done.**
+
+![The client-visible ticket note in ConnectWise: Your password has been reset](media/03-ticket-note.png)
+
+The temporary password goes in a separate internal note, not in the note the client sees.
+
+The form is from a demo portal and wasn't submitted. The ticket note is from a separate run with a test account, in a ConnectWise sandbox.
 
 ## What your clients see in the portal
 

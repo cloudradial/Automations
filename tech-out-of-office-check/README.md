@@ -4,9 +4,13 @@ When a ticket is assigned to a technician who is out of the office, it moves to 
 
 ## See it in action
 
-**AutomationAI checks whether the technician is out, then moves the ticket and tells the dispatcher.**
+**1. AutomationAI checks whether the technician is out, then moves the ticket and tells the dispatcher.**
 
 ![The workflow in the AutomationAI designer: Check whether the assigned technician is out, then Handle the ticket and tell the dispatcher](media/01-designer.png)
+
+**2. The ticket gets an internal note saying who is out, until when, and what was done.** This run was set to hand the ticket back to dispatch. By default, it goes to a teammate who is in.
+
+![Internal note on a ConnectWise ticket: PDoe is out of office until Wednesday 4:00 PM, was removed as owner so the ticket goes back to dispatch, and the dispatcher was emailed](media/02-ticket-note.png)
 
 ## What your team sees
 

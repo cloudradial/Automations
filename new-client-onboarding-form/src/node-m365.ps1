@@ -166,15 +166,15 @@ function Set-GraphAccountEnabled {
     $null = Invoke-Graph -Method PATCH -Path "/v1.0/users/$(ConvertTo-GraphId $UserId)" -Body @{ accountEnabled = $Enabled } -Permission 'User.EnableDisableAccount.All (or User.ReadWrite.All)'
 }
 
-# Adds and/or removes licenses by SKU id (GUID). Needs LicenseAssignment.ReadWrite.All (or User.ReadWrite.All).
-# The user must have a usage location before a license can be added.
+# Adds and/or removes licences by SKU id (GUID). Needs LicenseAssignment.ReadWrite.All (or User.ReadWrite.All).
+# The user must have a usage location before a licence can be added.
 function Set-GraphLicense {
     param([string]$UserId, [string[]]$Add = @(), [string[]]$Remove = @())
     $toAdd = @($Add | Where-Object { $_ } | ForEach-Object { @{ skuId = [string]$_; disabledPlans = @() } })
     $toRemove = @($Remove | Where-Object { $_ } | ForEach-Object { [string]$_ })
     if (-not $toAdd.Count -and -not $toRemove.Count) { return }
     try { $null = Invoke-Graph -Method POST -Path "/v1.0/users/$(ConvertTo-GraphId $UserId)/assignLicense" -Body @{ addLicenses = $toAdd; removeLicenses = $toRemove } -Permission 'LicenseAssignment.ReadWrite.All (or User.ReadWrite.All)' }
-    catch { if ($_.Exception.Message -match '(?i)usage location') { throw "The user has no usage location, so Microsoft 365 can't assign a license. Set usageLocation first. ($($_.Exception.Message))" }; throw }
+    catch { if ($_.Exception.Message -match '(?i)usage location') { throw "The user has no usage location, so Microsoft 365 can't assign a licence. Set usageLocation first. ($($_.Exception.Message))" }; throw }
 }
 
 # Last sign-in times (signInActivity). With -UserId, one user; without, every user.

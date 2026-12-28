@@ -229,6 +229,100 @@ function Add-CrArchiveReport {
     $r = Invoke-CrApi -Path '/v2/archiveitem' -Method POST -Body $item
     return @{ action = 'created'; archiveId = $aid; itemId = (Get-CrId $r @('companyReportItemId', 'id', 'data.companyReportItemId', 'data.id')); location = $where }
 }
+
+# The answer options a synced multiple-choice question offers in the portal, so every value an automation writes
+# (2 compliant, 1 partial, 0 not applicable, -1 not determined, -2 not compliant) can also be picked by hand.
+$CrState['AssessmentOptions'] = @(
+    [ordered]@{ label = 'Yes'; value = 2 }, [ordered]@{ label = 'Partial'; value = 1 }, [ordered]@{ label = 'No'; value = -2 },
+    [ordered]@{ label = 'Not Applicable'; value = 0 }, [ordered]@{ label = 'Not Determined'; value = -1 })
+
+# Creates or refreshes one company assessment from JSON, answers it, and optionally runs it, so the portal shows a
+# dated, scored run linked to the assessment. No workbook upload.
+#   -Title      the assessment's title. The company's assessment (type 20) with this title is refreshed in place;
+#               without one, it is created.
+#   -Questions  each a hashtable: updateKey (a stable text such as a control name, so a re-run updates the same
+#               question), label, category, value (2 compliant, 1 partial, 0 not applicable, -1 not determined,
+#               -2 not compliant), and optionally textValue, publicNotes, privateNotes, isFlagged, explanation,
+#               evaluationInfo, remediationInfo, remediationLineItem, controlType, likelihood, risk, riskCost,
+#               riskImpact, order, type (80 choice, the default, or 0 text) and answerOptions.
+#   -Category, -Description, -Recommendations   the assessment's own fields, set when it is created
+#   -Visibility     0 partner only (the default) or 2 client visible, set when it is created
+#   -RemoveMissing  soft-delete the assessment's questions that aren't in -Questions
+#   -RunName        also create a run with this name, a dated snapshot that the portal's Assessments list shows
+#   -Preview        work out what would happen without writing
+# Returns @{ action = created | updated | would-create | would-update; assessmentId; runId; added; updated; removed; scores }.
+function Sync-CrAssessment {
+    param([int]$CompanyId, [string]$Title, [object[]]$Questions, [string]$Category = '', [string]$Description = '', [string]$Recommendations = '',
+        [int]$Visibility = 0, [switch]$RemoveMissing, [string]$RunName = '', [switch]$Preview)
+    if ($CompanyId -le 0 -or [string]::IsNullOrWhiteSpace($Title)) { throw 'Sync-CrAssessment needs a company id and a title.' }
+    $qs = @($Questions | Where-Object { $null -ne $_ })
+    if (-not $qs.Count) { throw "Sync-CrAssessment has no questions for '$Title'." }
+    $keys = @{}
+    foreach ($q in $qs) {
+        $k = [string](Get-CrProp $q 'updateKey'); $l = [string](Get-CrProp $q 'label')
+        if (-not $k -or -not $l) { throw "Every question of '$Title' needs an updateKey and a label." }
+        if ($keys.ContainsKey($k.ToLowerInvariant())) { throw "Two questions of '$Title' share the updateKey '$k'." }
+        $keys[$k.ToLowerInvariant()] = $true
+    }
+    $structure = @('updateKey', 'category', 'label', 'type', 'answerOptions', 'explanation', 'evaluationInfo', 'remediationInfo', 'remediationLineItem',
+        'remediationMonthlyUnits', 'remediationMonthlyUnitPrice', 'remediationProjectUnits', 'remediationProjectUnitPrice', 'controlType', 'likelihood', 'risk', 'riskCost', 'riskImpact', 'order')
+    $answerFields = @('value', 'textValue', 'publicNotes', 'privateNotes', 'isFlagged', 'owner')
+    $qBodies = @(foreach ($q in $qs) {
+            $b = [ordered]@{}
+            foreach ($f in $structure) { $v = Get-CrProp $q $f; if ($null -ne $v -and [string]$v -ne '') { $b[$f] = $v } }
+            if (-not $b.Contains('type')) { $b['type'] = 80 }
+            if ([int]$b['type'] -eq 80 -and -not $b.Contains('answerOptions')) { $b['answerOptions'] = $CrState['AssessmentOptions'] }
+            , $b
+        })
+    $aBodies = @(foreach ($q in $qs) {
+            $b = [ordered]@{ updateKey = [string](Get-CrProp $q 'updateKey') }
+            foreach ($f in $answerFields) { $v = Get-CrProp $q $f; if ($null -ne $v) { $b[$f] = $v } }
+            if ($b.Count -gt 1) { , $b }
+        })
+    $existing = @(Get-CrAll "/v2/odata/assessment?`$filter=$([uri]::EscapeDataString("companyId eq $CompanyId"))") | Where-Object {
+        $t = [string](Get-CrProp $_ 'type')
+        ([string](Get-CrProp $_ 'title')).Trim() -ieq $Title.Trim() -and ($t -eq '20' -or $t -eq 'Assessment') -and -not (Get-CrProp $_ 'isDeleted')
+    } | Sort-Object { [int](Get-CrProp $_ 'assessmentId') } | Select-Object -First 1
+    $aid = Get-CrId $existing @('assessmentId')
+    $res = @{ action = ''; assessmentId = $aid; runId = 0; added = 0; updated = 0; removed = 0; scores = $null }
+    if ($Preview) { $res.action = $(if ($aid) { 'would-update' } else { 'would-create' }); return $res }
+    $chunk = 1000
+    $slice = { param($list, [int]$from) @($list[$from..([Math]::Min($from + $chunk, $list.Count) - 1)]) }
+    if ($aid) {
+        $res.action = 'updated'
+        for ($i = 0; $i -lt $qBodies.Count; $i += $chunk) {
+            # removeMissing only when every question fits in one call, or a later chunk would delete an earlier one's questions.
+            $r = Invoke-CrApi -Path "/v2/assessment/$aid/questions?companyId=$CompanyId" -Method PUT -Body ([ordered]@{ questions = (& $slice $qBodies $i); removeMissing = [bool]($RemoveMissing -and $qBodies.Count -le $chunk) })
+            $d = Get-CrProp $r 'data'; if ($null -eq $d) { $d = $r }
+            $res.added += [int](Get-CrProp $d 'added'); $res.updated += [int](Get-CrProp $d 'updated'); $res.removed += [int](Get-CrProp $d 'removed')
+        }
+    }
+    else {
+        $res.action = 'created'
+        $first = & $slice $qBodies 0
+        $r = Invoke-CrApi -Path '/v2/assessment' -Method POST -Body ([ordered]@{ companyId = $CompanyId; title = $Title; type = 20; category = $Category; description = $Description; recommendations = $Recommendations; visibility = $Visibility; questions = $first })
+        $aid = Get-CrId $r @('data.assessmentId', 'assessmentId')
+        if (-not $aid) { throw "CloudRadial created the assessment '$Title' but its reply had no assessmentId." }
+        $res.assessmentId = $aid; $res.added = $first.Count
+        for ($i = $chunk; $i -lt $qBodies.Count; $i += $chunk) {
+            $part = & $slice $qBodies $i
+            $null = Invoke-CrApi -Path "/v2/assessment/$aid/questions?companyId=$CompanyId" -Method PUT -Body ([ordered]@{ questions = $part })
+            $res.added += $part.Count
+        }
+    }
+    for ($i = 0; $i -lt $aBodies.Count; $i += $chunk) {
+        $r = Invoke-CrApi -Path "/v2/assessment/$aid/answers?companyId=$CompanyId" -Method PATCH -Body ([ordered]@{ answers = (& $slice $aBodies $i) })
+        $d = Get-CrProp $r 'data'; if ($null -eq $d) { $d = $r }
+        $s = Get-CrProp $d 'scores'; if ($null -ne $s) { $res.scores = $s }
+    }
+    if ($RunName) {
+        $run = Invoke-CrApi -Path "/v2/assessment/$aid/run" -Method POST -Body ([ordered]@{ companyId = $CompanyId; name = $RunName })
+        $res.runId = Get-CrId $run @('data.assessmentId', 'assessmentId')
+        $rd = Get-CrProp $run 'data'; if ($null -eq $rd) { $rd = $run }
+        if ($null -ne (Get-CrProp $rd 'totalScore')) { $res.scores = [ordered]@{ totalScore = Get-CrProp $rd 'totalScore'; compliantScore = Get-CrProp $rd 'compliantScore'; partialScore = Get-CrProp $rd 'partialScore'; maxScore = Get-CrProp $rd 'maxScore'; questionCount = Get-CrProp $rd 'questionCount' } }
+    }
+    return $res
+}
 # ---------- end _shared/cloudradial.ps1 ----------
 # <<< _shared/cloudradial.ps1
 # >>> _shared/psa.ps1 (generated by _shared/inject.js; edit the source, not this block)
@@ -499,7 +593,8 @@ function Save-PsaCwInfoHost {
 }
 
 # One call to the connected PSA. Path is relative to the API base (or a full URL).
-# Retries 429 (and 502, 503, 504 on GET) honoring Retry-After; other errors throw a plain message.
+# Retries 429 (and 500, 502, 503, 504 on GET) honoring Retry-After; other errors throw a plain message.
+# A write that fails with 500 is not retried, because the PSA may have saved it (see Add-PsaNote's read-back).
 # A JSON array reply comes back as its items (Invoke-RestMethod itself hands it over as ONE [object[]], which
 # "@(...) | Where-Object" would see as a single record), so a one-item list is just that item.
 # Redirects are never followed blindly: a GET follows up to 3 to a safe https address (Get-PsaRedirectTarget);
@@ -541,7 +636,7 @@ function Invoke-Psa {
             throw "$(Get-PsaName) $Method $Path was answered with a redirect$codeText instead of a result, so the change may or may not have been saved. It was not sent again. Set the API URL secret to the address the PSA uses."
         }
         $code = Get-PsaHttpStatus $err
-        if (($code -eq 429 -or ($isRead -and $code -in @(502, 503, 504))) -and $i -lt $PsaState.MaxRetries) { Start-Sleep -Seconds (Get-PsaRetryAfter $err $i); continue }
+        if (($code -eq 429 -or ($isRead -and $code -in @(500, 502, 503, 504))) -and $i -lt $PsaState.MaxRetries) { Start-Sleep -Seconds (Get-PsaRetryAfter $err $i); continue }
         throw "$(Get-PsaName) $Method $Path failed$(if ($code) { " (HTTP $code)" }): $(Get-PsaErrorText $err)"
     }
 }
@@ -565,6 +660,24 @@ function Get-PsaAtCompleteStatuses {
     return $v
 }
 
+# HaloPSA stores "Unassigned" as an agent record of its own (id 1), so an unassigned ticket still has an
+# agent_id, and its agent_name is often blank or missing. Returns '' for that agent, else the id as text.
+# Agent 1 without a name is looked up once per run; if the lookup fails it is taken as Unassigned.
+function Get-PsaHaloAssignee {
+    param($AgentId, $AgentName)
+    if ((Test-PsaBlank $AgentId) -or [string]$AgentId -eq '-1') { return '' }
+    $name = ([string]$AgentName).Trim()
+    if (-not $name -and [string]$AgentId -eq '1') {
+        if (-not $PsaState.ContainsKey('HaloAgentOne')) {
+            $PsaState.HaloAgentOne = 'Unassigned'
+            try { $n = ([string](Get-PsaProp (Invoke-Psa GET '/Agent/1') 'name')).Trim(); if ($n) { $PsaState.HaloAgentOne = $n } } catch { }
+        }
+        $name = $PsaState.HaloAgentOne
+    }
+    if ($name -eq 'Unassigned') { return '' }
+    return [string]$AgentId
+}
+
 # Normalized ticket: @{ id; summary; description; companyId; status; assigneeId; assigneeIds; raw }.
 function Get-PsaTicket {
     param([string]$Id)
@@ -586,8 +699,8 @@ function Get-PsaTicket {
         }
         'halopsa' {
             $t = Invoke-Psa GET "/Tickets/$($Id)?includedetails=true"
-            $a = Get-PsaProp $t 'agent_id'
-            return @{ id = $Id; summary = [string](Get-PsaProp $t 'summary'); description = [string](Get-PsaProp $t 'details'); companyId = [string](Get-PsaProp $t 'client_id'); status = [string](Get-PsaProp $t 'status_id'); assigneeId = $(if (Test-PsaBlank $a) { '' } else { [string]$a }); assigneeIds = @(); raw = $t }
+            $a = Get-PsaHaloAssignee (Get-PsaProp $t 'agent_id') (Get-PsaProp $t 'agent_name')
+            return @{ id = $Id; summary = [string](Get-PsaProp $t 'summary'); description = [string](Get-PsaProp $t 'details'); companyId = [string](Get-PsaProp $t 'client_id'); status = [string](Get-PsaProp $t 'status_id'); assigneeId = $a; assigneeIds = @(); raw = $t }
         }
         'kaseyabms' {
             $t = Get-PsaProp (Invoke-Psa GET "/servicedesk/tickets/$Id") 'Result'
@@ -1301,12 +1414,20 @@ function Get-PsaTicketNotes {
             }
         }
         'halopsa' {
-            # Unverified: GET /api/Actions?ticket_id= returns { actions } with note (or note_html), hiddenfromuser and
-            # datetime; who_type 2 is taken to mean the end user wrote it.
+            # GET /api/Actions?ticket_id= returns { actions } with note (or note_html), hiddenfromuser and datetime.
+            # Who wrote it (seen on a live HaloPSA tenant, 2026-12): agent and system actions carry who_type 0 or 1, and
+            # an agent's note has a real who_agentid. An end user's reply (portal or API) had no who_type, who_agentid -1
+            # and who = the user's name. So a visible note is the client's when who_type is 2, or when who_type is blank,
+            # there is no agent id and who isn't System or Automation.
             $r = Invoke-PsaRead "/Actions?ticket_id=$Id&excludesys=true&count=500" $what
             $rows = @(Get-PsaListReply $r @('actions'))
             foreach ($n in @($rows | Where-Object { $null -ne $_ })) {
-                & $add (Get-PsaProp $n 'id') (ConvertTo-PsaPlainText ([string](Get-PsaFirst $n @('note', 'note_html')))) ([string](Get-PsaProp $n 'outcome')) (Get-PsaFirst $n @('datetime', 'actiondatecreated')) ((Get-PsaProp $n 'hiddenfromuser') -eq $true) ([string](Get-PsaProp $n 'who_type') -eq '2') ([string](Get-PsaProp $n 'who')) $n
+                $hidden = (Get-PsaProp $n 'hiddenfromuser') -eq $true
+                $whoType = ([string](Get-PsaProp $n 'who_type')).Trim()
+                $who = [string](Get-PsaProp $n 'who')
+                $agentId = 0; $null = [long]::TryParse(([string](Get-PsaProp $n 'who_agentid')).Trim(), [ref]$agentId)
+                $client = (-not $hidden) -and ($whoType -eq '2' -or ($whoType -eq '' -and $agentId -le 0 -and $who.Trim() -notmatch '^(?i)(system|automation)\b'))
+                & $add (Get-PsaProp $n 'id') (ConvertTo-PsaPlainText ([string](Get-PsaFirst $n @('note', 'note_html')))) ([string](Get-PsaProp $n 'outcome')) (Get-PsaFirst $n @('datetime', 'actiondatecreated')) $hidden $client $who $n
             }
         }
         'kaseyabms' {
@@ -1834,7 +1955,7 @@ function ConvertTo-PsaTicketRow {
                 closedByStatus = (((Get-PsaProp $t 'hasbeenclosed') -eq $true) -or $sname -match '(?i)\b(closed|resolved|completed?|cancell?ed)\b' -or [bool]$AssumeClosed)
                 companyId = (Get-PsaProp $t 'client_id'); companyName = (Get-PsaProp $t 'client_name')
                 contactId = (Get-PsaProp $t 'user_id'); contactName = (Get-PsaProp $t 'user_name'); contactEmail = (Get-PsaFirst $t @('user_email', 'emailaddress'))
-                assigneeId = (Get-PsaProp $t 'agent_id'); assigneeName = (Get-PsaProp $t 'agent_name'); queueId = (Get-PsaProp $t 'team_id'); queueName = (Get-PsaProp $t 'team'); priority = $plabel
+                assigneeId = (Get-PsaHaloAssignee (Get-PsaProp $t 'agent_id') (Get-PsaProp $t 'agent_name')); assigneeName = (Get-PsaProp $t 'agent_name'); queueId = (Get-PsaProp $t 'team_id'); queueName = (Get-PsaProp $t 'team'); priority = $plabel
                 created = (Get-PsaProp $t 'dateoccurred'); updated = $upd; closed = $cl; ticketType = (Get-PsaProp $t 'tickettype_id')
                 configIds = @(Get-PsaProp $t 'assets' | Where-Object { $null -ne $_ } | ForEach-Object { Get-PsaProp $_ 'id' }) }
         }

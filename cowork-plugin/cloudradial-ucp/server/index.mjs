@@ -17832,7 +17832,7 @@ var tools = [
 
 // src/index.ts
 var server = new Server(
-  { name: "cloudradial-ucp", version: "2.8.0" },
+  { name: "cloudradial-ucp", version: "2.8.1" },
   { capabilities: { tools: {} } }
 );
 var toolByName = new Map(tools.map((t) => [t.name, t]));

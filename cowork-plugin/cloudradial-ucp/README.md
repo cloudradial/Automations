@@ -78,6 +78,9 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/cow
 
 ## What's new
 
+**2.8.1** ([release notes](https://github.com/cloudradial/Automations/releases/tag/v2.8.1))
+- New example pictures in the skill guides, using demo data only, and two picture links fixed. Nothing about how the plugin works has changed.
+
 **2.8.0** ([release notes](https://github.com/cloudradial/Automations/releases/tag/v2.8.0))
 - Covers the rest of the CloudRadial API: security roles and role assignments, feature sets, support PINs, policy review and exceptions, licenses and who holds them, webhooks, the audit log and sync logs, Signal devices, and Microsoft 365 groups and admins.
 - Create assessments and templates directly, edit single questions, and record answers without re-importing a spreadsheet.
@@ -102,7 +105,7 @@ Earlier versions are on the [releases page](https://github.com/cloudradial/Autom
 
 ## Technical details
 
-**Marketplace ID:** AAI-00007 | **Type:** Plugin (Claude) | **Version:** 2.8.0
+**Marketplace ID:** AAI-00007 | **Type:** Plugin (Claude) | **Version:** 2.8.1
 
 ## Install: start here
 

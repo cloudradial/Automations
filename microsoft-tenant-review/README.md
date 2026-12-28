@@ -12,7 +12,15 @@ Review a client's Microsoft 365 tenant in one click: a scored security assessmen
 
 ![The workflow in the AutomationAI designer: Secure Score assessment, then License and MFA review](media/02-designer.png)
 
-The form is from a demo portal and wasn't submitted.
+**3. The client gets a security assessment, one question per Microsoft check.**
+
+![The finished assessment in the client's portal, with compliant and non-compliant Microsoft 365 settings](media/03-assessment.png)
+
+**4. Planner cards turn the findings into things to act on.**
+
+![A Planner card: You have 7 licenses nobody is using](media/04-licence-card.png)
+
+These pictures are from a demo portal and a test Microsoft 365 tenant. The form wasn't submitted: the workflow was run directly, without the cards that name people.
 
 ## What your clients see in the portal
 

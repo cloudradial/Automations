@@ -2,6 +2,12 @@
 
 When Datto RMM raises an alert, this automation tries a safe fix on its own, checks that it worked, and closes the alert. Anything it can't fix safely becomes a ticket in your PSA, so nothing slips through.
 
+## See it in action
+
+**The shared RMM Agent tries the safe fix, and a separate step opens a ticket when one is needed.**
+
+![The workflow in the AutomationAI designer: the Agent step, then Open PSA ticket](media/01-designer.png)
+
 ## What happens
 
 **A workstation runs low on disk space.** The automation runs your Datto disk cleanup on that device, waits for it to finish, and checks free space again. You approve the cleanup in your AutomationAI Inbox before it runs. If there's enough space afterwards, the alert is resolved and the before and after numbers are recorded. If not, the alert stays open and a ticket is opened.

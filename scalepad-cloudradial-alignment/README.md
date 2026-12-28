@@ -2,6 +2,12 @@
 
 Moving clients from ScalePad Lifecycle Manager to CloudRadial, and the data is messy? An AI agent matches your clients, reads both sides, and gives you a reviewed plan to approve before the move runs.
 
+## See it in action
+
+**One AI agent reads both sides and drafts the plan for you to approve.**
+
+![The workflow in the AutomationAI designer: Run inputs, then the Alignment Agent](media/01-designer.png)
+
 ## What happens
 
 This is optional. The move itself is done by the [ScalePad to CloudRadial Sync](https://github.com/cloudradial/Automations/tree/main/scalepad-cloudradial-sync). Use this first when client matches are unclear, devices are typed wrong, or warranty dates conflict.

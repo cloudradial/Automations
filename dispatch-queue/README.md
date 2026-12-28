@@ -2,6 +2,14 @@
 
 A standing assistant for your service desk. Every half hour on weekdays it looks at the tickets nobody has picked up, ranks them by how urgent they really are, tells each technician which ticket to take next, and proposes who should own each one. You approve or deny each assignment, and it learns from what you deny.
 
+## See it in action
+
+**One AI agent ranks the tickets and proposes who takes each one.**
+
+![The workflow in the AutomationAI designer: the Dispatch check-in agent](media/01-designer.png)
+
+This is the Autotask version. The ConnectWise PSA and HaloPSA versions are separate workflow files.
+
 ## What your team sees
 
 - **A short list after each check-in:** "Next best ticket per technician", one line each, with the ticket number, summary and score. Post it to a Teams channel if you like.

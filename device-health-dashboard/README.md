@@ -2,6 +2,12 @@
 
 A branded dashboard in your client's portal that shows how healthy their computers are right now: a health score, patch status, antivirus, reboots pending, devices that stopped checking in, and the fixes Datto RMM made automatically. It refreshes every hour from Datto RMM.
 
+## See it in action
+
+**One step reads Datto RMM and refreshes the dashboard.**
+
+![The workflow in the AutomationAI designer: Refresh the Device Health dashboard](media/01-designer.png)
+
 ## What your clients see in the portal
 
 A **Device Health** dashboard with four widgets:

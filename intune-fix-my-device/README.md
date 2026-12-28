@@ -2,6 +2,18 @@
 
 A user whose laptop or phone is acting up picks a fix in the portal. AutomationAI runs an Intune sync, a remote lock or a passcode reset on that user's own device. A technician approves every action in the Inbox before it runs.
 
+## See it in action
+
+**1. A client picks the fix they need.**
+
+![The Fix my device portal form, filled in with a demo device](media/01-portal-form.png)
+
+**2. AutomationAI checks the request. A valid one goes to the agent, and anything else stops there.**
+
+![The workflow in the AutomationAI designer: Read UCP Request, then Request Valid. If it is, Run Device Action and Internal Note Summary; if not, End Rejected](media/02-designer.png)
+
+The form is from a demo portal and wasn't submitted.
+
 ## What your clients see in the portal
 
 A **Fix my device** form with two fields: the action they need (Sync, Lock or Reset passcode) and an optional device name.

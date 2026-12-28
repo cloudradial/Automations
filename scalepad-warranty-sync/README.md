@@ -2,6 +2,12 @@
 
 Your UCP portal keeps every computer's warranty date in step with ScalePad Lifecycle Manager, and puts one plain "Endpoint Warranty Renewal" card on each client's Planner listing the computers whose warranty has ended. Nothing else comes across from ScalePad, and your clients never see the ScalePad name.
 
+## See it in action
+
+**One step brings the warranty dates across and keeps the Planner card current.**
+
+![The workflow in the AutomationAI designer: Sync warranty dates](media/01-designer.png)
+
 ## What your clients see in the portal
 
 **On each computer.** Under **Infrastructure > Endpoints**, the warranty date matches ScalePad. A blank purchase date is filled in too, so hardware refresh reviews can work out each computer's age.

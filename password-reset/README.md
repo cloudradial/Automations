@@ -2,6 +2,18 @@
 
 Your clients reset their own Microsoft 365 password from the portal in seconds. Built-in checks stop anyone resetting someone else's password, an admin's, or an account that looks at risk.
 
+## See it in action
+
+**1. A client asks for a reset from the portal.**
+
+![The Password Reset portal form, filled in with a demo email address](media/01-portal-form.png)
+
+**2. AutomationAI checks who is asking before it resets anything.**
+
+![The workflow in the AutomationAI designer: Parse and Validate, Resolve and Ownership Gate, Safety Gates, Reset Password, then Finish](media/02-designer.png)
+
+The form is from a demo portal and wasn't submitted.
+
 ## What your clients see in the portal
 
 **A Password Reset form.** The client enters the email address of their own account and submits the form. A ticket is created, as with any other request.

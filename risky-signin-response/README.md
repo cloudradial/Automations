@@ -2,6 +2,12 @@
 
 Every hour, this automation finds the people Microsoft flags as high risk in a client's Microsoft 365, opens a priority ticket, signs them out and makes them choose a new password. Your team stays in charge: no account is blocked unless you say so.
 
+## See it in action
+
+**AutomationAI finds the risky users first. Blocking is its own step, for accounts you confirm.**
+
+![The workflow in the AutomationAI designer: Read inputs, Find risky users, Respond to new risky users, Block confirmed accounts, then Summarize](media/01-designer.png)
+
 ## What happens
 
 **Every hour, in the background.** When Microsoft says a user's sign-ins look risky, your team gets a high-priority ticket in your PSA. If that user is an admin, the ticket is critical.

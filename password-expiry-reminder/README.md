@@ -2,6 +2,12 @@
 
 Every day, each person whose Microsoft 365 password is about to expire gets a short email with the date and how to change it. Nobody gets locked out on a Monday morning, and your service desk gets fewer "my password expired" tickets.
 
+## See it in action
+
+**AutomationAI finds the passwords that expire soon, then sends the reminders.**
+
+![The workflow in the AutomationAI designer: Read inputs, Find passwords that expire soon, then Send reminders](media/01-designer.png)
+
 ## What your clients see
 
 - **A friendly email 14, 7 and 1 days before their password expires** (you choose the days). It greets them by first name, gives the exact expiry date and time, and explains three ways to change it: Ctrl+Alt+Del on a work PC, Outlook on the web, or the reset page.

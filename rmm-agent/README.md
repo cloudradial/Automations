@@ -2,6 +2,16 @@
 
 This is the shared AI agent behind two automations: one fixes common workstation alerts, the other reports each client's patch status. It works through Datto RMM, follows strict safety rules, and hands anything it can't handle to your team as a ticket.
 
+## See it in action
+
+**1. In the alert fix automation, the agent works the alert. A separate step opens a ticket when one is needed.**
+
+![The alert fix workflow in the AutomationAI designer: the Agent step, then Open PSA ticket](media/01-alert-fix-designer.png)
+
+**2. In the patch report automation, the agent does the whole job.**
+
+![The patch compliance workflow in the AutomationAI designer: Start, the Agent step, then End](media/02-patch-compliance-designer.png)
+
 ## What happens
 
 You don't run this agent on its own. You install it once, and these automations give it a job to do:

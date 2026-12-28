@@ -2,6 +2,12 @@
 
 Every day, this automation reads a client's failing CloudRadial policies and fixes the ones it safely can: it adds users without MFA to your MFA group, starts overdue Defender scans, removes software that isn't allowed, and reminds people about overdue training. Anything it can't fix goes to your team in one internal note.
 
+## See it in action
+
+**AutomationAI reads the client's open exceptions, then hands each kind to its own agent.**
+
+![The workflow in the AutomationAI designer: Read open policy exceptions, then the MFA, Defender scan, Unauthorized software and Training reminder remediators, then Internal note summary](media/01-designer.png)
+
 ## What happens
 
 1. A Routine runs it for one client, once a day.

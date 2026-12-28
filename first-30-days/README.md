@@ -2,6 +2,14 @@
 
 Run one workflow for a new client and, in a few minutes, they have starter portal content, their Microsoft Secure Score as a portal assessment, and a card on their Planner board showing the Microsoft 365 licences they could save on. You get a one-paragraph summary of all of it.
 
+## See it in action
+
+**One run sets up the portal content, the security score and the licence card.**
+
+![The workflow in the AutomationAI designer: Read the client, Check the portal setup, Add portal content, Secure Score assessment, Licence check settings, Find unused licences, Licence card for the client, then Week-one summary](media/01-designer.png)
+
+This is the week-one workflow.
+
 ## What happens
 
 - **Their portal gets its starter content.** Users, replacement tokens, request forms and menu tiles are added to the client's existing CloudRadial company. Anything already there is skipped, so running it again adds nothing twice. New menu tiles are shown to Everyone.

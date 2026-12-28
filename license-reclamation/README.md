@@ -2,6 +2,12 @@
 
 Once a month, each client gets one card on their CloudRadial Planner board listing the paid Microsoft 365 licences nobody has used in 60 days, with an estimated monthly saving. You can raise it at the next review. Nothing is removed automatically.
 
+## See it in action
+
+**AutomationAI finds the unused licences, then updates the client's Planner card.**
+
+![The workflow in the AutomationAI designer: Read inputs, Find unused licences, then Update Planner card](media/01-designer.png)
+
 ## What happens
 
 - **Once a month, a card appears or updates.** It is called "Reclaim unused Microsoft 365 licences" and sits on that client's Planner board.

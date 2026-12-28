@@ -2,6 +2,18 @@
 
 A client picks an app and a computer on a portal form, and Datto RMM installs it. No technician touches it: the ticket gets a note with the result and the requester gets a Signal desktop notice when it's done.
 
+## See it in action
+
+**1. A client picks an app and a computer.**
+
+![The Request Software portal form, filled in with a demo app and computer](media/01-portal-form.png)
+
+**2. One step checks the request and asks Datto RMM to install the app.**
+
+![The workflow in the AutomationAI designer: Install the requested software](media/02-designer.png)
+
+The form is from a demo portal and wasn't submitted.
+
 ## What your clients see in the portal
 
 A **Request Software** form with two dropdowns: **Which app do you need?** (for example Google Chrome, Zoom, 7-Zip, Notepad++) and **Which computer?** (their own company's computers). After they submit, a Signal arrives on their desktop: "Zoom is installed".

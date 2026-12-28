@@ -2,6 +2,12 @@
 
 See who is behind on KnowBe4 security training right in your client's CloudRadial portal, and get one follow-up ticket per company listing them. It doubles as compliance evidence.
 
+## See it in action
+
+**AutomationAI reads the overdue training, updates the portal records, then opens one ticket.**
+
+![The workflow in the AutomationAI designer: Pick the CloudRadial company, Fetch incomplete KnowBe4 users, Ensure CloudRadial flexible asset type, Create or update CloudRadial records, then Summarize assets and open PSA ticket](media/01-designer.png)
+
 ## What happens
 
 The automation runs on a schedule you choose, or whenever your team starts it.

@@ -2,6 +2,18 @@
 
 Manage your clients' CloudRadial portals by asking Codex in plain English. Look up a client, set up a portal, build training and assessments, or report across every client, without scripts or switching screens.
 
+## See it in action
+
+These are the kinds of things you can ask for, shown in a demo portal.
+
+**1. An assessment, scored and charted in the client's portal.**
+
+![A Secure Score Assessment in the CloudRadial portal, with a chart each for apps, data, device and identity](media/01-assessment.png)
+
+**2. A training course, with its lessons and final exam.**
+
+![A Phishing Awareness Training course in the CloudRadial portal with six lessons](media/02-course.png)
+
 ## What you can ask
 
 - **Get started.** Codex connects to your portal and gives you a tour. "Set up the CloudRadial plugin"

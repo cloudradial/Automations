@@ -2,6 +2,12 @@
 
 Once a month, see which of a client's Microsoft 365 accounts and guests haven't signed in for 90 days, then disable only the ones you approve.
 
+## See it in action
+
+**AutomationAI finds the inactive accounts first. Disabling is its own step, for accounts you confirm.**
+
+![The workflow in the AutomationAI designer: Read inputs, Find inactive accounts, Disable confirmed accounts, then Report and note](media/01-designer.png)
+
 ## What happens
 
 - **Once a month, a review is saved.** A plain report lists every inactive account and guest, with their last sign-in and how long they've been inactive. It goes into the client's **Account Reviews** report archive, which only admins can see. It never goes into the knowledge base.

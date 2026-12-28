@@ -4,9 +4,17 @@ A branded dashboard in your client's portal that shows how healthy their compute
 
 ## See it in action
 
-**One step reads Datto RMM and refreshes the dashboard.**
+**1. One step reads Datto RMM and refreshes the dashboard.**
 
 ![The workflow in the AutomationAI designer: Refresh the Device Health dashboard](media/01-designer.png)
+
+**2. Your client sees one health score and the numbers behind it.**
+
+![The Device Health Overview widget in the portal: a score of 55, Fair, with tiles for managed devices, online now, fully patched, antivirus OK, reboot pending and not checking in](media/02-overview.png)
+
+**3. Below that, the devices that need attention and the fixes Datto RMM made.**
+
+![The Needs Attention widget listing six devices with an issue, last seen date and priority, next to the Automatic Remediation widget showing a successful Windows Update repair](media/03-attention-and-fixes.png)
 
 ## What your clients see in the portal
 

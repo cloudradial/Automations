@@ -1,5 +1,5 @@
-# Strict-mode harness for the three steps of knowbe4.yml built from src/: "Pick the CloudRadial company",
-# "Create or update CloudRadial records" and "Summarize assets & open PSA ticket". Runs each step exactly as it is in the .yml (extracted by
+# Strict-mode harness for the four steps of knowbe4.yml built from src/: "Pick the CloudRadial company",
+# "Fetch incomplete KnowBe4 users", "Create or update CloudRadial records" and "Summarize assets & open PSA ticket". Runs each step exactly as it is in the .yml (extracted by
 # build.js --extract) under Set-StrictMode -Version Latest, on all six PSAs, with the shared mocks
 # (_shared/tests/mock.ps1). Placeholder data only (Contoso, Example MSP).
 # Usage: pwsh -NoProfile -File knowbe4/src/test.ps1
@@ -11,7 +11,7 @@ $tmp = Join-Path ([IO.Path]::GetTempPath()) ("kb4-test-" + [guid]::NewGuid().ToS
 if ($LASTEXITCODE -ne 0) { throw 'knowbe4.yml is out of date. Run node build.js first.' }
 & node (Join-Path $PSScriptRoot 'build.js') --extract $tmp | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Could not extract the steps.' }
-$Steps = @{ company = Get-Content -Raw (Join-Path $tmp 'resolve-company.ps1'); records = Get-Content -Raw (Join-Path $tmp 'create-assets.ps1'); ticket = Get-Content -Raw (Join-Path $tmp 'summarize-and-ticket.ps1') }
+$Steps = @{ company = Get-Content -Raw (Join-Path $tmp 'resolve-company.ps1'); fetch = Get-Content -Raw (Join-Path $tmp 'fetch-incomplete-users.ps1'); records = Get-Content -Raw (Join-Path $tmp 'create-assets.ps1'); ticket = Get-Content -Raw (Join-Path $tmp 'summarize-and-ticket.ps1') }
 Remove-Item -Recurse -Force $tmp
 
 function Get-NodeInput { param([string]$Name) if ($Name) { return $global:NodeIn[$Name] }; return $global:NodeIn }
@@ -92,6 +92,62 @@ $r = Invoke-Step company @{ trigger = [pscustomobject]@{ companyId = 99 } }
 Check 'company: an unknown id stops the run' ($r.err -match 'has no company 99') $r.err
 $r = Invoke-Step company @{ trigger = [pscustomobject]@{ companyId = 'Contoso' } }
 Check 'company: a name instead of an id stops the run' ($r.err -match 'not a number|isn.t a number') $r.err
+
+# ---- Fetch incomplete KnowBe4 users ----
+# Rows carry only the fields the real API sends: users have no name, enrollments have no user_id or due_date.
+$KB = 'https://us.api.knowbe4.com'
+$KbSecrets = @{ 'KnowBe4-ApiUrl' = "$KB (US)"; 'KnowBe4-ApiKey' = 'kbkey' }
+function KbUser { param([int]$Id, [string]$First = 'User', [string]$Last = "$Id") [pscustomobject]@{ id = $Id; first_name = $First; last_name = $Last; email = "$First.$Last@contoso.com".ToLower() } }
+function KbRow { param($User, [string]$Course, [string]$Status, $Done = $null) [pscustomobject]@{ enrollment_id = 1; module_name = $Course; campaign_name = $Course; user = $User; enrollment_date = '2026-11-02'; completion_date = $Done; status = $Status } }
+$script:KbUsers = @(); $script:KbRows = @()
+# Answers one page as one JSON array, the way Invoke-RestMethod does.
+$KbHandler = {
+    param($c, $n)
+    if ($c.Uri -notmatch '[?&]page=(\d+)&per_page=(\d+)$') { throw "unexpected call $($c.Uri)" }
+    $skip = ([int]$Matches[1] - 1) * [int]$Matches[2]; $take = [int]$Matches[2]
+    $rows = if ($c.Uri -like "$KB/v1/users[?]*") { $script:KbUsers } elseif ($c.Uri -like "$KB/v1/training/enrollments[?]*") { $script:KbRows } else { throw "unexpected call $($c.Uri)" }
+    return , @($rows | Select-Object -Skip $skip -First $take)
+}
+$sam = KbUser 1 'Sam' 'Doe'; $alex = KbUser 2 'Alex' 'Kim'; $pat = KbUser 3 'Pat' 'Lee'
+$script:KbUsers = @($sam, $alex, $pat)
+$script:KbRows = @((KbRow $sam 'Phishing 101' 'Past Due'), (KbRow $sam 'Passwords' 'Not Started'), (KbRow $alex 'Phishing 101' 'In Progress'), (KbRow $alex 'Passwords' 'Passed' '2026-11-12'), (KbRow $pat 'Phishing 101' 'Completed' '2026-11-12'))
+Reset-Mock $KbSecrets $KbHandler
+$r = Invoke-Step fetch @{}
+Check 'fetch: finishes when KnowBe4 leaves out name, user_id and due_date' (-not $r.err -and $r.out.status -eq 'success') $r.err
+$f = @(if ($r.out) { $r.out.users })
+Check 'fetch: one row per user with unfinished courses, finished users left out' ($f.Count -eq 2 -and $r.out.count -eq 2 -and $r.out.enrollmentCount -eq 3) ($f | ConvertTo-Json -Compress -Depth 4)
+$s1 = $f | Where-Object { $_.userId -eq '1' } | Select-Object -First 1
+Check 'fetch: name built from first and last, email, courses and count' ($s1 -and $s1.userName -eq 'Sam Doe' -and $s1.assetName -eq 'sam.doe@contoso.com' -and $s1.courseCount -eq 2 -and $s1.coursesText -eq 'Phishing 101; Passwords') ($s1 | ConvertTo-Json -Compress)
+Check 'fetch: only reads, with the region label removed from the address' ($Mock.Calls.Count -eq 2 -and @($Mock.Calls | Where-Object { $_.Method -ne 'GET' }).Count -eq 0) (Show-Calls)
+
+$script:KbUsers = @(1..150 | ForEach-Object { KbUser $_ })
+$script:KbRows = @(1..250 | ForEach-Object { KbRow $script:KbUsers[($_ - 1) % 150] "Course $_" 'Past Due' })
+Reset-Mock $KbSecrets $KbHandler
+$r = Invoke-Step fetch @{}
+Check 'fetch: reads every page of users and enrollments' (-not $r.err -and $r.out.count -eq 150 -and $r.out.enrollmentCount -eq 250 -and @(Get-Calls 'GET' '*/v1/users*').Count -eq 2 -and @(Get-Calls 'GET' '*/v1/training/enrollments*').Count -eq 3) "$($r.err) $(Show-Calls)"
+
+$script:KbUsers = @(1..100 | ForEach-Object { KbUser $_ }); $script:KbRows = @(KbRow $script:KbUsers[0] 'Phishing 101' 'Past Due')
+Reset-Mock $KbSecrets $KbHandler
+$r = Invoke-Step fetch @{}
+Check 'fetch: a full last page, then an empty page, ends cleanly' (-not $r.err -and $r.out.count -eq 1 -and @(Get-Calls 'GET' '*/v1/users*').Count -eq 2) "$($r.err) $(Show-Calls)"
+
+$script:KbUsers = @(); $script:KbRows = @([pscustomobject]@{ user_id = 7; module_name = 'Phishing 101'; status = 'Past Due'; due_date = '2026-12-01' }, [pscustomobject]@{ module_name = 'No user'; status = 'Past Due' }, (KbRow $sam 'Passwords' 'Past Due'))
+Reset-Mock $KbSecrets $KbHandler
+$r = Invoke-Step fetch @{}
+$f = @(if ($r.out) { $r.out.users }); $u7 = $f | Where-Object { $_.userId -eq '7' } | Select-Object -First 1
+Check 'fetch: a user missing from the list is still reported, a row with no user is skipped' (-not $r.err -and $f.Count -eq 2 -and $u7.userName -eq 'User 7' -and @($f | Where-Object { $_.userName -eq 'Sam Doe' }).Count -eq 1) "$($r.err) $($f | ConvertTo-Json -Compress -Depth 4)"
+
+$script:KbUsers = @($sam); $script:KbRows = @(KbRow $sam 'Phishing 101' 'Passed' '2026-11-12')
+Reset-Mock $KbSecrets $KbHandler
+$r = Invoke-Step fetch @{}
+Check 'fetch: nobody behind gives an empty list, not a failure' (-not $r.err -and $r.out.count -eq 0 -and @($r.out.users).Count -eq 0) $r.err
+$script:KbRows = @()
+$r = Invoke-Step fetch @{}
+Check 'fetch: no enrollments at all gives an empty list' (-not $r.err -and $r.out.count -eq 0) $r.err
+
+Reset-Mock @{ 'KnowBe4-ApiUrl' = $KB } $KbHandler
+$r = Invoke-Step fetch @{}
+Check 'fetch: a missing secret stops the run and is named' ($r.err -match 'KnowBe4-ApiKey' -and $r.err -notmatch 'KnowBe4-ApiUrl' -and $r.out.status -eq 'error' -and $Mock.Calls.Count -eq 0) $r.err
 
 # ---- Summarize and open the ticket ----
 $Results = @(

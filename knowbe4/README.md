@@ -4,9 +4,15 @@ See who is behind on KnowBe4 security training right in your client's CloudRadia
 
 ## See it in action
 
-**AutomationAI reads the overdue training, updates the portal records, then opens one ticket.**
+**1. AutomationAI reads the overdue training, updates the portal records, then opens one ticket.**
 
 ![The workflow in the AutomationAI designer: Pick the CloudRadial company, Fetch incomplete KnowBe4 users, Ensure CloudRadial flexible asset type, Create or update CloudRadial records, then Summarize assets and open PSA ticket](media/01-designer.png)
+
+**2. The client's portal lists everyone who is behind, and how many courses they still owe.**
+
+![The KnowBe4 Incomplete Training list in a demo client's CloudRadial portal: Ben Carter 3 incomplete courses, Evan Brooks 1, Hector Ruiz 2 and Priya Shah 1, each with an email address and the date updated](media/02-portal-records.png)
+
+The people are made up for a demo client. The workflow wrote the records itself.
 
 ## What happens
 
@@ -39,7 +45,7 @@ KnowBe4, CloudRadial, and any of these PSAs: ConnectWise PSA, Autotask, HaloPSA,
 
 **Once, in AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/knowbe4/v1.2.1).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/knowbe4/v1.2.2).
 2. Go to **Workflows > Import** and upload it.
 3. Add your KnowBe4 API details, your CloudRadial connection and your PSA connection to your runner's secure settings. Optionally add the board or queue the ticket should land on.
 4. Tell it which client the records belong to: start each run with the client's CloudRadial company id, or save it in the runner's settings as `CloudRadial-CompanyId`. The workflow handles one client per KnowBe4 account, so set up a copy for each client you run it for.
@@ -58,17 +64,17 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/kno
 
 ## Technical details
 
-**Formerly:** KnowBe4 Training Sync | **Marketplace ID:** AAI-00029 | **Type:** Workflow | **Version:** 1.2.1
+**Formerly:** KnowBe4 Training Sync | **Marketplace ID:** AAI-00029 | **Type:** Workflow | **Version:** 1.2.2
 
 ## Files
 
-Each version is published as a release, with `knowbe4.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/knowbe4/v1.2.1).
+Each version is published as a release, with `knowbe4.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/knowbe4/v1.2.2).
 
 | What | Link |
 |---|---|
-| Download `knowbe4.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/knowbe4/v1.2.1) |
+| Download `knowbe4.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/knowbe4/v1.2.2) |
 | View the current source | [`knowbe4.yml`](https://github.com/cloudradial/Automations/blob/main/knowbe4/knowbe4.yml) |
-| Source of the built steps | [`src/`](https://github.com/cloudradial/Automations/tree/main/knowbe4/src): `company.ps1`, `records.ps1`, `ticket.ps1`, `build.js`, `test.ps1` |
+| Source of the built steps | [`src/`](https://github.com/cloudradial/Automations/tree/main/knowbe4/src): `company.ps1`, `fetch.ps1`, `records.ps1`, `ticket.ps1`, `build.js`, `test.ps1` |
 | All files in this automation | [knowbe4](https://github.com/cloudradial/Automations/tree/main/knowbe4) |
 | Change history | [Commits](https://github.com/cloudradial/Automations/commits/main/knowbe4) |
 | Marketplace listing | [AAI-00029](https://automations.cloudradial.com/marketplace/AAI-00029) |
@@ -86,12 +92,12 @@ Each concern is its own node (read → ensure schema → write → summarize), s
 | # | Node | Type | What it does |
 |---|------|------|--------------|
 | 0 | Pick the CloudRadial company | powershell (`src/company.ps1`) | Takes `companyId` from the run input, else the `CloudRadial-CompanyId` secret, and checks the company exists. A missing or wrong id stops the run before KnowBe4 is read. |
-| 1 | Fetch incomplete KnowBe4 users | powershell | Pages `/v1/users` and `/v1/training/enrollments` (Bearer). An enrollment is *incomplete* when it has no `completion_date` and its `status` isn't passed/completed. Emits one row per user with their incomplete-course list. |
+| 1 | Fetch incomplete KnowBe4 users | powershell (`src/fetch.ps1`) | Pages `/v1/users` and `/v1/training/enrollments` (Bearer). An enrollment is *incomplete* when it has no `completion_date` and its `status` isn't passed/completed. Emits one row per user with their incomplete-course list. Fields KnowBe4 leaves out are read as empty. |
 | 2 | Ensure CloudRadial flexible asset type | powershell | Looks the type up on the OData read surface; if missing, **creates it on the native `POST /v2/flexible-asset-type`** endpoint with its fields. (Writing to `/v2/odata/…` returns an empty body, use the native path.) |
 | 3 | Create or update CloudRadial records | powershell (`src/records.ps1`) | Reads the company's existing records of the type once (`/v2/odata/flexibleasset`), keyed by email, else user name. An overdue user's record is updated when the courses changed (`PATCH /v2/flexible-asset/{id}` replacing `traitsJson`, with the IT Glue-compatible route as the fallback), left alone when not, and created (`POST /v2/flexible-asset`) when missing. A user who caught up is set to 0 courses; nothing is deleted. Older duplicates are reported. If the existing records can't be read, nothing is written. One bad record is reported as an error item and doesn't stop the rest. |
 | 4 | Summarize assets & open PSA ticket | powershell (`src/ticket.ps1`) | Tallies results; if anyone is newly overdue or owes more courses than last run, finds the PSA company (the CloudRadial company's name, matched exactly, then the `PSA-CompanyId` catch-all with a warning) and opens **one ticket** listing everyone overdue, marking who is new or owes more. Otherwise it opens nothing and says why (`ticketSkipped`). A PSA problem surfaces as `ticketWarning` and never fails the run. |
 
-CloudRadial's API can't create tickets, so the ticket is created **directly in the PSA**, the same approach as the other six-PSA workflows. Steps 0, 3 and 4 are built from `src/` by `node src/build.js`; edit those files, never the scripts in the `.yml`.
+CloudRadial's API can't create tickets, so the ticket is created **directly in the PSA**, the same approach as the other six-PSA workflows. Steps 0, 1, 3 and 4 are built from `src/` by `node src/build.js`; edit those files, never the scripts in the `.yml`.
 
 ## Runner Key Vault secrets
 
@@ -108,6 +114,7 @@ CloudRadial's API can't create tickets, so the ticket is created **directly in t
 
 ## Scope & first-run checks
 
+- **Update from 1.2.1 or earlier.** Those versions stopped at the *Fetch incomplete KnowBe4 users* step on a real account: they read fields KnowBe4 doesn't send, and counted a whole page of results as one row. 1.2.2 fixes both. Import the new file; no settings change.
 - **Company**, from the run's `companyId` or the `CloudRadial-CompanyId` secret (up to 1.0.0 it was fixed at `CompanyId = 1` in the *Create assets* node).
 - **PSA**, any of the six, chosen by `PSA-Type`. Up to 1.0.0 the ticket was ConnectWise only and `KnowBe4-AdminEmail` was looked up as a ConnectWise contact; now it's named in the ticket text instead.
 - **Trait keys**, records are written with `user`, `email`, `incomplete-courses`, `course-list`, `updated`. Matching reads them case-insensitively, with spaces or underscores treated as hyphens, so a portal that stores `Incomplete Courses` still matches. After the first run, `GET /v2/odata/flexibleasset` and confirm the stored keys.
@@ -127,5 +134,6 @@ CloudRadial's API can't create tickets, so the ticket is created **directly in t
 
 ## Tested
 
-- `src/test.ps1`: 62 strict-mode checks on steps 0, 3 and 4, run exactly as they are in the `.yml`: the company from the run input, the secret, a leftover placeholder, and a missing, unknown or non-numeric id; a ticket on each of the six PSAs on the name-matched company listing the overdue users; `CW-ServiceBoard`, `PSA-ServiceQueue` and `KnowBe4-AdminEmail`; the `PSA-CompanyId` fallback; no match, no PSA, and nobody overdue; no ticket when nothing got worse, one when someone owes more. Records: unchanged, updated (matched by email in any case, or by name, with portal-style trait names), created, caught-up users set to 0, already-complete records left alone, older duplicates reported and never deleted, and nothing written when the existing records can't be read.
-- Not yet run live on 1.2.0. The record update (`PATCH /v2/flexible-asset/{id}`) is the same call the ScalePad sync uses, but hasn't been proven by a KnowBe4 run. The PSA calls come from `_shared/psa.ps1`; those marked `Unverified` there haven't been proven by a live run, so check the first ticket in your PSA.
+- `src/test.ps1`: 72 strict-mode checks on steps 0, 1, 3 and 4, run exactly as they are in the `.yml`: the company from the run input, the secret, a leftover placeholder, and a missing, unknown or non-numeric id; a ticket on each of the six PSAs on the name-matched company listing the overdue users; `CW-ServiceBoard`, `PSA-ServiceQueue` and `KnowBe4-AdminEmail`; the `PSA-CompanyId` fallback; no match, no PSA, and nobody overdue; no ticket when nothing got worse, one when someone owes more. KnowBe4: users and enrollments with only the fields the real API sends, more than one page, a full last page, a user missing from the user list, nobody behind, no enrollments, and a missing secret. Records: unchanged, updated (matched by email in any case, or by name, with portal-style trait names), created, caught-up users set to 0, already-complete records left alone, older duplicates reported and never deleted, and nothing written when the existing records can't be read.
+- Run live on 2026-12-28. The fetch step read a real KnowBe4 account with several pages of enrollments (counts only, nothing written). A demo copy with made-up KnowBe4 users ran all the steps: the first run created the record type and one record per user, and the next left unchanged users alone, set a user who had caught up to 0 courses, and opened no ticket.
+- Not yet proven live: the ticket itself, because the demo client had no matching PSA company. The PSA calls come from `_shared/psa.ps1`; those marked `Unverified` there haven't been proven by a live run, so check the first ticket in your PSA.

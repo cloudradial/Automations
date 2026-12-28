@@ -4,11 +4,11 @@ Lets any automation finish by opening a ticket in your PSA, sending an email or 
 
 ## See it in action
 
-| What the calling automation hands over | The preview |
-|---|---|
-| ![Run input: a ticket for a demo client in Autotask, with the queue, a priority map, a due date, the client wording and an internal note](media/01-run-request.png) | ![Preview result: the exact Autotask ticket it would create, with nothing created and no note posted](media/02-run-result.png) |
+**Another automation hands its result to this step.**
 
-This is a preview, which is how it starts: no ticket was created.
+![An example workflow in the AutomationAI designer: Start, the Deliver Result agent, then End](media/01-designer.png)
+
+**Keep it in preview for Autotask tickets.** In our one live test on an Autotask sandbox, it created the same ticket 25 times. See [What was tested](#what-was-tested).
 
 ## What happens
 
@@ -33,7 +33,7 @@ Because every automation hands off to the same step, switching PSAs or moving fr
 ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk, plus Postmark for email and ServiceAI.
 
 - **ConnectWise PSA, Autotask and Kaseya BMS** need a board or queue set before tickets can be created.
-- **Autotask** needs a due date from the automation, and works best with ids for the company, queue and priorities. Internal notes need your note type and publish ids; without them, the ticket is created and the note is skipped. It has been tested in preview on an Autotask sandbox, but hasn't created a real ticket yet.
+- **Autotask** needs a due date from the automation, and works best with ids for the company, queue and priorities. Internal notes need your note type and publish ids; without them, the ticket is created and the note is skipped. **Keep it in preview on Autotask for now:** in our one live test it created the same ticket 25 times.
 - **Kaseya BMS** also needs your note type for internal notes. Without it, the ticket is created and the note is skipped. Kaseya BMS tickets haven't been proven on a live PSA yet.
 
 ## What you need
@@ -56,9 +56,9 @@ ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk, plus Postmar
 
 - **Priorities:** choose which PSA priority each level uses. Without this, it uses the PSA priority whose name matches the level, or your PSA's default.
 - **From address and message stream** for email.
-- **Going live:** when the previews look right, turn on sending by re-importing the agent with preview switched off. This applies to every automation that uses it.
+- **Going live** (not on Autotask yet): when the previews look right, turn on sending by re-importing the agent with preview switched off. This applies to every automation that uses it.
 
-**Test it.** Run the automation that uses it for Contoso, check the preview names the right company, board and priority, then go live and confirm one ticket or email arrives.
+**Test it.** Run the automation that uses it for Contoso and check the preview names the right company, board and priority. If you go live, approve each step by hand the first time and confirm only one ticket or email arrives.
 
 ## Need more detail?
 
@@ -117,7 +117,7 @@ A reusable **agent** that other automations call as their last step, so they don
 
 ## Autotask: what the calling step needs
 
-The Autotask rules are written against the catalog `autotask-psa` extension 2.5.7. They've been tested in preview only; see [What was tested](#what-was-tested). Run one preview before you rely on them.
+The Autotask rules are written against the catalog `autotask-psa` extension 2.5.7. Preview works, but the one live run created 25 copies of the ticket, so don't go live on Autotask yet; see [What was tested](#what-was-tested).
 
 | Input | Pass | If you don't |
 |---|---|---|
@@ -146,7 +146,7 @@ In preview on an Autotask sandbox on 2026-12-22, with agent 0.5.0. Nothing was c
 
 **Update from 0.4.0.** With all ids passed and an internal note, 0.4.0 stopped at the 25-turn limit in both test runs. Its default due date never worked either, because the agent isn't given the current date. The run history doesn't show the agent's tool calls, so the exact cause of the turn limit isn't proven. It stopped after 0.5.0 took the note ids as inputs, let the output leave out a ticket id, and told the agent not to try the create calls in dry run.
 
-**Creating a real Autotask ticket hasn't been tested yet.** For your first live run, keep `autoApprove: false` on the Agent node, so you approve each create call and can stop a repeated one.
+**Live on Autotask: don't use it yet.** On 2026-12-23, one live run of agent 0.5.0 (all ids, a due date and both note ids, `autoApprove: true`) created 25 copies of the same ticket in under two minutes, added no internal note, and stopped only at the 25-turn limit. The agent's instructions already say never to repeat a create call, so the wording doesn't prevent it. We don't know the cause, or whether tickets in other PSAs repeat too. For a first live run on any PSA, keep `autoApprove: false` on the Agent node, so you approve each create call and can stop a repeated one.
 
 ## Confirm in your tenant
 
@@ -162,7 +162,7 @@ In preview on an Autotask sandbox on 2026-12-22, with agent 0.5.0. Nothing was c
 
 1. Open `deliver-result.agent.yml` and change `dryRunDefault: true` to `dryRunDefault: false`.
 2. On **Agents → Custom → AI Generate → Author manually or import a .yml**, choose **Upload .yml**, pick the edited file and choose **Overwrite**. It replaces the installed agent in place.
-3. Run once and confirm it's live: the output should carry a real `ticketId` or `emailMessageId`.
+3. Run once with `autoApprove: false` on the calling Agent node, approve one create call only, and confirm it's live: the output should carry a real `ticketId` or `emailMessageId`.
 4. To go back to preview, set it to `true` and re-import.
 
 The change applies to **every** workflow that calls this agent. Keep the repo copy on `true`, so a fresh install always starts in preview.

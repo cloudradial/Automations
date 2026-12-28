@@ -4,11 +4,15 @@ Password reset tickets close on their own when the person asking owns the accoun
 
 ## See it in action
 
-| What the run was given | What it did |
-|---|---|
-| ![Run input: a ticket where the front desk asks for another person's password to be reset](media/01-run-request.png) | ![Result: the reset is held for confirmation, with a client note and an internal note, and no password is changed](media/02-run-result.png) |
+**1. AutomationAI checks who is asking, then resets.**
 
-This was a live run against a Microsoft 365 test account, with a ticket number from an Autotask sandbox. Someone else asked for the reset, so it was held and nothing was changed. ServiceAI posts the two notes to the ticket. Email domains in the images are masked.
+![The workflow in the AutomationAI designer: Parse & Validate, Resolve & Decide, Reset If Verified, then Finish](media/01-designer.png)
+
+**2. Your team gets the temporary password on an internal note.**
+
+![The internal note on an Autotask ticket: a temporary password for the test user, which must be changed at the next sign-in](media/02-ticket-note.png)
+
+This was a live run on a Microsoft 365 test account and an Autotask sandbox ticket. The password is hidden and the email domain is replaced in the picture. Other notes and staff names are hidden in the picture.
 
 ## What happens
 

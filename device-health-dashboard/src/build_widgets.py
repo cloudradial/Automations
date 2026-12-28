@@ -27,7 +27,7 @@ for k,_,v,_ in patch:
 oss = [("Windows 11", 7), ("Windows 10", 3), ("macOS", 1), ("Other", 2)]
 tot = sum(v for _,v in oss)
 for i,(n,v) in enumerate(oss,1):
-    T[f"DHOsName{i}"] = n; T[f"DHOsN{i}"] = str(v); T[f"DHOsPct{i}"] = f"{v/tot*100:.0f}"
+    T[f"DHOsName{i}"] = n; T[f"DHOsN{i}"] = str(v); T[f"DHOsShare{i}"] = f"{v/tot*100:.0f}%"
 need = [("CONTOSO-LT-014","Patch install errors","Nov 2","High"),("CONTOSO-LT-022","Reboot required","Nov 15","Medium"),
         ("CONTOSO-DT-007","Not seen in 172 days","May 30","Medium"),("CONTOSO-DT-003","Windows 10, end of support","Oct 11, 2024","Low"),
         ("CONTOSO-LT-009","Not seen in 544 days","May 23, 2024","Low"),("","","","")]
@@ -61,7 +61,7 @@ w1 = (f'<div style="{WRAP}"><div style="background:linear-gradient(120deg,#0f1f3
       f'<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px;">{kpis}</div></div>')
 
 pbars = "".join(f'<div style="margin:0 0 13px;"><div style="display:flex;justify-content:space-between;font-size:13px;color:#334155;margin-bottom:5px;"><span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:{c};margin-right:8px;"></span>{lab}</span><b>@DHPatchN{k}</b></div><div style="height:12px;background:#f1f5f9;border-radius:6px;"><div style="width:@DHPatchBar{k}%;height:12px;background:{c};border-radius:6px;"></div></div></div>' for k,lab,_,c in patch)
-osrows = "".join(f'<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #eef2f7;font-size:13px;"><span style="color:#334155;">@DHOsName{i}</span><span><b style="color:#0f1f3d;">@DHOsN{i}</b> <span style="color:#94a3b8;font-size:11px;">@DHOsPct{i}%</span></span></div>' for i in range(1,5))
+osrows = "".join(f'<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #eef2f7;font-size:13px;"><span style="color:#334155;">@DHOsName{i}</span><span><b style="color:#0f1f3d;">@DHOsN{i}</b> <span style="color:#94a3b8;font-size:11px;">@DHOsShare{i}</span></span></div>' for i in range(1,5))
 w2 = (f'<div style="{WRAP}display:flex;gap:22px;flex-wrap:wrap;"><div style="flex:2;min-width:280px;"><div style="{LBL}margin-bottom:6px;">Patch status by device</div>'
       f'<div style="display:flex;align-items:baseline;gap:8px;margin-bottom:12px;"><span style="font-size:40px;font-weight:800;color:#0f1f3d;line-height:1;">@DHPatchPct%</span><span style="font-size:12px;color:#64748b;">fully patched</span></div>{pbars}</div>'
       f'<div style="flex:1;min-width:180px;border-left:1px solid #eef2f7;padding-left:20px;"><div style="{LBL}margin-bottom:6px;">Operating systems</div>{osrows}</div></div>')

@@ -26,6 +26,7 @@ The form is from a demo portal and wasn't submitted.
 
 - **Read-only in Microsoft 365.** It never changes anything in the client's tenant.
 - **One card per finding, kept up to date.** Reruns update the cards instead of adding new ones.
+- **Only checks that apply count.** Checks Microsoft doesn't score for the client, usually for products they don't have, are marked Not Applicable and left out of the score.
 - **Each run is dated,** so you can see how the score moves over time.
 
 ## Works with
@@ -45,7 +46,7 @@ Microsoft 365, with your multi-tenant app consented in the client's tenant. Any 
 
 **Once, in AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/microsoft-tenant-review/v1.0.0).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/microsoft-tenant-review/v1.0.1).
 2. Go to **Workflows > Import** and upload it.
 3. Click **Publish**, then **Deploy**.
 
@@ -67,7 +68,7 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/mic
 
 ## Technical details
 
-**Formerly:** Microsoft Security Assessment (form version) | **Marketplace ID:** AAI-00070 | **Type:** Workflow (PowerShell, no AI) | **Version:** 1.0.0
+**Formerly:** Microsoft Security Assessment (form version) | **Marketplace ID:** AAI-00070 | **Type:** Workflow (PowerShell, no AI) | **Version:** 1.0.1
 
 This is the portal-form version that builds the assessment from Secure Score. [microsoft-security-assessment](../microsoft-security-assessment/) is the manually run version that scores 11 Graph checks.
 
@@ -76,7 +77,7 @@ This is the portal-form version that builds the assessment from Secure Score. [m
 | What | Link |
 |---|---|
 | View `microsoft-tenant-review.yml` | [GitHub](https://github.com/cloudradial/Automations/blob/main/microsoft-tenant-review/microsoft-tenant-review.yml) |
-| Download `microsoft-tenant-review.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/microsoft-tenant-review/v1.0.0) |
+| Download `microsoft-tenant-review.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/microsoft-tenant-review/v1.0.1) |
 | Portal form | [forms/microsoft-tenant-review.json](https://github.com/cloudradial/Automations/blob/main/microsoft-tenant-review/forms/microsoft-tenant-review.json) |
 | Step sources and build script | [src/](https://github.com/cloudradial/Automations/tree/main/microsoft-tenant-review/src) |
 | All files in this automation | [microsoft-tenant-review](https://github.com/cloudradial/Automations/tree/main/microsoft-tenant-review) |
@@ -121,3 +122,5 @@ Application permissions on your multi-tenant app, with admin consent in the clie
 ## Tested
 
 Run against a demo tenant in the test portal: assessment created, and the cards found 7 unused licenses, 1 account without MFA and 8 stale accounts.
+
+Version 1.0.1 was run on 2026-12-28 from a demo copy without the MFA and stale account cards: 69 of 460 checks applied to the tenant, the other 391 were marked Not Applicable, and the existing assessment and cards were updated.

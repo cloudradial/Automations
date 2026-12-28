@@ -77,6 +77,10 @@ $profiles = @(); $uri = 'https://graph.microsoft.com/v1.0/security/secureScoreCo
 while ($uri) { $r = Invoke-RestMethod -Uri $uri -Headers $gh; $profiles += @($r.value); $uri = Get-Prop $r '@odata.nextLink' }
 $active = @($profiles | Where-Object { -not $_.deprecated })
 if ($active.Count -eq 0) { throw 'No active Secure Score control profiles returned.' }
+# Microsoft lists every control it has, but only returns a score for the ones that apply to this tenant. A control with no
+# score (usually a product the client doesn't have) is Not Applicable, never a failure.
+function Test-Scored { param($Control) return ($lookup.ContainsKey([string]$Control.id) -and [double]$Control.maxScore -gt 0) }
+if (@($active | Where-Object { Test-Scored $_ }).Count -eq 0) { throw 'Microsoft returned no scores for the individual Secure Score controls in this tenant. Nothing was changed. Try again later.' }
 
 function ConvertTo-PlainText { param([string]$Html)
     if ([string]::IsNullOrWhiteSpace($Html)) { return '' }
@@ -103,24 +107,25 @@ $sorted = $active | Sort-Object @(
 )
 $today = Get-Date -Format 'yyyy-MM-dd'
 $questions = New-Object System.Collections.ArrayList
-$order = 0; $compliantCount = 0
+$order = 0; $compliantCount = 0; $partialCount = 0; $naCount = 0
 foreach ($c in $sorted) {
     $order += 10
     $cc = [string]$c.controlCategory
     $cat = switch ($cc) { 'Account' { 'Identity' } 'Identity' { 'Identity' } 'Data' { 'Data' } 'Device' { 'Device' } 'Apps' { 'Apps' } 'Infrastructure' { 'Infrastructure' } default { $cc } }
     $cur = if ($lookup.ContainsKey([string]$c.id)) { [double]$lookup[[string]$c.id] } else { 0 }
     $max = if ($c.maxScore) { [double]$c.maxScore } else { 0 }
-    $isCompliant = ($cur -ge $max) -and ($max -gt 0)
-    if ($isCompliant) { $compliantCount++ }
+    # Portal answers: 2 compliant, 1 partial, 0 not applicable (left out of the maximum score), -2 not compliant.
+    $value = if (-not (Test-Scored $c)) { 0 } elseif ($cur -ge $max) { 2 } elseif ($cur -gt 0) { 1 } else { -2 }
+    switch ($value) { 2 { $compliantCount++ } 1 { $partialCount++ } 0 { $naCount++ } }
     $pct = if ($tenantMax -gt 0) { [math]::Round(($max / $tenantMax) * 100, 2) } else { 0 }
     $rem = ConvertTo-PlainText ([string]$c.remediation)
     $null = $questions.Add([ordered]@{
         updateKey = [string]$c.id; category = $cat; label = ([System.Net.WebUtility]::HtmlDecode([string]$c.title)).Trim(); order = $order
-        explanation = "Service: $($c.service) | Score impact: $pct% | Points: $cur / $max"
+        explanation = $(if ($value -eq 0) { "Service: $($c.service) | Not scored by Microsoft for this tenant" } else { "Service: $($c.service) | Score impact: $pct% | Points: $cur / $max" })
         evaluationInfo = 'Review this control in the Microsoft 365 Defender portal under Secure Score.'
         remediationInfo = $rem; remediationLineItem = (Get-ShortText $rem 240)
-        value = $(if ($isCompliant) { 2 } else { -2 }); isFlagged = (-not $isCompliant)
-        privateNotes = "Microsoft Secure Score - $($c.service): $cur of $max points on $today."
+        value = $value; isFlagged = ($value -in 1, -2)
+        privateNotes = $(if ($value -eq 0) { "Microsoft Secure Score - $($c.service): not scored for this tenant on $today." } else { "Microsoft Secure Score - $($c.service): $cur of $max points on $today." })
     })
 }
 $textSample = @($questions | Where-Object { $_.remediationInfo } | Select-Object -First 3 | ForEach-Object { [ordered]@{ title = $_.label; short = $_.remediationLineItem; full = $_.remediationInfo.Substring(0, [math]::Min(600, $_.remediationInfo.Length)) } })
@@ -133,21 +138,24 @@ if ($mode -eq 'apply') {
     foreach ($g in $groups) {
         $catName = [string]$g.Name; if (-not $catName) { continue }
         $gaps = @(); $got = 0.0; $possible = 0.0
-        foreach ($c in $g.Group) {
+        $scored = @($g.Group | Where-Object { Test-Scored $_ })
+        foreach ($c in $scored) {
             $cur = if ($lookup.ContainsKey([string]$c.id)) { [double]$lookup[[string]$c.id] } else { 0 }
             $max = if ($c.maxScore) { [double]$c.maxScore } else { 0 }
             $got += $cur; $possible += $max
             if (-not (($cur -ge $max) -and ($max -gt 0))) { $gaps += [pscustomobject]@{ title = [string]$c.title; gain = ($max - $cur) } }
         }
-        if ($gaps.Count -eq 0) { continue }
-        $top = @($gaps | Sort-Object gain -Descending | Select-Object -First 5)
         $subject = "Microsoft 365 $catName security"
+        $ex = $existingCards | Where-Object { [string]$_.subject -eq $subject } | Select-Object -First 1
+        # Nothing to improve: no new card, but a card from an earlier review is still brought up to date.
+        if ($gaps.Count -eq 0 -and -not $ex) { continue }
+        $top = @($gaps | Sort-Object gain -Descending | Select-Object -First 5)
         $pctC = if ($possible -gt 0) { [math]::Round(100 * $got / $possible, 0) } else { 0 }
-        $summary = if ($gaps.Count) { "Your $catName security is at $pctC%. We found $($gaps.Count) improvement$(if ($gaps.Count -ne 1) { 's' }) worth making." } else { "Your $catName security is in great shape: every setting Microsoft checks is in place." }
+        $summary = if (-not $scored.Count) { "Microsoft doesn't score any $catName settings for your Microsoft 365 right now, so there is nothing to do here." } elseif ($gaps.Count) { "Your $catName security is at $pctC%. We found $($gaps.Count) improvement$(if ($gaps.Count -ne 1) { 's' }) worth making." } else { "Your $catName security is in great shape: every setting Microsoft checks is in place." }
         $items = ($top | ForEach-Object { '<li>' + [System.Net.WebUtility]::HtmlEncode($_.title) + ' (+' + [math]::Round($_.gain, 1) + ' points)</li>' }) -join ''
         $pctDone = if ($possible -gt 0) { [math]::Round(100 * $got / $possible, 0) } else { 0 }
-        $body = "<div style='background:linear-gradient(135deg,#001F54 0%,#09507B 55%,#1282A2 100%);color:#fff;padding:14px 18px;border-radius:12px;border-left:6px solid #B3C9D5;margin:0 0 10px'><div style='font-size:18px;font-weight:600'><i class='fal fa-shield-halved' style='color:#B3C9D5'></i>&nbsp; Your $catName security is at $pctDone%</div><div style='font-size:13px;opacity:.9;margin-top:4px'>Microsoft checks $($g.Count) $catName settings in your Microsoft 365. $(if ($gaps.Count) { "$($gaps.Count) still need attention." } else { 'All of them are in place.' }) Checked $asOf.</div></div><div style='display:flex;align-items:center;gap:10px;margin:12px 0 6px;padding:8px 12px;background:#E8F3F7;border:1px solid #B3D7E3;border-left:4px solid #B3C9D5;border-radius:10px'><span style='background:#001F54;color:#B3C9D5;width:28px;height:28px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center'><i class='fal fa-list-check'></i></span><span style='font-size:15px;font-weight:600;color:#001F54'>Where we would start</span></div><ul style='margin:6px 0 0 18px;color:#001F54'>$items</ul><p style='margin:10px 0 0;font-size:13px;color:#001F54'><b>What we suggest:</b> these are the changes that raise your score the most. We will go through each one with you, make sure it will not disrupt anyone, and schedule the work. Reply on this card with any questions.</p>"
-        $ex = $existingCards | Where-Object { [string]$_.subject -eq $subject } | Select-Object -First 1
+        $body = "<div style='background:linear-gradient(135deg,#001F54 0%,#09507B 55%,#1282A2 100%);color:#fff;padding:14px 18px;border-radius:12px;border-left:6px solid #B3C9D5;margin:0 0 10px'><div style='font-size:18px;font-weight:600'><i class='fal fa-shield-halved' style='color:#B3C9D5'></i>&nbsp; Your $catName security is at $pctDone%</div><div style='font-size:13px;opacity:.9;margin-top:4px'>Microsoft checks $($scored.Count) $catName settings in your Microsoft 365. $(if ($gaps.Count) { "$($gaps.Count) still need attention." } else { 'All of them are in place.' }) Checked $asOf.</div></div><div style='display:flex;align-items:center;gap:10px;margin:12px 0 6px;padding:8px 12px;background:#E8F3F7;border:1px solid #B3D7E3;border-left:4px solid #B3C9D5;border-radius:10px'><span style='background:#001F54;color:#B3C9D5;width:28px;height:28px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center'><i class='fal fa-list-check'></i></span><span style='font-size:15px;font-weight:600;color:#001F54'>Where we would start</span></div><ul style='margin:6px 0 0 18px;color:#001F54'>$items</ul><p style='margin:10px 0 0;font-size:13px;color:#001F54'><b>What we suggest:</b> these are the changes that raise your score the most. We will go through each one with you, make sure it will not disrupt anyone, and schedule the work. Reply on this card with any questions.</p>"
+        if (-not $gaps.Count) { $body = "<p style='margin:0;font-size:13px;color:#001F54'>$([System.Net.WebUtility]::HtmlEncode($summary)) Checked $asOf.</p>" }
         try {
             if ($ex) { $ops = @(@{ op = 'replace'; path = '/summary'; value = $summary }, @{ op = 'replace'; path = '/body'; value = $body }); $null = Invoke-RestMethod -Uri "$crBase/v2/product/$($ex.productId)" -Method PATCH -Headers @{ Authorization = $crAuth; Accept = 'application/json' } -ContentType 'application/json-patch+json' -Body (ConvertTo-Json -InputObject $ops -Depth 5); $catCards += "Updated: $($subject)" }
             else { $null = Invoke-Cr -Method POST -Path '/v2/product' -Body @{ companyId = [int]$companyId; subject = $subject; summary = $summary; body = $body; category = 'Security'; productCategoryId = 6; isClientVisible = $true }; $catCards += "Created: $($subject)" }
@@ -156,8 +164,9 @@ if ($mode -eq 'apply') {
 }
 $coName = [string](Get-Prop $in 'companyName'); if (-not $coName) { $coName = 'Client' }
 $titleFinal = "$coName Secure Score Assessment"
-$summary = "$($questions.Count) controls ($compliantCount compliant). Tenant score $tenantCur / $tenantMax."
-$facts = [ordered]@{ controls = $questions.Count; compliant = $compliantCount; tenantScore = "$tenantCur / $tenantMax" }
+$applicable = $questions.Count - $naCount
+$summary = "$applicable controls apply to this tenant ($compliantCount compliant, $partialCount partial); $naCount not applicable. Tenant score $tenantCur / $tenantMax."
+$facts = [ordered]@{ controls = $questions.Count; applicable = $applicable; compliant = $compliantCount; partial = $partialCount; notApplicable = $naCount; tenantScore = "$tenantCur / $tenantMax" }
 function Send-ReviewOut { param($o) $r = [ordered]@{ plannerCards = $catCards; textSample = $textSample }; foreach ($k in $o.Keys) { $r[$k] = $o[$k] }; foreach ($k in $facts.Keys) { $r[$k] = $facts[$k] }; Set-NodeOutput $r }
 
 if ($mode -eq 'plan') {
@@ -167,7 +176,7 @@ if ($mode -eq 'plan') {
     return
 }
 $pctScore = if ([double]$tenantMax -gt 0) { [math]::Round(100 * [double]$tenantCur / [double]$tenantMax, 0) } else { 0 }
-$assessDescription = "Microsoft Secure Score review for $coName from Microsoft 365, refreshed by the Microsoft Tenant Review. Tenant score on $(Get-Date -Format 'd MMMM yyyy'): $tenantCur of $tenantMax points ($pctScore%), with $compliantCount of $($questions.Count) security controls fully in place. Each question is one Microsoft Secure Score control, grouped by Identity, Device, Apps and Data. Compliant means Microsoft reports the control as fully implemented; Not compliant means points are still available. The score impact on each question shows how much fixing it raises the overall score."
+$assessDescription = "Microsoft Secure Score review for $coName from Microsoft 365, refreshed by the Microsoft Tenant Review. Tenant score on $(Get-Date -Format 'd MMMM yyyy'): $tenantCur of $tenantMax points ($pctScore%), with $compliantCount of the $applicable security controls that apply fully in place. Each question is one Microsoft Secure Score control, grouped by Identity, Device, Apps and Data. Compliant means Microsoft reports the control as fully implemented; Partially compliant means some of the points are earned; Not compliant means none are yet; Not applicable means Microsoft doesn't score the control for this tenant, so it doesn't affect the score. The score impact on each question shows how much fixing it raises the overall score."
 $assessRecommendations = "Start with the highest-impact gaps in Identity (multi-factor authentication, admin account protection and legacy sign-in blocking), then work through Device, Apps and Data. The Microsoft 365 security cards on the Planner list the top fixes for each category. Run the Microsoft Tenant Review again after changes to update the score."
 try {
     # The portal names a run "<assessment> - M/d/yy". A second review on the same day gets " (2)", " (3)" and so on,

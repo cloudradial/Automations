@@ -24,14 +24,16 @@ function New-Jwt {
 function Invoke-RestMethod { [CmdletBinding()] param($Uri, $Method = 'GET', $Headers, $ContentType, $Body, $Form)
     if ($Uri -like 'https://login.microsoftonline.com/*') { return [pscustomobject]@{ access_token = (New-Jwt) } }
     if ($Uri -like 'https://graph.microsoft.com/*secureScores?*') {
-        return [pscustomobject]@{ value = @([pscustomobject]@{ currentScore = 40; maxScore = 80; controlScores = @([pscustomobject]@{ controlName = 'MFARegistrationV2'; score = 10 }, [pscustomobject]@{ controlName = 'BlockLegacyAuthentication'; score = 0 }) }) } }
+        return [pscustomobject]@{ value = @([pscustomobject]@{ currentScore = 40; maxScore = 80; controlScores = @([pscustomobject]@{ controlName = 'MFARegistrationV2'; score = 10 }, [pscustomobject]@{ controlName = 'BlockLegacyAuthentication'; score = 0 }, [pscustomobject]@{ controlName = 'AdminMFAV2'; score = 4 }) }) } }
     if ($Uri -like 'https://graph.microsoft.com/*secureScoreControlProfiles*') {
         return [pscustomobject]@{ value = @(
                 [pscustomobject]@{ id = 'MFARegistrationV2'; title = 'Ensure all users can complete MFA'; controlCategory = 'Identity'; rank = 1; maxScore = 10; deprecated = $false; remediation = '<p>Turn on MFA.</p>'; service = 'AzureAD' }
-                [pscustomobject]@{ id = 'BlockLegacyAuthentication'; title = 'Block legacy authentication'; controlCategory = 'Identity'; rank = 2; maxScore = 8; deprecated = $false; remediation = '<p>Create a Conditional Access policy that blocks legacy sign-in.</p>'; service = 'AzureAD' }) } }
+                [pscustomobject]@{ id = 'BlockLegacyAuthentication'; title = 'Block legacy authentication'; controlCategory = 'Identity'; rank = 2; maxScore = 8; deprecated = $false; remediation = '<p>Create a Conditional Access policy that blocks legacy sign-in.</p>'; service = 'AzureAD' }
+                [pscustomobject]@{ id = 'AdminMFAV2'; title = 'Require MFA for administrators'; controlCategory = 'Identity'; rank = 3; maxScore = 10; deprecated = $false; remediation = '<p>Require MFA for admins.</p>'; service = 'AzureAD' }
+                [pscustomobject]@{ id = 'scid_1'; title = 'Turn on a Defender for Endpoint setting'; controlCategory = 'Device'; rank = 4; maxScore = 9; deprecated = $false; remediation = '<p>Turn it on.</p>'; service = 'MDATP' }) } }
     if ($Uri -like 'https://cr.example.com/v2/odata/assessment*') { return [pscustomobject]@{ value = @($global:Assessments) } }
-    if ($Uri -like 'https://cr.example.com/v2/odata/product*') { return [pscustomobject]@{ value = @() } }
-    if ($Uri -like 'https://cr.example.com/v2/product*') { $global:Cards++; return [pscustomobject]@{ success = $true; data = [pscustomobject]@{ productId = 900 } } }
+    if ($Uri -like 'https://cr.example.com/v2/odata/product*') { return [pscustomobject]@{ value = @($global:Products) } }
+    if ($Uri -like 'https://cr.example.com/v2/product*') { $global:Cards++; $global:CardWrites += , [pscustomobject]@{ Method = $Method; Uri = $Uri; Body = ($Body | ConvertFrom-Json) }; return [pscustomobject]@{ success = $true; data = [pscustomobject]@{ productId = 900 } } }
     if ($Uri -like 'https://cr.example.com/v2/assessment*') {
         $global:CrWrites += , [pscustomobject]@{ Method = $Method; Uri = $Uri; Body = $(if ($Body) { $Body | ConvertFrom-Json } else { $null }) }
         if ($Method -eq 'POST' -and $Uri -eq 'https://cr.example.com/v2/assessment') { return [pscustomobject]@{ success = $true; data = [pscustomobject]@{ assessmentId = 501; type = 20 } } }
@@ -41,8 +43,8 @@ function Invoke-RestMethod { [CmdletBinding()] param($Uri, $Method = 'GET', $Hea
     }
     throw "Unmocked $Method $Uri"
 }
-function Invoke-Step { param($In, [object[]]$Existing = @())
-    $global:NodeIn = $In; $global:NodeOut = $null; $global:CrWrites = @(); $global:Cards = 0; $global:Assessments = @($Existing)
+function Invoke-Step { param($In, [object[]]$Existing = @(), [object[]]$Products = @())
+    $global:NodeIn = $In; $global:NodeOut = $null; $global:CrWrites = @(); $global:Cards = 0; $global:CardWrites = @(); $global:Products = @($Products); $global:Assessments = @($Existing)
     $err = $null; try { & ([scriptblock]::Create($script)) } catch { $err = $_.Exception.Message }
     return [pscustomobject]@{ err = $err; out = $(if ($null -ne $global:NodeOut) { $global:NodeOut | ConvertTo-Json -Depth 8 | ConvertFrom-Json } else { $null }) }
 }
@@ -53,9 +55,11 @@ $r = Invoke-Step $in
 $w = @($global:CrWrites)
 $create = @($w | Where-Object { $_.Method -eq 'POST' -and $_.Uri -eq 'https://cr.example.com/v2/assessment' })
 Check 'apply: one client-visible assessment named for the client, created from JSON' ($null -eq $r.err -and $r.out.status -eq 'created' -and $create.Count -eq 1 -and $create[0].Body.title -eq 'Contoso Secure Score Assessment' -and $create[0].Body.visibility -eq 2 -and $create[0].Body.category -eq 'Microsoft 365 Security' -and $create[0].Body.recommendations -match 'Identity') ($r | ConvertTo-Json -Compress -Depth 6)
-Check 'apply: one question per control, keyed on the control id, plain-text remediation' (@($create[0].Body.questions).Count -eq 2 -and $create[0].Body.questions[0].updateKey -eq 'MFARegistrationV2' -and $create[0].Body.questions[1].remediationInfo -eq 'Create a Conditional Access policy that blocks legacy sign-in.') ($create | ConvertTo-Json -Compress -Depth 6)
+Check 'apply: one question per control, keyed on the control id, plain-text remediation' (@($create[0].Body.questions).Count -eq 4 -and $create[0].Body.questions[0].updateKey -eq 'MFARegistrationV2' -and $create[0].Body.questions[1].remediationInfo -eq 'Create a Conditional Access policy that blocks legacy sign-in.') ($create | ConvertTo-Json -Compress -Depth 6)
 $ans = @($w | Where-Object { $_.Method -eq 'PATCH' })[0].Body.answers
-Check 'apply: compliant and not-compliant answers by control id' (@($ans).Count -eq 2 -and $ans[0].value -eq 2 -and $ans[1].value -eq -2 -and $ans[1].isFlagged -eq $true) ($ans | ConvertTo-Json -Compress)
+Check 'apply: compliant, not-compliant and partial answers by control id' (@($ans).Count -eq 4 -and $ans[0].value -eq 2 -and $ans[1].value -eq -2 -and $ans[1].isFlagged -eq $true -and $ans[2].value -eq 1 -and $ans[2].isFlagged -eq $true) ($ans | ConvertTo-Json -Compress)
+Check 'apply: a control Microsoft did not score is Not Applicable and not flagged' ($ans[3].value -eq 0 -and $ans[3].isFlagged -eq $false -and $r.out.applicable -eq 3 -and $r.out.notApplicable -eq 1) ($ans[3] | ConvertTo-Json -Compress)
+Check 'apply: cards count only scored controls; no card for a category with none' (@($global:CardWrites).Count -eq 1 -and $global:CardWrites[0].Body.summary -eq 'Your Identity security is at 50%. We found 2 improvements worth making.') ($global:CardWrites | ConvertTo-Json -Compress -Depth 5)
 $run = @($w | Where-Object { $_.Uri -like '*/run' })
 Check 'apply: then a dated run, and the Planner cards still written' ($run.Count -eq 1 -and $run[0].Body.name -eq "Contoso Secure Score Assessment - $day" -and $r.out.runId -eq 502 -and $global:Cards -ge 1 -and @($r.out.plannerCards).Count -ge 1) ($r.out | ConvertTo-Json -Compress -Depth 4)
 
@@ -70,5 +74,10 @@ Check 'plan: says it would refresh the existing assessment, writes nothing' ($r.
 
 $r = Invoke-Step ([pscustomobject]@{ companyId = 7; tenantId = '00000000-0000-0000-0000-000000000000'; companyName = 'Contoso' })
 Check 'no Microsoft 365 tenant: skipped, nothing written' ($r.out.status -eq 'skipped' -and @($global:CrWrites).Count -eq 0) ($r | ConvertTo-Json -Compress -Depth 6)
+
+$stale = [pscustomobject]@{ productId = 31; subject = 'Microsoft 365 Device security' }
+$r = Invoke-Step $in @() @($stale)
+$fix = @($global:CardWrites | Where-Object { $_.Uri -like '*/v2/product/31' })
+Check 'an old card for a category with no scored controls is corrected' ($null -eq $r.err -and $fix.Count -eq 1 -and $fix[0].Body[0].value -match 'nothing to do here' -and $fix[0].Body[1].value -notmatch '0%') ($fix | ConvertTo-Json -Compress -Depth 5)
 
 if ($fail) { Write-Host "$fail failed"; exit 1 } else { Write-Host 'all passed' }

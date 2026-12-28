@@ -41,7 +41,7 @@ ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk.
 
 **Once per client, in AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/risky-signin-response/v1.0.3).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/risky-signin-response/v1.0.4).
 2. Go to **Workflows > Import** and upload it.
 3. If this client's Microsoft 365 connection is saved under the company in **Companies**, open the workflow and set **Company** to that client on the steps **Find risky users**, **Respond to new risky users** and **Block confirmed accounts**. Do this again after every import.
 4. Click **Publish**, then **Deploy** to the runner that holds this client's connections.
@@ -59,17 +59,17 @@ See the [technical details](https://github.com/cloudradial/Automations/tree/main
 
 ## Technical details
 
-**Marketplace ID:** AAI-00046 | **Type:** Workflow (run hourly by a Routine, or by hand) | **Version:** 1.0.3
+**Marketplace ID:** AAI-00046 | **Type:** Workflow (run hourly by a Routine, or by hand) | **Version:** 1.0.4
 
 Every hour, find the users Microsoft flags as high risk, open a priority ticket, sign them out, require a new password and tell their manager. Accounts are blocked only when you confirm it.
 
 ## Files
 
-Each version is published as a release, with `risky-signin-response.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/risky-signin-response/v1.0.3).
+Each version is published as a release, with `risky-signin-response.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/risky-signin-response/v1.0.4).
 
 | What | Link |
 |---|---|
-| Download `risky-signin-response.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/risky-signin-response/v1.0.3) |
+| Download `risky-signin-response.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/risky-signin-response/v1.0.4) |
 | View the current source | [`risky-signin-response.yml`](https://github.com/cloudradial/Automations/blob/main/risky-signin-response/risky-signin-response.yml) |
 | Step sources, build script and test harness | [src/](https://github.com/cloudradial/Automations/tree/main/risky-signin-response/src) |
 | All files in this automation | [risky-signin-response](https://github.com/cloudradial/Automations/tree/main/risky-signin-response) |
@@ -107,13 +107,15 @@ With `preview` true the run reads everything, including the PSA, and says what i
 
 Version 1.0.2 and earlier skipped the user as already handled, so a failed step was never tried again. This has been tested offline only, not run live.
 
+**Clearer wording (1.0.4):** when the sign-out fails, the manager email says the user hasn't been signed out yet. The ticket description says the automation tries the sign-out and password change, and that the internal note says what worked. Version 1.0.3 and earlier said the user was signed out even when that failed. This has been tested offline only, not run live.
+
 **Renamed tickets (1.0.2):** when no title matches, the workflow checks the company's newest 100 open tickets for the description it wrote, then for a note that holds both its marker and the user's sign-in name. Each ticket's notes are read once a run, however many users are at risk. If some tickets couldn't be checked, `warnings` says so. The report archive log described below is then checked too, and without one the user is still handled, because an account left at risk is worse than a second ticket. Version 1.0.1 only checked the title, so it opened a second ticket and signed the user out again when the first ticket had been renamed. The ticket part is proven live on HaloPSA with a made-up user (see [Tested live](#tested-live)).
 
 **When the PSA can't be searched.** Kaseya BMS has no text search, so its open tickets for the company are listed and matched by the workflow. When a PSA search fails, or stops at its limit without a match, the workflow keeps a log instead: one item per handled user in the company's **Risky Sign-ins** report archive (Compliance > Reports, admins only). The log item holds the sign-in name, ticket number, time and detection ids, never the IP or location. The ticket number is used to read that ticket's notes, so a failed step is retried for a logged user too. A user logged there is handled again only when Microsoft updates their risk.
 
 ## Download & import
 
-**Download the workflow:** [`risky-signin-response.yml`](https://github.com/cloudradial/Automations/releases/tag/risky-signin-response/v1.0.3)
+**Download the workflow:** [`risky-signin-response.yml`](https://github.com/cloudradial/Automations/releases/tag/risky-signin-response/v1.0.4)
 
 Then in AutomationAI: **Workflows > Import**, upload the `.yml`, add the [required runner secrets](#required-runner-key-vault-secrets), then publish and deploy it to the runner that holds that client's secrets. **Attach an hourly Routine after import** (the schedule isn't part of the export). Full steps are under [Import & test](#import--test).
 

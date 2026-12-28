@@ -12,7 +12,7 @@ Every week your team gets one email that grades every managed computer against h
 
 ![The Weekly Fleet Audit email for a demo company: 1 critical, 1 to replace, 4 to plan, 7 with no warranty date and no account manager, followed by a by-company table and the most urgent computers](media/02-audit-email.png)
 
-This is the email a test run built for one demo company. The test run stopped before the sending step. A real run covers every client in your portal.
+This is the email a test run built for one demo company. A real run covers every client in your portal.
 
 ## What happens
 
@@ -36,31 +36,28 @@ Your team gets one email with the headline numbers, a "Start here" list, a table
 - **Same rules as Endpoint LifeCycle Manager.** If you use it too, this email and its Hardware Refresh Planner cards always agree.
 - **No guessing.** If the account manager details aren't available, the email says so instead of guessing.
 - **Deleted clients are left out.**
-- **No AI in the audit itself**, so it works with any AI provider. An agent only sends the email.
+- **No AI.** Every step is a fixed script, so you don't need an AI provider.
+- **One email.** If the same audit runs again within an hour, it isn't sent twice.
 
 ## Works with
 
 - **CloudRadial:** the computer and client details come from your CloudRadial portal.
 - **ScalePad:** optional. If you use the ScalePad sync, it fills in warranty dates.
 - **Postmark:** sends the email.
-- **Your PSA:** it can post the result to a PSA ticket instead of an email, but that needs a change to the workflow. The technical details explain how.
+- **Your PSA:** it can open a PSA ticket instead of sending an email, but that needs a change to the workflow. The technical details explain how.
 
 ## What you need
 
 - AutomationAI, with your CloudRadial API details added to your runner
-- A Postmark account with a verified sender address, connected in AutomationAI
-- The **Deliver Result** agent, which sends the email
+- A Postmark account with a verified sender address
 
 ## Set it up
 
-1. Import the [Deliver Result agent](https://github.com/cloudradial/Automations/tree/main/deliver-result) on **Agents > Custom > Import**, if you don't have it yet.
-2. Install and connect the **Postmark** extension, and set the sender address Deliver Result should use.
-3. Take Deliver Result out of preview mode. It starts out describing the email without sending it. Its [guide](https://github.com/cloudradial/Automations/blob/main/deliver-result/README.md#dry-run-and-going-live) shows how to go live.
-4. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/weekly-fleet-audit/v1.1.0).
-5. Go to **Workflows > Import** and upload it.
-6. Click **Publish**, then **Deploy**.
-7. Add your CloudRadial API details to your runner. The [technical details](https://github.com/cloudradial/Automations/tree/main/weekly-fleet-audit#required-runner-key-vault-secrets) list exactly what to add.
-8. Schedule it as a weekly **Routine**, with the email addresses that should get the audit. You can list one address or several.
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/weekly-fleet-audit/v1.2.0).
+2. Go to **Workflows > Import** and upload it.
+3. Click **Publish**, then **Deploy**.
+4. Add your CloudRadial and Postmark details to your runner. The [technical details](https://github.com/cloudradial/Automations/tree/main/weekly-fleet-audit#required-runner-key-vault-secrets) list exactly what to add.
+5. Schedule it as a weekly **Routine**, with the email addresses that should get the audit. You can list one address or several.
 
 **Test it.** Run the workflow once from **Test** with your own email address, and check the audit arrives.
 
@@ -72,22 +69,21 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/wee
 
 ## Technical details
 
-**Formerly:** Weekly Fleet Audit | **Marketplace ID:** AAI-00032 | **Type:** Workflow (PowerShell audit + Deliver Result agent) | **Version:** 1.1.0
+**Formerly:** Weekly Fleet Audit | **Marketplace ID:** AAI-00032 | **Type:** Workflow (PowerShell, no AI) | **Version:** 1.2.0
 
 ## Files
 
-Each version is published as a release, with this automation's `.yml` file(s) attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/weekly-fleet-audit/v1.1.0).
+Each version is published as a release, with this automation's `.yml` file(s) attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/weekly-fleet-audit/v1.2.0).
 
-**Import in this order.** A workflow can't find its agent until the agent is imported.
+Import [`weekly-fleet-audit.yml`](https://github.com/cloudradial/Automations/blob/main/weekly-fleet-audit/weekly-fleet-audit.yml) on **Workflows → Import**. Nothing else is needed.
 
-1. Import the **Deliver Result** agent, [`deliver-result.agent.yml`](https://github.com/cloudradial/Automations/blob/main/deliver-result/deliver-result.agent.yml) from [Send Automation Results Wherever Your Team Works](https://github.com/cloudradial/Automations/tree/main/deliver-result), on **Agents → Custom → Import** (skip this if it's already installed).
-2. Import [`weekly-fleet-audit.yml`](https://github.com/cloudradial/Automations/blob/main/weekly-fleet-audit/weekly-fleet-audit.yml) on **Workflows → Import**.
+**Upgrading from 1.1.0?** Version 1.2.0 doesn't use the Deliver Result agent. Import it, move your Routine to it, then turn the old workflow off so the audit isn't sent by both.
 
 | What | Link |
 |---|---|
 | View `weekly-fleet-audit.yml` | [GitHub](https://github.com/cloudradial/Automations/blob/main/weekly-fleet-audit/weekly-fleet-audit.yml) |
-| Download `weekly-fleet-audit.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/weekly-fleet-audit/v1.1.0) |
-| Needs the agent | [Deliver Result](https://github.com/cloudradial/Automations/tree/main/deliver-result) |
+| Download `weekly-fleet-audit.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/weekly-fleet-audit/v1.2.0) |
+| Send step comes from | [Deliver Result](https://github.com/cloudradial/Automations/tree/main/deliver-result) |
 | All files in this automation | [weekly-fleet-audit](https://github.com/cloudradial/Automations/tree/main/weekly-fleet-audit) |
 | Change history | [Commits](https://github.com/cloudradial/Automations/commits/main/weekly-fleet-audit) |
 | Source (for maintainers) | [src/](https://github.com/cloudradial/Automations/tree/main/weekly-fleet-audit/src) |
@@ -95,7 +91,7 @@ Each version is published as a release, with this automation's `.yml` file(s) at
 
 ## How it works
 
-A CloudRadial **AutomationAI workflow** that audits the fleet on a schedule and emails the result. The audit is a PowerShell step with no AI, so it has no turn limit and works on any AI provider. The shared [Deliver Result](https://github.com/cloudradial/Automations/tree/main/deliver-result) agent sends the email. `Start → Run inputs → PowerShell (Fleet Audit) → PowerShell (Build Email) → Agent (Send Audit) → End`.
+A CloudRadial **AutomationAI workflow** that audits the fleet on a schedule and emails the result. Every step is PowerShell, with no AI. `Start → Run inputs → Fleet Audit → Build Email → Send Audit → End`. Up to 1.1.0 an AI agent sent the email, and an agent can repeat a call, so 1.2.0 sends it from a script with a single send call.
 
 The audit grades computers with the same rules as [Endpoint LifeCycle Manager](https://github.com/cloudradial/Automations/tree/main/endpoint-lifecycle-manager), so the email and the Endpoint Hardware Refresh Planner cards always agree:
 
@@ -113,16 +109,9 @@ Each flagged computer also gets a tier. **Critical** means 7 or more years old, 
 
 ## Set up
 
-Do these in order. The workflow won't send anything until step 2 is done.
-
-1. **Import the workflow.** On **Workflows → Import**, upload [`weekly-fleet-audit.yml`](https://github.com/cloudradial/Automations/blob/main/weekly-fleet-audit/weekly-fleet-audit.yml), then **Publish** and **deploy** it to your runner. Add the CloudRadial secrets below to the runner Key Vault.
-2. **Set up Deliver Result.** This is the step that sends the email:
-   1. On **Agents → Custom → Import**, upload [`deliver-result.agent.yml`](https://github.com/cloudradial/Automations/blob/main/deliver-result/deliver-result.agent.yml) (slug `deliver-result`).
-   2. Install and connect the **Postmark** extension, and add its secrets to the runner Key Vault: `Postmark-ServerToken`, `Postmark-FromEmail`, `Postmark-ApiUrl`.
-   3. Set Deliver Result's `fromEmail` variable to a verified Postmark sender, or leave it empty to use `Postmark-FromEmail`.
-   4. **Take it out of dry run.** Deliver Result ships with `dryRunDefault: true`, which describes the email and sends nothing. Follow [Dry run and going live](https://github.com/cloudradial/Automations/blob/main/deliver-result/README.md#dry-run-and-going-live) to re-import it live.
-3. **Test it.** Run the workflow from **Test** with the recipients as the Trigger input (see [Inputs](#inputs)), and confirm the email arrives.
-4. **Schedule it.** Attach a weekly **Routine**, with the same input.
+1. **Import the workflow.** On **Workflows → Import**, upload [`weekly-fleet-audit.yml`](https://github.com/cloudradial/Automations/blob/main/weekly-fleet-audit/weekly-fleet-audit.yml), then **Publish** and **deploy** it to your runner. Add the secrets below to the runner Key Vault.
+2. **Test it.** Run the workflow from **Test** with the recipients as the Trigger input (see [Inputs](#inputs)), and confirm the email arrives. Add `"preview": true` to build the audit without sending it.
+3. **Schedule it.** Attach a weekly **Routine**, with the same input.
 
 ## Inputs
 
@@ -130,6 +119,7 @@ Do these in order. The workflow won't send anything until step 2 is done.
 |---|---|---|
 | `toEmail` | Yes | Who gets the audit: one address, a comma list, or a JSON list. |
 | `standards` | No | Your own refresh standards, the same object as Endpoint LifeCycle Manager's [`standards` input](https://github.com/cloudradial/Automations/tree/main/endpoint-lifecycle-manager#adjusting-the-standards). Give both workflows the same values so the email and the Planner cards agree. The email's footer states the ages and memory it graded with. |
+| `preview` | No | `true` builds the email and sends nothing. Without it, the audit is sent. |
 
 Example: `{"toEmail": "team@yourmsp.com, service@yourmsp.com"}`
 
@@ -146,13 +136,13 @@ The run stops at **Run inputs** with a clear message if `toEmail` is missing.
    - up to three of the most urgent computers per company
 
    The subject shows the critical count, for example `Weekly Fleet Audit - 2026-10-01 - 4 critical`.
-4. **Send Audit** (agent) runs Deliver Result with `channel: email`, which sends through Postmark. Its inputs are pre-bound: recipients from Run inputs, subject and body from Build Email. It has `autoApprove: true`, so a scheduled run doesn't wait in the Inbox.
+4. **Send Audit** (PowerShell) sends the email through Postmark, once. It is the **Send email once** step from [Deliver Result](https://github.com/cloudradial/Automations/tree/main/deliver-result#the-email-step). If the same audit went to the same people in the last hour, it sends nothing and returns `duplicate`. After a server error it checks Postmark instead of sending again.
 
-To deliver somewhere else - a PSA ticket instead of email - change `channel` in Build Email to `psa`, add the company routing fields, and set Send Audit's `allowedExtensions` to your PSA extension.
+To open a PSA ticket instead, replace Send Audit's script with the **Create ticket once** step from Deliver Result, and have Build Email return `channel = 'psa'`, `preview = $false`, the company and `defaultBoard`.
 
 ## Editing it
 
-The two PowerShell steps are generated. Edit `src/audit.ps1` or `src/email.ps1`, never the script inside the `.yml`. The grading rules aren't copied by hand: `build-audit.js` pulls the block between `# ---- shared: begin` and `# ---- shared: end ----` from [`endpoint-lifecycle-manager/src/elm.ps1`](https://github.com/cloudradial/Automations/blob/main/endpoint-lifecycle-manager/src/elm.ps1). So change a rule there, then rebuild both workflows.
+Three of the PowerShell steps are generated. Edit `src/audit.ps1`, `src/email.ps1` or [`deliver-result/src/send-email.ps1`](https://github.com/cloudradial/Automations/blob/main/deliver-result/src/send-email.ps1), never the script inside the `.yml`. The grading rules aren't copied by hand: `build-audit.js` pulls the block between `# ---- shared: begin` and `# ---- shared: end ----` from [`endpoint-lifecycle-manager/src/elm.ps1`](https://github.com/cloudradial/Automations/blob/main/endpoint-lifecycle-manager/src/elm.ps1). So change a rule there, then rebuild both workflows.
 
 ```
 cd weekly-fleet-audit/src
@@ -162,11 +152,11 @@ node build-audit.js                       # writes ../weekly-fleet-audit.yml
 pwsh ./test.ps1 -Built                    # re-runs the test on the scripts embedded in the .yml
 ```
 
-`test.ps1 -NoAccountManager` simulates an API without the account manager field, and `-Empty` a portal with no endpoints. The harness also checks that the email body is safe to drop into Send Audit's JSON binding: no double quotes, backslashes or newlines.
+`test.ps1 -NoAccountManager` simulates an API without the account manager field, and `-Empty` a portal with no endpoints. The harness also checks that the email body is safe to drop into a JSON binding: no double quotes, backslashes or newlines.
 
 ## Required Runner Key Vault secrets
 
 | Secret | For |
 |---|---|
 | `CloudRadial-BaseUrl`, `CloudRadial-PublicKey`, `CloudRadial-PrivateKey` | The Fleet Audit step's API reads |
-| `Postmark-ServerToken`, `Postmark-FromEmail`, `Postmark-ApiUrl` | The Postmark extension Deliver Result sends through |
+| `Postmark-ServerToken`, `Postmark-FromEmail`, `Postmark-ApiUrl` | Sending the email. `Postmark-FromEmail` must be a verified sender; `Postmark-ApiUrl` is optional. |

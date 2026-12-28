@@ -45,7 +45,7 @@ Extensions aren't kept here. AutomationAI ships them as default (catalog) extens
 | [`cmmc-evidence-collector/`](cmmc-evidence-collector/) | Collect CMMC Evidence from Microsoft 365 Every Month | Workflow (run monthly by a Routine) plus agent | [AAI-00102](https://automations.cloudradial.com/marketplace/AAI-00102) |
 | [`connectwise-board-types-setup/`](connectwise-board-types-setup/) | ConnectWise Board Types Setup | Workflow (one PowerShell step, no AI) | [AAI-00074](https://automations.cloudradial.com/marketplace/AAI-00074) |
 | [`create-halo-ticket-from-template/`](create-halo-ticket-from-template/) | Create a Halo Ticket from a Template | Workflow (one PowerShell step, no AI) | [AAI-00080](https://automations.cloudradial.com/marketplace/AAI-00080) |
-| [`deliver-result/`](deliver-result/) | Send Automation Results Wherever Your Team Works | Agent | [AAI-00039](https://automations.cloudradial.com/marketplace/AAI-00039) |
+| [`deliver-result/`](deliver-result/) | Send Automation Results Wherever Your Team Works | Workflow (PowerShell) + Agent | [AAI-00039](https://automations.cloudradial.com/marketplace/AAI-00039) |
 | [`device-health-dashboard/`](device-health-dashboard/) | Device Health Dashboard from Datto RMM | Workflow (one PowerShell step, no AI) plus a 4-widget dashboard | [AAI-00086](https://automations.cloudradial.com/marketplace/AAI-00086) |
 | [`dispatch-queue/`](dispatch-queue/) | Dispatch Queue: Every Technician's Next Best Ticket | Pulsar (custom agent per PSA, plus a goal workflow) | [AAI-00079](https://automations.cloudradial.com/marketplace/AAI-00079) |
 | [`domain-consistency-hub/`](domain-consistency-hub/) | Keep a Client's Domains the Same in Your PSA, CloudRadial and IT Glue or Hudu | Workflow (run monthly by a Routine) plus agent | [AAI-00104](https://automations.cloudradial.com/marketplace/AAI-00104) |
@@ -129,7 +129,7 @@ Extensions aren't kept here. AutomationAI ships them as default (catalog) extens
 | [`vip-ticket-alert/`](vip-ticket-alert/) | Alert the Account Manager When a VIP Client Opens a Ticket | Workflow (PowerShell steps, no AI) | [AAI-00047](https://automations.cloudradial.com/marketplace/AAI-00047) |
 | [`waiting-on-client-nudge/`](waiting-on-client-nudge/) | Nudge Clients Who Haven't Replied, Then Close the Ticket | Workflow (PowerShell, no AI, runs on a schedule) | [AAI-00060](https://automations.cloudradial.com/marketplace/AAI-00060) |
 | [`weekly-client-summary/`](weekly-client-summary/) | Weekly Ticket Summary on the Client's Desktop | Workflow (one PowerShell step, no AI) | [AAI-00082](https://automations.cloudradial.com/marketplace/AAI-00082) |
-| [`weekly-fleet-audit/`](weekly-fleet-audit/) | Get a Weekly List of Warranty and Ownership Gaps | Workflow (PowerShell audit + Deliver Result agent) | [AAI-00032](https://automations.cloudradial.com/marketplace/AAI-00032) |
+| [`weekly-fleet-audit/`](weekly-fleet-audit/) | Get a Weekly List of Warranty and Ownership Gaps | Workflow (PowerShell, no AI) | [AAI-00032](https://automations.cloudradial.com/marketplace/AAI-00032) |
 
 ## Conventions
 

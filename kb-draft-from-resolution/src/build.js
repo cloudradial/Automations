@@ -57,8 +57,8 @@ const yml = `automationsWorkflow: 1
 name: Resolution to KB Draft
 description: Turns how a resolved ticket was fixed into a knowledge base article draft in CloudRadial,
   with client names, people, addresses, IP addresses and secrets taken out before and after one AI call.
-  Saves it for review under the MSP's own CloudRadial company with a 2099 publish date, so no client sees
-  it until a reviewer publishes it. Writes nothing unless confirm is true.
+  Saves it for review under the MSP's own CloudRadial company, where that company's own users can read it
+  but clients can't. Writes nothing unless confirm is true.
 definition:
   schemaVersion: 1
   activities:

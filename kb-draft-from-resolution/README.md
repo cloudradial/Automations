@@ -12,7 +12,7 @@ When a ticket is fixed, the fix becomes a clean, general knowledge base article 
 
 ![The saved draft: Printer prints blank pages after a toner cartridge change, with a review banner, symptoms, the cause and eight numbered steps](media/02-draft-article.png)
 
-This was a live run on a completed Autotask sandbox ticket. For the demo, the draft was saved in a demo client company instead of our own.
+This was a live run on a completed Autotask sandbox ticket. For the demo, the draft was saved in a demo client company instead of our own. The picture shows the review banner as worded since 1.0.1.
 
 ## What happens
 
@@ -59,13 +59,13 @@ ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk, and your Clo
 
 ## Need more detail?
 
-The [technical details](https://github.com/cloudradial/Automations/tree/main/kb-draft-from-resolution#technical-details) cover where the fix is read from, exactly what is taken out, how drafts stay hidden, and every run setting.
+The [technical details](https://github.com/cloudradial/Automations/tree/main/kb-draft-from-resolution#technical-details) cover where the fix is read from, exactly what is taken out, who can see a draft, and every run setting.
 
 ---
 
 ## Technical details
 
-**Marketplace ID:** TBD | **Type:** Workflow (PowerShell steps plus one AI Prompt step) | **Version:** 1.0.0
+**Marketplace ID:** TBD | **Type:** Workflow (PowerShell steps plus one AI Prompt step) | **Version:** 1.0.1
 
 ## Files
 
@@ -117,7 +117,7 @@ Three steps. Only step 2 uses AI, and it can't call any tools.
 CloudRadial has no draft state for articles: an article is live once it's created. What keeps a draft from clients is where it's saved:
 
 - **It's saved under your own CloudRadial company** (the `KbDraft-CompanyId` secret), never the client's company. Company `0` is refused, because MSP-wide articles there are shown to every client.
-- **Its publish date, 2099-12-31, doesn't hide it.** On 2026-12-23 an ordinary user in the company it was saved to saw the draft in the Knowledge Base and opened it. The date only marks it as unpublished for reviewers. The banner inside the draft and the ticket note say otherwise; that wording is still to be corrected.
+- **Its publish date, 2099-12-31, doesn't hide it.** On 2026-12-23 an ordinary user in the company it was saved to saw the draft in the Knowledge Base and opened it. The date only marks it as unpublished for reviewers. Since 1.0.1, the banner inside the draft and the ticket note say this too. Drafts saved by 1.0.0 still carry the old banner, which wrongly suggests clients can't see them yet.
 
 To publish one, review it, move it to the right company (or MSP-wide), set the publish date, and remove the banner and `[Draft]` from the title.
 
@@ -208,7 +208,7 @@ It accepts a flat JSON body, the CloudRadial `{Ticket: {...}, Company: {...}}` s
 
 - **Already proven by the shared library:** reading the ticket and notes, and the internal note.
 - **Not yet proven live:**
-  - **Clients can't see a future-dated article.** Troubleshooting Article Delivery treats future-dated articles as not yet visible. Confirm it in step 3 above with a client login before relying on it.
+  - **A client's user can't open a draft saved under your own company.** Confirm it in step 3 above with a client login. The publish date won't protect it.
   - **Filtering articles by `author`** to find an existing draft.
   - **The HaloPSA and Kaseya BMS resolution field names**, marked `Unverified` in `gather.ps1`.
   - **The Autotask `/Contacts/{id}` and Zendesk `/users/{id}` contact reads.**

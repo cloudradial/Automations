@@ -51,7 +51,7 @@ ConnectWise PSA. Other PSAs aren't supported yet.
 
 **Once, in AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/client-value-review/v1.0.0).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/client-value-review/v1.0.1).
 2. Go to **Workflows > Import** and upload it.
 3. Click **Publish**, then **Deploy**.
 4. Optionally set your hourly rate, logo and tagline (see the [technical details](https://github.com/cloudradial/Automations/tree/main/client-value-review#technical-details)).
@@ -75,14 +75,14 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/cli
 
 ## Technical details
 
-**Formerly:** Value Review | **Marketplace ID:** AAI-00071 | **Type:** Workflow (PowerShell, no AI) | **Version:** 1.0.0
+**Formerly:** Value Review | **Marketplace ID:** AAI-00071 | **Type:** Workflow (PowerShell, no AI) | **Version:** 1.0.1
 
 ## Files
 
 | What | Link |
 |---|---|
 | View `client-value-review.yml` | [GitHub](https://github.com/cloudradial/Automations/blob/main/client-value-review/client-value-review.yml) |
-| Download `client-value-review.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/client-value-review/v1.0.0) |
+| Download `client-value-review.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/client-value-review/v1.0.1) |
 | Portal form | [forms/client-value-review.json](https://github.com/cloudradial/Automations/blob/main/client-value-review/forms/client-value-review.json) |
 | Step sources and build script | [src/](https://github.com/cloudradial/Automations/tree/main/client-value-review/src) |
 | All files in this automation | [client-value-review](https://github.com/cloudradial/Automations/tree/main/client-value-review) |
@@ -127,3 +127,5 @@ From the form: the ticket's company and `reviewTimeframe` (`30 Days`, `60 Days` 
 Run on a demo client with 117 endpoints in the test tenant: Report Archive posted, 3 lifecycle cards (Replace 20, Plan replacement 27, Human review 2) and the QBR prep card created.
 
 Run again from the portal form on 2026-12-23, for a demo client in a ConnectWise sandbox with 5 tickets and 7 endpoints. It used tenant version 0.0.14, the version this release was exported from. The review was posted to Report Archives, 4 lifecycle cards and the QBR prep card were updated, and no email was sent. The demo client had no agreements, invoices or logged time, so the value and hours figures were not proven by this run.
+
+Version 1.0.1 has readable table headers on the lifecycle cards. That step was run on its own on 2026-12-28 for the same demo client: 7 computers checked and 4 cards updated.

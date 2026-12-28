@@ -110,7 +110,8 @@ $r = Invoke-Flow ($TBody + @{ confirm = $true }) (Ai)
 $pb = $(if ($TC.posted.Count) { $TC.posted[0] } else { $null })
 Check 'confirm: article saved under company 5, dated 2099-12-31, marked as a draft' ($r.out.status -eq 'success' -and $TC.posted.Count -eq 1 -and $pb.companyId -eq 5 -and (@($Mock.Calls | Where-Object { $_.Method -eq 'POST' -and $_.Uri -eq "$TCR/v2/article" })[0].Body -like '*"datePublished": *"2099-12-31T00:00:00Z"*') -and $pb.subject -like '`[Draft`]*' -and $pb.author -eq 'AutomationAI draft (ticket 1001)' -and $pb.isFrontPage -eq $false) "$($r.error) $($r.out.message) $($pb | ConvertTo-Json -Compress)"
 $note = @($TC.notes | Where-Object { $_.internalAnalysisFlag })
-Check 'confirm: internal note names the article and why clients cannot see it' ($note.Count -eq 1 -and $note[0].text -like '*article 812*dated 2099-12-31*' -and $r.out.counts.draftsSaved -eq 1) "$($note | ConvertTo-Json -Compress)"
+Check 'confirm: the draft banner says who can already read it, not that it is hidden' ($pb.body -like "*Everyone who can use this company's Knowledge Base can already read it.*" -and $pb.body -notmatch 'before clients can see it') $pb.body
+Check 'confirm: internal note names the article and who can already read it' ($note.Count -eq 1 -and $note[0].text -like "*article 812*company 5*can already read it*date doesn't hide it*" -and $note[0].text -notmatch 'no client sees' -and $r.out.counts.draftsSaved -eq 1) "$($note | ConvertTo-Json -Compress)"
 
 # 6. Rerun: the ticket's note marker stops a second draft.
 $Mock.Calls.Clear()

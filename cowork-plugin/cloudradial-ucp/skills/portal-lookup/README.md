@@ -4,7 +4,7 @@
 
 > `Prepare me for my meeting with Contoso`
 
-<img src="images/portal-result.png" alt="Meeting prep visual showing portal snapshot, feedback, flags, and talking points" width="100%">
+<img src="images/skill-result.png" alt="Example meeting prep for a made-up client: portal snapshot, feedback, flags and talking points" width="100%">
 
 Claude pulls real data from the portal and renders an interactive visual card with stats, recent feedback, flags, and suggested talking points, ready for your call.
 

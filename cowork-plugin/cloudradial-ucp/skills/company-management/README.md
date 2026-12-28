@@ -8,7 +8,7 @@
 Audit all my companies for missing branding and messaging settings
 ```
 
-<img src="images/skill-result.png" alt="Company audit showing settings across all companies" width="100%">
+<img src="images/skill-result.png" alt="Example settings audit across five made-up companies" width="100%">
 
 ---
 

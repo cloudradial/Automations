@@ -105,9 +105,9 @@ With `preview` true the run reads everything, including the PSA, and says what i
 - **Tickets opened by 1.0.2 and earlier** already record failed steps in the same words, so a failed step is retried and everyone else is left alone.
 - **When the ticket has no note from this automation, or its notes can't be read,** nothing is retried, because the workflow can't tell what happened. The message and `warnings` ask your team to check that account by hand.
 
-Version 1.0.2 and earlier skipped the user as already handled, so a failed step was never tried again. This has been tested offline only, not run live.
+Version 1.0.2 and earlier skipped the user as already handled, so a failed step was never tried again. The retry has run live on HaloPSA with a made-up user and simulated Microsoft 365 successes (see [Tested live](#tested-live)).
 
-**Clearer wording (1.0.4):** when the sign-out fails, the manager email says the user hasn't been signed out yet. The ticket description says the automation tries the sign-out and password change, and that the internal note says what worked. Version 1.0.3 and earlier said the user was signed out even when that failed. This has been tested offline only, not run live.
+**Clearer wording (1.0.4):** when the sign-out fails, the manager email says the user hasn't been signed out yet. The ticket description says the automation tries the sign-out and password change, and that the internal note says what worked. Version 1.0.3 and earlier said the user was signed out even when that failed. The wording has been checked live on HaloPSA with a made-up user, but no manager email was sent (see [Tested live](#tested-live)).
 
 **Renamed tickets (1.0.2):** when no title matches, the workflow checks the company's newest 100 open tickets for the description it wrote, then for a note that holds both its marker and the user's sign-in name. Each ticket's notes are read once a run, however many users are at risk. If some tickets couldn't be checked, `warnings` says so. The report archive log described below is then checked too, and without one the user is still handled, because an account left at risk is worse than a second ticket. Version 1.0.1 only checked the title, so it opened a second ticket and signed the user out again when the first ticket had been renamed. The ticket part is proven live on HaloPSA with a made-up user (see [Tested live](#tested-live)).
 
@@ -186,17 +186,33 @@ All inputs are optional. An hourly Routine sends none, so it responds to new hig
 
 ## Tested live
 
-**Only the ticket part has run live.** On 2026-12-23 version 1.0.2 ran against a HaloPSA sandbox. The test tenant has no Entra ID P2, so the **Find risky users** step was replaced with one that returned a made-up user. The other steps were unchanged.
+**Only the ticket part has run live, on a HaloPSA sandbox.** The test tenant has no Entra ID P2, so the **Find risky users** step was replaced with one that returned a made-up user. Any other change to the released workflow is described below.
+
+**Version 1.0.2, on 2026-12-23.** The other steps were unchanged.
 
 1. **Without P2.** A preview of the released workflow stopped with a sentence saying the tenant doesn't have Entra ID P2. Nothing was changed.
 2. **Preview with the made-up user.** It said it would handle one user, and wrote nothing.
 3. **Live run.** It opened one high-priority ticket and added one internal note. The sign-out and password change failed, as expected for a user who doesn't exist, and both the run and the note said so.
 4. **Rerun after a rename.** An AI triage tool in the sandbox had given the ticket a new title without the user's name. The same run again still found it, opened no second ticket and added no second note.
 
+**The retry in version 1.0.3, on 2026-12-23.** It ran on the ticket that 1.0.2 had opened, which had since been renamed. The failures were real answers from Microsoft 365. The successes were simulated in the test copy.
+
+1. **Preview.** It said it would retry the sign-out and the password change on that ticket, and wrote nothing.
+2. **Both steps failed again.** The run reported `error` and added no note.
+3. **The sign-out worked (simulated).** The ticket got one internal note that marked only the sign-out as done.
+4. **The password change worked (simulated).** Only that step was retried, and the ticket got a second internal note.
+5. **One more run.** It said the user was already handled and repeated nothing.
+
+**The wording in version 1.0.4, on 2026-12-28.** This used a second made-up user with a made-up manager. The test copy captured the manager email instead of sending it.
+
+1. **Live run.** The sign-out and password change failed. The ticket description said the automation tries both steps, and the internal note recorded both failures. The captured email said the user hadn't been signed out yet.
+2. **Rerun after a rename.** The run found the renamed ticket and retried both steps. It opened no second ticket, added no note and wrote no second email.
+
 **Not yet proven live:**
 
 - Reading risky users and their risk detections from Microsoft 365.
-- Signing a real user out, requiring a password change and emailing the manager.
+- Signing a real user out and requiring a real password change.
+- Delivering the manager email, and its wording when the sign-out works or only the password change does.
 - Blocking an account.
 - The other PSAs.
 

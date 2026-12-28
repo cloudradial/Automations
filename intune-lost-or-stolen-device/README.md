@@ -2,6 +2,18 @@
 
 A user reports a lost or stolen laptop or phone in the portal. AutomationAI locks it right away, then retires or wipes it. Every action waits for a technician's approval, and it never auto-approves.
 
+## See it in action
+
+**1. A client reports the missing device.**
+
+![The Lost or stolen device portal form, filled in with a demo device](media/01-portal-form.png)
+
+**2. AutomationAI checks the request. A valid one goes to the agent, and anything else stops there.**
+
+![The workflow in the AutomationAI designer: Read UCP Request, then Request Valid. If it is, Secure Lost Device and Internal Note Summary; if not, End Rejected](media/02-designer.png)
+
+The form is from a demo portal and wasn't submitted.
+
 ## What your clients see in the portal
 
 A **Lost or stolen device** form: the device name, what to do (Lock, Retire or Wipe) and when it was last seen.

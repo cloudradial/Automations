@@ -2,6 +2,12 @@
 
 Move every client from ScalePad Lifecycle Manager into CloudRadial in one run: their computers and servers, other hardware, software, SaaS subscriptions, assessments, roadmap and budget, insights, meeting notes and QBR documents. Run it again whenever you like; it never duplicates anything.
 
+## See it in action
+
+**AutomationAI pairs up your clients, moves each one, then reports what it did.**
+
+![The workflow in the AutomationAI designer: Match companies by name, Migrate each company, then Migration report](media/01-designer.png)
+
 ## What happens
 
 Your team runs it in AutomationAI. It pairs each ScalePad client with the CloudRadial company of the same name, then moves that client's data:

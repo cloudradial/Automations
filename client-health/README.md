@@ -2,6 +2,14 @@
 
 Every week, each client gets a health score from 0 to 100, built from their satisfaction ratings, ticket trend, SLA results and old open tickets. When a client slips, the client's account manager gets a follow-up to approve, with the reasons spelled out.
 
+## See it in action
+
+**One AI agent scores your clients and proposes the follow-ups.**
+
+![The workflow in the AutomationAI designer: Read the run input, then the Score clients and propose follow-ups agent](media/01-designer.png)
+
+This is the Autotask version. The ConnectWise PSA and HaloPSA versions are separate workflow files.
+
 ## What your clients see
 
 Nothing. Client Health only reads your PSA and your CloudRadial feedback. The follow-ups it proposes are for your own team.

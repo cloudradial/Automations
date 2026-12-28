@@ -2,6 +2,12 @@
 
 Before a technician resets a password or changes access for someone on the phone, they can prove the caller is really the person on the ticket. A one-time code goes to the email address (or mobile number) your PSA already holds for that contact, the caller reads it back, and the result is logged on the ticket.
 
+## See it in action
+
+**One step sends the code, or checks the one the caller read back.**
+
+![The workflow in the AutomationAI designer: Send or check the code](media/01-designer.png)
+
 ## What happens
 
 **The technician sends a code.** From ServiceAI, they run the **Verify the Caller** Action, or click a Quick Action labelled **Verify caller**. A 6-digit code goes to the contact on the ticket, by email, by text, or both.

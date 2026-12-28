@@ -2,6 +2,12 @@
 
 **Prototype.** Every few minutes, AutomationAI reads unread mail in your shared support mailbox and sorts each email into a type of request. It then creates a ConnectWise ticket and replies with the ticket number. Where a portal form can automate the request, the reply includes a link to that form. Mail and PSA writes wait for approval.
 
+## See it in action
+
+**AutomationAI stops early if the mailbox isn't set up or there's no new mail. Otherwise it sorts each email, then creates the tickets and replies.**
+
+![The workflow in the AutomationAI designer: Configure Intake, List Unread Mail, Classify Requests, Create Tickets, Reply, Mark Read, then Internal Note Summary, with early exits for Not Configured and Idle](media/01-designer.png)
+
 ## What your clients see
 
 A reply to their email with the new ticket number. For password, onboarding, offboarding and device requests, the reply also includes a link to the matching portal form, so the request can be automated next time.

@@ -2,6 +2,12 @@
 
 Once a week, this automation reads one client's security tools beyond Microsoft 365 (EDR, RMM and patching, email filtering, DNS filtering, SaaS monitoring and security awareness), checks that every computer in the RMM has an EDR agent, and ranks the risks it finds. It keeps one Planner card per risk in the client's CloudRadial portal, saves a monthly report in their Report Archive, and gives your team an internal note with the top risks.
 
+## See it in action
+
+**One AI agent reads the security tools, then a fixed step updates the cards, report and note.**
+
+![The workflow in the AutomationAI designer: Prepare client, the Assess security tools agent, then Update cards, report and note](media/01-designer.png)
+
 ## What happens
 
 1. A Routine runs it for one client, once a week.

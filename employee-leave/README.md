@@ -2,6 +2,18 @@
 
 Employees and managers submit one portal form, for themselves or for someone on their team. The employee's Microsoft 365 access is paused on the start date they pick (or right away): sign-in disabled and signed out of every device. On the return date it's turned back on automatically.
 
+## See it in action
+
+**1. An employee or manager fills in the leave form.**
+
+![The Employee Leave portal form, filled in with a demo employee and dates](media/01-portal-form.png)
+
+**2. One step pauses access, or schedules it for the start date.**
+
+![The workflow in the AutomationAI designer: Put the employee on leave](media/02-designer.png)
+
+The form is from a demo portal and wasn't submitted.
+
 ## What your clients see in the portal
 
 An **Employee Leave** form: the employee's email (their own or a colleague's), the type of leave (leave of absence, parental leave, extended vacation, sabbatical, or returning from leave), an optional start date and an optional return date. The person who submitted it gets a Signal desktop notice, for example "Leave is scheduled for Adele Vance" or "Leave is set up for Adele Vance", and another when access is paused and when it's back on.

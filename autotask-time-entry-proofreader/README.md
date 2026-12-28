@@ -2,6 +2,12 @@
 
 A standing proofreader for your Autotask time entries. Every weekday it reads the notes your technicians wrote on yesterday's time, fixes spelling, shorthand and tone to match your own style guide, and proposes each correction for a reviewer to approve. Credentials typed into a note are removed, and anything that needs a person is flagged instead of edited.
 
+## See it in action
+
+**One AI agent reads the time entries and proposes the corrections.**
+
+![The workflow in the AutomationAI designer: the Proofread time entries agent](media/01-designer.png)
+
 ## What your team sees
 
 - **One proposal per time entry that needs a fix,** showing the ticket, the technician, the original note, the corrected note and a plain list of what changed. For example: "pw reset for usr, unlocked acct in AD" becomes "Reset the user's password and unlocked the account in Active Directory."

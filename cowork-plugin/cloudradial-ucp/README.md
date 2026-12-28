@@ -2,6 +2,22 @@
 
 Manage your clients' CloudRadial portals by asking Claude in plain English. Look up a client, set up a portal, build training and assessments, or report across every client, without scripts or switching screens.
 
+## See it in action
+
+**1. Ask in plain English.**
+
+![A request to create a Secure Score Assessment for Contoso, the four tasks completed and a summary of the results](https://raw.githubusercontent.com/cloudradial/Automations/main/cowork-plugin/media/01-ask.png)
+
+**2. An assessment, scored and charted in the client's portal.**
+
+![A Secure Score Assessment in the CloudRadial portal, with a chart each for apps, data, device and identity](https://raw.githubusercontent.com/cloudradial/Automations/main/cowork-plugin/media/02-assessment.png)
+
+**3. A training course, with its lessons and final exam.**
+
+![A Phishing Awareness Training course in the CloudRadial portal with six lessons](https://raw.githubusercontent.com/cloudradial/Automations/main/cowork-plugin/media/03-course.png)
+
+The first picture is an illustration, and Contoso is a made-up client. The other two are from a demo portal.
+
 ## What you can ask
 
 - **Get started.** Claude connects to your portal and gives you a tour. "Set up the CloudRadial plugin"

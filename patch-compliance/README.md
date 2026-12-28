@@ -2,6 +2,12 @@
 
 Each client gets a current patch compliance score and a plain list of the devices that need attention, right in their Planner. It's ready for your next review meeting, with no spreadsheet to build.
 
+## See it in action
+
+**The shared RMM Agent does the whole job in one step.**
+
+![The workflow in the AutomationAI designer: Start, the Agent step, then End](media/01-designer.png)
+
 ## What happens
 
 On a schedule you choose (weekly works well), the automation checks the patch status of every device in Datto RMM. For each client it works out a compliance score and writes one card in that client's Planner, called "Patch Compliance Report".

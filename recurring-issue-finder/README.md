@@ -2,6 +2,14 @@
 
 Every week, finds the problems that keep coming back for each client and proposes a problem ticket, with a knowledge base draft, for the top three. Your team approves each one before anything is created.
 
+## See it in action
+
+**One AI agent looks for the problems that keep coming back.**
+
+![The workflow in the AutomationAI designer: Check-in settings, then the Find recurring issues agent](media/01-designer.png)
+
+This is the Autotask version. The ConnectWise PSA and HaloPSA versions are separate workflow files.
+
 ## What your clients see in the portal
 
 **Nothing changes for them.** Over time they see fewer repeat tickets, because the cause gets fixed instead of the same symptom over and over.

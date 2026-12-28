@@ -2,6 +2,18 @@
 
 A client asks for a laptop or a monitor on a portal form, and the request comes back as a priced quote from your distributors, then an order that goes in the moment you approve it. Nobody has to look up part numbers, compare prices or retype the address.
 
+## See it in action
+
+**1. A client lists what they need and where to send it.**
+
+![The Order Hardware portal form, filled in with demo items and a demo address](media/01-portal-form.png)
+
+**2. AutomationAI prices the request, posts the quote, and orders only what was approved.**
+
+![The workflow in the AutomationAI designer: Read the request, Price it at each vendor, Pick the best offers and post the quote, Place the approved orders, then Record the order on the ticket](media/02-designer.png)
+
+The form is from a demo portal and wasn't submitted.
+
 ## What your clients see in the portal
 
 - **An Order Hardware form.** They list what they need, one item per line (for example "2 x ThinkPad T14" or a part number), and where to send it.

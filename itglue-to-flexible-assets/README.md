@@ -2,6 +2,12 @@
 
 Copy a type of IT Glue documentation, such as SSL Certificates, into a client's portal as flexible assets. Your documentation then lives where your clients and technicians already look.
 
+## See it in action
+
+**One AI agent copies the records you choose from IT Glue into the client's portal.**
+
+![The workflow in the AutomationAI designer: Read inputs, then the Sync flexible assets agent](media/01-designer.png)
+
 ## What happens
 
 Someone on your team runs the workflow with three things: the client company in CloudRadial, the matching organization in IT Glue, and the IT Glue asset type to copy. The CloudRadial UCP Reporting agent reads that asset type's fields from IT Glue, makes a matching flexible asset type in CloudRadial if there isn't one yet, then copies each record across.

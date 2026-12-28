@@ -2,6 +2,12 @@
 
 When a ticket is assigned to a technician who is out of the office, it moves to a teammate who is in within a few minutes. An internal note says why, and the dispatcher hears about it. Nobody's ticket sits untouched while they are on holiday.
 
+## See it in action
+
+**AutomationAI checks whether the technician is out, then moves the ticket and tells the dispatcher.**
+
+![The workflow in the AutomationAI designer: Check whether the assigned technician is out, then Handle the ticket and tell the dispatcher](media/01-designer.png)
+
 ## What your team sees
 
 - **The ticket moves to someone who is in.** By default that's the least busy member of the ticket's team. You can rotate tickets round the team or follow your own "who covers for whom" list instead.

@@ -2,6 +2,12 @@
 
 A standing security assistant for one client. Each week it reviews the client's Microsoft Secure Score, shows where the points are being lost, keeps the client's CloudRadial Planner and a Secure Score record up to date, and proposes the fixes it can make safely. You approve or deny each change, and once a kind of fix has a clean record it asks whether it can do that kind on its own.
 
+## See it in action
+
+**One AI agent does the weekly review and proposes the fixes.**
+
+![The workflow in the AutomationAI designer: Run settings, then the Secure Score check-in agent](media/01-designer.png)
+
 ## What your clients see in the portal
 
 - **One Planner card per open improvement action**, for the actions worth the most points: why it matters in plain language, the points available, who it affects, the evidence and the steps to fix it. Cards close when the action reaches full points.

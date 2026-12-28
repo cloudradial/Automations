@@ -2,6 +2,18 @@
 
 Review a client's Microsoft 365 tenant in one click: a scored security assessment from Microsoft Secure Score, plus Planner cards that turn unused licenses, missing MFA and stale accounts into savings and security wins.
 
+## See it in action
+
+**1. Someone asks for the review from the portal.**
+
+![The Microsoft Tenant Review portal form](media/01-portal-form.png)
+
+**2. AutomationAI builds the assessment, then reviews licences and MFA.**
+
+![The workflow in the AutomationAI designer: Secure Score assessment, then License and MFA review](media/02-designer.png)
+
+The form is from a demo portal and wasn't submitted.
+
 ## What your clients see in the portal
 
 - **A security assessment** under **Compliance > Assessments**, named after the client (for example *Contoso Ltd Secure Score Assessment*), with the score and plain-language findings in four areas: identity, devices, apps and data.

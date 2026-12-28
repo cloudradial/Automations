@@ -2,6 +2,12 @@
 
 Once a month, this automation reads a client's Microsoft Entra ID, Intune and Defender for Endpoint, maps what it finds to the CMMC Level 2 controls, and saves a dated evidence report in the client's CloudRadial Report Archive. When the assessor asks, the evidence history is already there, and your team gets an internal note listing the gaps.
 
+## See it in action
+
+**One AI agent collects the evidence, then a fixed step saves the report and the note.**
+
+![The workflow in the AutomationAI designer: Prepare control list, the Collect evidence agent, then Save report and internal note](media/01-designer.png)
+
 ## What happens
 
 1. A Routine runs it for one client, once a month.

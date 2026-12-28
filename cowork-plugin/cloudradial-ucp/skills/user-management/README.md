@@ -8,7 +8,7 @@
 Who has access to Contoso's portal?
 ```
 
-<img src="images/skill-result.png" alt="User list in CloudRadial portal" width="100%">
+<img src="images/skill-result.png" alt="Example user list for a made-up client, with roles and last sign-ins" width="100%">
 
 ---
 

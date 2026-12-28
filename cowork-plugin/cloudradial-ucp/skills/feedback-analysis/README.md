@@ -8,7 +8,7 @@
 What feedback has Contoso submitted lately?
 ```
 
-<img src="images/skill-result.png" alt="Feedback data in CloudRadial portal" width="100%">
+<img src="images/skill-result.png" alt="Example feedback summary for a made-up client" width="100%">
 
 ---
 

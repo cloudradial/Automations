@@ -8,7 +8,7 @@
 Create a CIS Controls assessment for Contoso with these 20 questions
 ```
 
-<img src="images/skill-result.png" alt="An assessment in the CloudRadial portal" width="100%">
+<img src="images/portal-result.png" alt="An assessment in the CloudRadial portal" width="100%">
 
 ---
 

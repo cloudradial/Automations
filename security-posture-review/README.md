@@ -4,9 +4,19 @@ Once a week, this automation reads one client's security tools beyond Microsoft 
 
 ## See it in action
 
-**One AI agent reads the security tools, then a fixed step updates the cards, report and note.**
+**1. One AI agent reads the security tools, then a fixed step updates the cards, report and note.**
 
 ![The workflow in the AutomationAI designer: Prepare client, the Assess security tools agent, then Update cards, report and note](media/01-designer.png)
+
+**2. The month's report is in the client's Report Archive.** It opens with the risk counts and a short summary, then lists each risk with its evidence and what to do.
+
+![The Security posture 2026-12 report for a demo client: 5 risks, 2 of them high, a short summary, then a table with severity, risk, evidence and what to do](media/02-report.png)
+
+**3. Each risk is a card on the client's Planner.**
+
+![The client's Planner filtered to five cards that start with Security, such as Verify EDR coverage on both laptops and Replace unsupported .NET runtimes](media/03-planner-cards.png)
+
+This was a live run for a demo client with two laptops and only Datto RMM connected.
 
 ## What happens
 
@@ -112,4 +122,5 @@ Counts are from the catalog on 2026-12-12. Keep your total under 128 if your run
 
 - Mocked strict-mode test of both PowerShell steps: preview writes nothing; with confirm it creates new cards, only patches the body of an existing card, writes one archive item, lists a card whose risk disappeared, drops risks with no recommendation, and HTML-escapes tool data.
 - Preview run in a test tenant on 2026-12-12: every step succeeded and nothing was written. Datto RMM was read (2 devices, 7 risks, 3 medium and 4 low); 7 tools had no credentials and KnowBe4 had no organization matching the client, all reported as such. The run never paused for approval, so no write tool was called.
-- Not yet tested: a client with an EDR connected (the coverage check), and the `confirm: true` writes to Planner, the Report Archive and the PSA.
+- Live run with `confirm: true` on a demo client (2026-12-28), with only Datto RMM connected: created five Planner cards and the month's report in the Report Archive. It ran on a demo copy whose agent goal also renamed the client and its two laptops.
+- Not yet tested: a client with an EDR connected (the coverage check), a second `confirm: true` run updating the same cards and report, and the PSA note and ticket.

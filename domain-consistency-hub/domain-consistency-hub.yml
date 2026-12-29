@@ -1949,6 +1949,7 @@ definition:
                   crDomains           = (ConvertTo-Json -InputObject @($crDomains) -Compress -Depth 4)
                   crDomainNames       = (ConvertTo-Json -InputObject @($crDomains | ForEach-Object { $_.name }) -Compress)
                   plannerCategoryId   = $pc
+                  plannerCategory     = Get-InText 'plannerCategory' ''
                   ticketId            = Get-InText 'ticketId' ''
                   psaCompanyId        = Get-InText 'psaCompanyId' ''
                   createTicket        = Get-InBool 'createTicket' $false
@@ -3976,19 +3977,26 @@ definition:
               (& $section 'In the PSA but not added to CloudRadial' $notCreated) + (& $section 'Values that differ (the PSA is the source of truth; set overwriteDifferences to apply them)' $differences) +
               (& $section 'In CloudRadial but not in the PSA (add them to the PSA or remove them from CloudRadial)' $crOnly) + (& $section "Missing from $docName" $docGaps) +
               (& $section 'Ambiguous (alias, parked or subdomain)' $mismatches) + (& $section 'Failed' $failed)
-          $pcid = [int](Get-CrProp $p 'plannerCategoryId')
+          # A card stores a category name and a category number, and CloudRadial accepts a pair that disagrees: the Planner list
+          # then shows one category and the opened card another. So the name follows the number, and the default is Compliance.
+          $std = @{ 1 = 'Decision Making'; 2 = 'Collaboration'; 3 = 'Productivity'; 4 = 'Compliance'; 5 = 'Continuity'; 6 = 'Security'; 7 = 'Efficiency' }
+          $pcid = [int](Get-CrProp $p 'plannerCategoryId'); if ($pcid -le 0) { $pcid = 4 }
+          $customName = [string](Get-CrProp $p 'plannerCategory')
+          $catName = if ($std.ContainsKey($pcid)) { $std[$pcid] } elseif ($customName) { $customName } else { 'Documentation' }
           $existing = $null
           try { $null = Connect-Cr; $existing = @(Get-CrAll -Path "/v2/odata/product?`$filter=companyId eq $cid") } catch { $warn += "Couldn't read the Planner cards: $($_.Exception.Message)" }
           if ($null -ne $existing) {
               # CloudRadial returns a card's status as a word (Proposed, In_Planning, Completed ...); older replies used a number, 40 and up being closed.
               $isClosed = { param($st) $t = ([string]$st).Trim(); if ($t -match '^\d+$') { [int]$t -ge 40 } else { $t -in @('Completed', 'Client_Declined', 'Archive') } }
-              $isOld = @($existing | Where-Object { ([string](Get-CrProp $_ 'subject')).Trim() -ieq $cardSubject -and -not (& $isClosed (Get-CrProp $_ 'status')) }).Count -gt 0
+              $old = @($existing | Where-Object { ([string](Get-CrProp $_ 'subject')).Trim() -ieq $cardSubject -and -not (& $isClosed (Get-CrProp $_ 'status')) }) | Select-Object -First 1
+              $isOld = $null -ne $old
               if ($needsPerson -or $isOld) {
-                  if (-not $isOld -and -not $pcid) { $warn += 'No plannerCategoryId in the input, so the new Planner card is previewed only.' }
+                  if (-not $std.ContainsKey($pcid) -and -not $customName) { $delivery += "Planner: category $pcid was sent without its name, so a new card is named Documentation. Add plannerCategory to the input so the list and the card agree." }
                   $sum = if ($needsPerson) { "$needsPerson domain item(s) need review" } else { 'All domains are in step' }
-                  $cf = if ($isOld) { @{ body = $body; summary = $sum } } else { @{ body = $body; summary = $sum; category = 'Documentation'; productCategoryId = $pcid; priority = 0 } }
-                  $preview = (-not $confirm) -or (-not $isOld -and -not $pcid)
-                  try { $res = Set-CrPlannerCard -CompanyId $cid -Subject $cardSubject -Fields $cf -Existing $existing -Preview:$preview; $delivery += "Planner: $($res.action) '$cardSubject'" } catch { $warn += "Planner card '$cardSubject' failed: $($_.Exception.Message)" }
+                  $cf = if ($isOld) { @{ body = $body; summary = $sum } } else { @{ body = $body; summary = $sum; category = $catName; productCategoryId = $pcid; priority = 0 } }
+                  # Up to 1.0.1 a card could be named Documentation with a standard category's number. Put that right.
+                  if ($isOld -and [string](Get-CrProp $old 'category') -eq 'Documentation' -and [string](Get-CrProp $old 'productCategoryId') -match '^[1-7]$') { $cf.category = $catName; $cf.productCategoryId = $pcid }
+                  try { $res = Set-CrPlannerCard -CompanyId $cid -Subject $cardSubject -Fields $cf -Existing $existing -Preview:(-not $confirm); $delivery += "Planner: $($res.action) '$cardSubject'" } catch { $warn += "Planner card '$cardSubject' failed: $($_.Exception.Message)" }
               }
           }
 
@@ -6030,19 +6038,26 @@ definition:
               (& $section 'In the PSA but not added to CloudRadial' $notCreated) + (& $section 'Values that differ (the PSA is the source of truth; set overwriteDifferences to apply them)' $differences) +
               (& $section 'In CloudRadial but not in the PSA (add them to the PSA or remove them from CloudRadial)' $crOnly) + (& $section "Missing from $docName" $docGaps) +
               (& $section 'Ambiguous (alias, parked or subdomain)' $mismatches) + (& $section 'Failed' $failed)
-          $pcid = [int](Get-CrProp $p 'plannerCategoryId')
+          # A card stores a category name and a category number, and CloudRadial accepts a pair that disagrees: the Planner list
+          # then shows one category and the opened card another. So the name follows the number, and the default is Compliance.
+          $std = @{ 1 = 'Decision Making'; 2 = 'Collaboration'; 3 = 'Productivity'; 4 = 'Compliance'; 5 = 'Continuity'; 6 = 'Security'; 7 = 'Efficiency' }
+          $pcid = [int](Get-CrProp $p 'plannerCategoryId'); if ($pcid -le 0) { $pcid = 4 }
+          $customName = [string](Get-CrProp $p 'plannerCategory')
+          $catName = if ($std.ContainsKey($pcid)) { $std[$pcid] } elseif ($customName) { $customName } else { 'Documentation' }
           $existing = $null
           try { $null = Connect-Cr; $existing = @(Get-CrAll -Path "/v2/odata/product?`$filter=companyId eq $cid") } catch { $warn += "Couldn't read the Planner cards: $($_.Exception.Message)" }
           if ($null -ne $existing) {
               # CloudRadial returns a card's status as a word (Proposed, In_Planning, Completed ...); older replies used a number, 40 and up being closed.
               $isClosed = { param($st) $t = ([string]$st).Trim(); if ($t -match '^\d+$') { [int]$t -ge 40 } else { $t -in @('Completed', 'Client_Declined', 'Archive') } }
-              $isOld = @($existing | Where-Object { ([string](Get-CrProp $_ 'subject')).Trim() -ieq $cardSubject -and -not (& $isClosed (Get-CrProp $_ 'status')) }).Count -gt 0
+              $old = @($existing | Where-Object { ([string](Get-CrProp $_ 'subject')).Trim() -ieq $cardSubject -and -not (& $isClosed (Get-CrProp $_ 'status')) }) | Select-Object -First 1
+              $isOld = $null -ne $old
               if ($needsPerson -or $isOld) {
-                  if (-not $isOld -and -not $pcid) { $warn += 'No plannerCategoryId in the input, so the new Planner card is previewed only.' }
+                  if (-not $std.ContainsKey($pcid) -and -not $customName) { $delivery += "Planner: category $pcid was sent without its name, so a new card is named Documentation. Add plannerCategory to the input so the list and the card agree." }
                   $sum = if ($needsPerson) { "$needsPerson domain item(s) need review" } else { 'All domains are in step' }
-                  $cf = if ($isOld) { @{ body = $body; summary = $sum } } else { @{ body = $body; summary = $sum; category = 'Documentation'; productCategoryId = $pcid; priority = 0 } }
-                  $preview = (-not $confirm) -or (-not $isOld -and -not $pcid)
-                  try { $res = Set-CrPlannerCard -CompanyId $cid -Subject $cardSubject -Fields $cf -Existing $existing -Preview:$preview; $delivery += "Planner: $($res.action) '$cardSubject'" } catch { $warn += "Planner card '$cardSubject' failed: $($_.Exception.Message)" }
+                  $cf = if ($isOld) { @{ body = $body; summary = $sum } } else { @{ body = $body; summary = $sum; category = $catName; productCategoryId = $pcid; priority = 0 } }
+                  # Up to 1.0.1 a card could be named Documentation with a standard category's number. Put that right.
+                  if ($isOld -and [string](Get-CrProp $old 'category') -eq 'Documentation' -and [string](Get-CrProp $old 'productCategoryId') -match '^[1-7]$') { $cf.category = $catName; $cf.productCategoryId = $pcid }
+                  try { $res = Set-CrPlannerCard -CompanyId $cid -Subject $cardSubject -Fields $cf -Existing $existing -Preview:(-not $confirm); $delivery += "Planner: $($res.action) '$cardSubject'" } catch { $warn += "Planner card '$cardSubject' failed: $($_.Exception.Message)" }
               }
           }
 
@@ -8084,19 +8099,26 @@ definition:
               (& $section 'In the PSA but not added to CloudRadial' $notCreated) + (& $section 'Values that differ (the PSA is the source of truth; set overwriteDifferences to apply them)' $differences) +
               (& $section 'In CloudRadial but not in the PSA (add them to the PSA or remove them from CloudRadial)' $crOnly) + (& $section "Missing from $docName" $docGaps) +
               (& $section 'Ambiguous (alias, parked or subdomain)' $mismatches) + (& $section 'Failed' $failed)
-          $pcid = [int](Get-CrProp $p 'plannerCategoryId')
+          # A card stores a category name and a category number, and CloudRadial accepts a pair that disagrees: the Planner list
+          # then shows one category and the opened card another. So the name follows the number, and the default is Compliance.
+          $std = @{ 1 = 'Decision Making'; 2 = 'Collaboration'; 3 = 'Productivity'; 4 = 'Compliance'; 5 = 'Continuity'; 6 = 'Security'; 7 = 'Efficiency' }
+          $pcid = [int](Get-CrProp $p 'plannerCategoryId'); if ($pcid -le 0) { $pcid = 4 }
+          $customName = [string](Get-CrProp $p 'plannerCategory')
+          $catName = if ($std.ContainsKey($pcid)) { $std[$pcid] } elseif ($customName) { $customName } else { 'Documentation' }
           $existing = $null
           try { $null = Connect-Cr; $existing = @(Get-CrAll -Path "/v2/odata/product?`$filter=companyId eq $cid") } catch { $warn += "Couldn't read the Planner cards: $($_.Exception.Message)" }
           if ($null -ne $existing) {
               # CloudRadial returns a card's status as a word (Proposed, In_Planning, Completed ...); older replies used a number, 40 and up being closed.
               $isClosed = { param($st) $t = ([string]$st).Trim(); if ($t -match '^\d+$') { [int]$t -ge 40 } else { $t -in @('Completed', 'Client_Declined', 'Archive') } }
-              $isOld = @($existing | Where-Object { ([string](Get-CrProp $_ 'subject')).Trim() -ieq $cardSubject -and -not (& $isClosed (Get-CrProp $_ 'status')) }).Count -gt 0
+              $old = @($existing | Where-Object { ([string](Get-CrProp $_ 'subject')).Trim() -ieq $cardSubject -and -not (& $isClosed (Get-CrProp $_ 'status')) }) | Select-Object -First 1
+              $isOld = $null -ne $old
               if ($needsPerson -or $isOld) {
-                  if (-not $isOld -and -not $pcid) { $warn += 'No plannerCategoryId in the input, so the new Planner card is previewed only.' }
+                  if (-not $std.ContainsKey($pcid) -and -not $customName) { $delivery += "Planner: category $pcid was sent without its name, so a new card is named Documentation. Add plannerCategory to the input so the list and the card agree." }
                   $sum = if ($needsPerson) { "$needsPerson domain item(s) need review" } else { 'All domains are in step' }
-                  $cf = if ($isOld) { @{ body = $body; summary = $sum } } else { @{ body = $body; summary = $sum; category = 'Documentation'; productCategoryId = $pcid; priority = 0 } }
-                  $preview = (-not $confirm) -or (-not $isOld -and -not $pcid)
-                  try { $res = Set-CrPlannerCard -CompanyId $cid -Subject $cardSubject -Fields $cf -Existing $existing -Preview:$preview; $delivery += "Planner: $($res.action) '$cardSubject'" } catch { $warn += "Planner card '$cardSubject' failed: $($_.Exception.Message)" }
+                  $cf = if ($isOld) { @{ body = $body; summary = $sum } } else { @{ body = $body; summary = $sum; category = $catName; productCategoryId = $pcid; priority = 0 } }
+                  # Up to 1.0.1 a card could be named Documentation with a standard category's number. Put that right.
+                  if ($isOld -and [string](Get-CrProp $old 'category') -eq 'Documentation' -and [string](Get-CrProp $old 'productCategoryId') -match '^[1-7]$') { $cf.category = $catName; $cf.productCategoryId = $pcid }
+                  try { $res = Set-CrPlannerCard -CompanyId $cid -Subject $cardSubject -Fields $cf -Existing $existing -Preview:(-not $confirm); $delivery += "Planner: $($res.action) '$cardSubject'" } catch { $warn += "Planner card '$cardSubject' failed: $($_.Exception.Message)" }
               }
           }
 

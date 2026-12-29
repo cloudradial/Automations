@@ -142,6 +142,7 @@ function Invoke-RestMethod {
         if ($u -match 'name="Contoso"' -or $u -match 'name contains "Contoso"') { return , @([pscustomobject]@{ id = 250; name = 'Contoso' }) }
         return , @()
     }
+    if ($m -eq 'GET' -and $u -like "$cw/service/boards*") { if ($u -match 'Security') { return , @([pscustomobject]@{ id = 31; name = 'Security'; inactiveFlag = $false }) }; return , @() }
     if ($m -eq 'POST' -and $u -eq "$cw/service/tickets") { $Mock.NextId++; return [pscustomobject]@{ id = $Mock.NextId } }
     if ($m -eq 'POST' -and $u -like "$cw/service/tickets/*/notes") { if ($Mock.Opt.Contains('NoteFail')) { New-HttpError 403 '{"message":"Mock: no access to notes"}' }; $bo = $b | ConvertFrom-Json; Add-MockNote ($u -split '/')[-2] $bo.text ([bool]$bo.detailDescriptionFlag); return [pscustomobject]@{ id = 1 } }
     if ($m -eq 'GET' -and $u -match '/service/tickets/(\d+)/notes') { if ($Mock.Opt.Contains('NoteReadFail')) { New-HttpError 403 '{"message":"Mock: no access to notes"}' }; $i = 0; return , @(Get-MockNotes $Matches[1] | ForEach-Object { $i++; [pscustomobject]@{ id = $i; text = $_.text; internalAnalysisFlag = (-not $_.public); detailDescriptionFlag = $_.public } }) }
@@ -153,6 +154,7 @@ function Invoke-RestMethod {
         return [pscustomobject]@{ results = @() }
     }
     if ($m -eq 'GET' -and $u -like "$zd/organizations/autocomplete*") { return [pscustomobject]@{ organizations = @([pscustomobject]@{ id = 360001; name = 'Contoso' }, [pscustomobject]@{ id = 360002; name = 'Contoso Labs' }) } }
+    if ($m -eq 'GET' -and $u -like "$zd/groups*") { return [pscustomobject]@{ groups = @([pscustomobject]@{ id = 360077; name = 'Security' }) } }
     if ($m -eq 'POST' -and $u -eq "$zd/tickets") { $Mock.NextId++; return [pscustomobject]@{ ticket = [pscustomobject]@{ id = $Mock.NextId } } }
     if ($m -eq 'PUT' -and $u -like "$zd/tickets/*") { $bo = $b | ConvertFrom-Json; Add-MockNote ($u -split '/')[-1] $bo.ticket.comment.body ([bool]$bo.ticket.comment.public); return [pscustomobject]@{ ticket = [pscustomobject]@{ id = 1 } } }
     if ($m -eq 'GET' -and $u -match '/tickets/(\d+)/comments') { $i = 0; return [pscustomobject]@{ comments = @(Get-MockNotes $Matches[1] | ForEach-Object { $i++; [pscustomobject]@{ id = $i; body = $_.text; public = $_.public; author_id = 1 } }); next_page = $null } }
@@ -170,6 +172,29 @@ function Invoke-RestMethod {
         $rows += [pscustomobject]@{ Id = 9300; Title = '[Risky sign-in] synced.user@contoso.com: Microsoft flagged high risk'; StatusName = 'New'; AccountId = 99 }
         return [pscustomobject]@{ Success = $true; Result = @($rows); TotalRecords = @($rows).Count }
     }
+
+    # Autotask: like the real API, a ticket with no queue and no assigned resource is refused.
+    $at = 'https://webservices.autotask.test/atservicesrest/v1.0'
+    if ($m -eq 'GET' -and $u -eq "$at/Tickets/entityInformation/fields") {
+        if ($Mock.Opt.Contains('AtFieldsFail')) { New-HttpError 500 '{"errors":["Mock error"]}' }
+        $pv = { param($v, $l, $on = $true) [pscustomobject]@{ value = $v; label = $l; isActive = $on; isDefaultValue = $false } }
+        return [pscustomobject]@{ fields = @(
+                [pscustomobject]@{ name = 'queueID'; picklistValues = @((& $pv '8' 'Service Desk'), (& $pv '9' 'Old Queue' $false)) },
+                [pscustomobject]@{ name = 'status'; picklistValues = @((& $pv '1' 'New'), (& $pv '5' 'Complete')) },
+                [pscustomobject]@{ name = 'priority'; picklistValues = @((& $pv '4' 'Critical'), (& $pv '1' 'High'), (& $pv '2' 'Medium')) }) }
+    }
+    if ($m -eq 'GET' -and $u -eq "$at/TicketNotes/entityInformation/fields") {
+        return [pscustomobject]@{ fields = @(
+                [pscustomobject]@{ name = 'publish'; picklistValues = @([pscustomobject]@{ value = '2'; label = 'Internal Only'; isActive = $true }) },
+                [pscustomobject]@{ name = 'noteType'; picklistValues = @([pscustomobject]@{ value = '1'; label = 'Task Detail'; isActive = $true }) }) }
+    }
+    if ($m -eq 'GET' -and $u -like "$at/*/query[?]*") { return [pscustomobject]@{ items = @(); pageDetails = [pscustomobject]@{ nextPageUrl = $null } } }
+    if ($m -eq 'POST' -and $u -eq "$at/Tickets") {
+        $bo = $b | ConvertFrom-Json
+        if (-not $bo.PSObject.Properties['queueID']) { New-HttpError 500 '{"errors":["assignedResourceID, assignedResourceRoleID, and queueID cannot all be empty."]}' }
+        $Mock.NextId++; return [pscustomobject]@{ itemId = $Mock.NextId }
+    }
+    if ($m -eq 'POST' -and $u -like "$at/Tickets/*/Notes") { $bo = $b | ConvertFrom-Json; Add-MockNote ($u -split '/')[-2] $bo.description ($bo.publish -ne 2); return [pscustomobject]@{ itemId = 1 } }
 
     # CloudRadial
     $cr = 'https://portal.example-msp.test'
@@ -540,6 +565,37 @@ Check 'archive fallback, failed revoke then rerun: retried on the logged ticket,
 $r = Invoke-Workflow $null $SCo (& $TArch)
 Check 'archive fallback, third run: finished, nothing repeated' ((Get-Resp $r.out 'alice@contoso.com').outcome -eq 'already-open' -and @(Get-Revokes 'u1').Count -eq 0 -and $r.out.message -match "nothing was repeated: alice@contoso\.com \(ticket $TT\)") (& $TAll $r.out)
 Check 'every retry note is internal' (-not @($Mock.Notes.Values | ForEach-Object { $_ } | Where-Object { $_.public }).Count) ''
+
+# 17e. The queue. Autotask refuses a ticket without one, so the workflow sends it and stops early when it can't.
+Clear-Notes; $Mock.NextId = 9500
+$AtT = 'https://webservices.autotask.test/atservicesrest/v1.0/Tickets'
+$SAt = @{ 'PSA-Type' = 'autotask'; 'PSA-CompanyId' = '250'; 'Autotask-ApiUrl' = 'https://webservices.autotask.test'; 'Autotask-ApiIntegrationCode' = 'code'; 'Autotask-Username' = 'api@example-msp.test'; 'Autotask-Secret' = 'sec' }
+function Get-AtQueues { return @(Get-Calls POST $AtT | ForEach-Object { ($_.Body | ConvertFrom-Json).queueID }) }
+$r = Invoke-Workflow $null ($SAt + @{ 'PSA-ServiceQueue' = 'Service Desk' })
+Check 'autotask: PSA-ServiceQueue name becomes the queue id on every ticket' ($r.error -eq '' -and $r.out.status -eq 'success' -and $r.out.counts.handled -eq 4 -and (Get-AtQueues).Count -eq 4 -and -not @(Get-AtQueues | Where-Object { $_ -ne 8 }).Count) "$($r.error) $(& $TAll $r.out)"
+Check 'autotask: admin ticket critical, others high, each with an internal note' (@(Get-Calls POST $AtT | Where-Object { ($_.Body | ConvertFrom-Json).priority -eq 4 }).Count -eq 1 -and @(Get-Calls POST "$AtT/*/Notes").Count -eq 4 -and -not @($Mock.Notes.Values | ForEach-Object { $_ } | Where-Object { $_.public }).Count) (& $TAll $r.out)
+$r = Invoke-Workflow @{ psa_queue = '8' } ($SAt + @{ 'PSA-ServiceQueue' = 'Nowhere' })
+Check 'autotask: the psa_queue input wins, and an id works' ($r.error -eq '' -and (Get-AtQueues).Count -eq 4 -and (Get-AtQueues)[0] -eq 8) $r.error
+$r = Invoke-Workflow @{ psa_queue = '@psa_queue' } ($SAt + @{ 'PSA-ServiceQueue' = 'Service Desk' })
+Check 'autotask: an unfilled token falls back to the secret' ($r.error -eq '' -and (Get-AtQueues).Count -eq 4) $r.error
+foreach ($c in @(@{ n = 'no queue'; s = @{}; m = 'needs a queue on every ticket' }, @{ n = 'unknown queue'; s = @{ 'PSA-ServiceQueue' = 'Nowhere' }; m = "no ticket queue named 'Nowhere'" }, @{ n = 'inactive queue'; s = @{ 'PSA-ServiceQueue' = '9' }; m = 'no active ticket queue with id 9' })) {
+    $r = Invoke-Workflow $null ($SAt + $c.s)
+    Check "autotask, $($c.n): stops before anyone is signed out, and names the setting" ($r.step -eq 'node-respond' -and $r.out.status -eq 'error' -and $r.error -match $c.m -and $r.error -match 'PSA-ServiceQueue' -and -not @(Get-Writes).Count) "$($r.step) $($r.error)"
+    $r = Invoke-Workflow @{ preview = $true } ($SAt + $c.s)
+    Check "autotask, $($c.n): the preview warns" ($r.error -eq '' -and $r.out.status -eq 'pending_confirmation' -and (@($r.out.warnings) -join ' ') -match "would stop.*$($c.m)" -and -not @(Get-Writes).Count) "$($r.error) $(& $TAll $r.out)"
+}
+$r = Invoke-Workflow @{ preview = $true } ($SAt + @{ 'PSA-ServiceQueue' = 'Service Desk' })
+Check 'autotask, good queue: the preview has no queue warning' ($r.error -eq '' -and (@($r.out.warnings) -join ' ') -notmatch 'queue') (@($r.out.warnings) -join ' | ')
+$r = Invoke-Workflow $null @{ 'PSA-CompanyId' = '250' }
+Check 'connectwise, no queue: no board is sent, as before' (@(Get-Calls POST $CwT).Count -eq 3 -and -not @(Get-Calls POST $CwT | Where-Object { ($_.Body | ConvertFrom-Json).PSObject.Properties['board'] }).Count -and -not @(Get-Calls GET '*/service/boards*').Count) (& $TAll $r.out)
+$r = Invoke-Workflow $null @{ 'PSA-CompanyId' = '250'; 'PSA-ServiceQueue' = 'Security' }
+Check 'connectwise, PSA-ServiceQueue: tickets go to that board' (@(Get-Calls POST $CwT | Where-Object { ($_.Body | ConvertFrom-Json).board.id -eq 31 }).Count -eq 3) (& $TAll $r.out)
+$r = Invoke-Workflow $null @{ 'PSA-CompanyId' = '250'; 'PSA-ServiceQueue' = 'Nowhere' }
+Check 'connectwise, unknown board: tickets still open on the default board, with a warning' ($r.out.counts.handled -eq 3 -and -not @(Get-Calls POST $CwT | Where-Object { ($_.Body | ConvertFrom-Json).PSObject.Properties['board'] }).Count -and (@($r.out.warnings) -join ' ') -match 'default queue') (& $TAll $r.out)
+
+$r = Invoke-Workflow $null @{ 'PSA-Type' = 'zendesk'; 'PSA-CompanyId' = '360001'; 'PSA-ServiceQueue' = 'Security' }
+$TZq = @(Get-Calls POST 'https://examplemsp.zendesk.test/api/v2/tickets' | ForEach-Object { ($_.Body | ConvertFrom-Json).ticket.group_id })
+Check 'zendesk: a group name is sent as its id' ($r.error -eq '' -and $TZq.Count -eq 3 -and -not @($TZq | Where-Object { $_ -ne 360077 }).Count) "$($TZq -join ',') $(& $TAll $r.out)"
 
 # 18. Bad input fails closed before any call.
 $r = Invoke-Workflow @{ min_risk = 'low' }

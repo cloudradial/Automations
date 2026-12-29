@@ -9,6 +9,7 @@
 #   company_id       CloudRadial company id (default: the CloudRadial-CompanyId secret)
 #   psa              optional PSA override (default: the PSA-Type secret)
 #   psa_company_id   the company's id in the PSA (default: the PSA-CompanyId secret, then a lookup by name)
+#   psa_queue        the queue, board or team new tickets go to (default: the PSA-ServiceQueue secret). Autotask needs one
 #   tenant_id        optional Microsoft 365 tenant id; when given it must be this runner's tenant
 # A value CloudRadial left as a literal @token (for example "@block_upns") counts as not given.
 $ErrorActionPreference = 'Stop'
@@ -71,6 +72,8 @@ if ($companyId -ne '' -and $companyId -notmatch '^\d+$') { Stop-RsInput "company
 
 $psaCompany = Get-RsText $runIn @('psa_company_id', 'psaCompanyId', 'CompanyPsaId')
 if ($psaCompany -eq '') { $psaCompany = Get-RsSecret 'PSA-CompanyId' }
+$psaQueue = Get-RsText $runIn @('psa_queue', 'psaQueue', 'queue', 'board')
+if ($psaQueue -eq '') { $psaQueue = Get-RsSecret 'PSA-ServiceQueue' }
 
 $tenantIn = (Get-RsText $runIn @('tenant_id', 'tenantId', 'companyTenantId', 'CompanyTenantId')).ToLowerInvariant()
 if ($tenantIn -ne '' -and $tenantIn -notmatch '^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$') { Stop-RsInput "tenant_id must be a Microsoft 365 tenant id (a GUID). It was '$tenantIn'. Nothing was changed." }
@@ -93,6 +96,7 @@ Set-NodeOutput ([ordered]@{
             company_id     = $companyId
             psa            = (Get-RsText $runIn @('psa', 'PSA'))
             psa_company_id = $psaCompany
+            psa_queue      = $psaQueue
             tenant_id      = $tenantIn
         }
     })

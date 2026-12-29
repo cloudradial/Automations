@@ -31,6 +31,7 @@ Every hour, this automation finds the people Microsoft flags as high risk in a c
 
 ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk.
 
+- **Autotask:** tell it which queue new tickets go to. Autotask refuses a ticket without one.
 - **Kaseya BMS:** it has no ticket search, so the automation lists the client's open tickets and checks them itself.
 - **If your PSA can't be searched:** the automation keeps a log in the client's admin-only report archive instead, so it still handles each user once.
 - **Admins:** Microsoft doesn't let an automation change an admin's password settings, so the ticket note asks your team to reset it by hand.
@@ -41,13 +42,14 @@ ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk.
 - Microsoft Entra ID P2 in the client's Microsoft 365 (included in Microsoft 365 E5, or as an add-on)
 - That Microsoft 365 connected in AutomationAI, with the permissions listed in the technical details
 - Your PSA and CloudRadial connected in AutomationAI
+- On Autotask, the name of the queue for these tickets, saved as `PSA-ServiceQueue` with your PSA connection
 - Optional: a mailbox in the client's tenant to send the manager emails from
 
 ## Set it up
 
 **Once per client, in AutomationAI:**
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/risky-signin-response/v1.0.4).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/risky-signin-response/v1.0.5).
 2. Go to **Workflows > Import** and upload it.
 3. If this client's Microsoft 365 connection is saved under the company in **Companies**, open the workflow and set **Company** to that client on the steps **Find risky users**, **Respond to new risky users** and **Block confirmed accounts**. Do this again after every import.
 4. Click **Publish**, then **Deploy** to the runner that holds this client's connections.
@@ -65,17 +67,17 @@ See the [technical details](https://github.com/cloudradial/Automations/tree/main
 
 ## Technical details
 
-**Marketplace ID:** AAI-00046 | **Type:** Workflow (run hourly by a Routine, or by hand) | **Version:** 1.0.4
+**Marketplace ID:** AAI-00046 | **Type:** Workflow (run hourly by a Routine, or by hand) | **Version:** 1.0.5
 
 Every hour, find the users Microsoft flags as high risk, open a priority ticket, sign them out, require a new password and tell their manager. Accounts are blocked only when you confirm it.
 
 ## Files
 
-Each version is published as a release, with `risky-signin-response.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/risky-signin-response/v1.0.4).
+Each version is published as a release, with `risky-signin-response.yml` attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/risky-signin-response/v1.0.5).
 
 | What | Link |
 |---|---|
-| Download `risky-signin-response.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/risky-signin-response/v1.0.4) |
+| Download `risky-signin-response.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/risky-signin-response/v1.0.5) |
 | View the current source | [`risky-signin-response.yml`](https://github.com/cloudradial/Automations/blob/main/risky-signin-response/risky-signin-response.yml) |
 | Step sources, build script and test harness | [src/](https://github.com/cloudradial/Automations/tree/main/risky-signin-response/src) |
 | All files in this automation | [risky-signin-response](https://github.com/cloudradial/Automations/tree/main/risky-signin-response) |
@@ -113,6 +115,14 @@ With `preview` true the run reads everything, including the PSA, and says what i
 
 Version 1.0.2 and earlier skipped the user as already handled, so a failed step was never tried again. The retry has run live on HaloPSA with a made-up user and simulated Microsoft 365 successes (see [Tested live](#tested-live)).
 
+**The ticket queue (1.0.5):** new tickets go to the queue in `psa_queue` or `PSA-ServiceQueue`. The queue is checked before any account is touched.
+
+- **On Autotask,** a missing, unknown or inactive queue stops the run with a sentence naming the setting, and nothing is changed. A preview warns about it.
+- **On the other PSAs,** a board, team or group that can't be found only adds a warning, and the ticket goes to the default one. Syncro issue types aren't checked.
+- **If you already set `PSA-ServiceQueue` for another automation,** this one now uses it too.
+
+Version 1.0.4 and earlier sent no queue, so Autotask refused every ticket. The user was still signed out and asked for a new password, and with no ticket to show they had been handled, that repeated on every run.
+
 **Clearer wording (1.0.4):** when the sign-out fails, the manager email says the user hasn't been signed out yet. The ticket description says the automation tries the sign-out and password change, and that the internal note says what worked. Version 1.0.3 and earlier said the user was signed out even when that failed. The wording has been checked live on HaloPSA with a made-up user, but no manager email was sent (see [Tested live](#tested-live)).
 
 **Renamed tickets (1.0.2):** when no title matches, the workflow checks the company's newest 100 open tickets for the description it wrote, then for a note that holds both its marker and the user's sign-in name. Each ticket's notes are read once a run, however many users are at risk. If some tickets couldn't be checked, `warnings` says so. The report archive log described below is then checked too, and without one the user is still handled, because an account left at risk is worse than a second ticket. Version 1.0.1 only checked the title, so it opened a second ticket and signed the user out again when the first ticket had been renamed. The ticket part is proven live on HaloPSA with a made-up user (see [Tested live](#tested-live)).
@@ -121,7 +131,7 @@ Version 1.0.2 and earlier skipped the user as already handled, so a failed step 
 
 ## Download & import
 
-**Download the workflow:** [`risky-signin-response.yml`](https://github.com/cloudradial/Automations/releases/tag/risky-signin-response/v1.0.4)
+**Download the workflow:** [`risky-signin-response.yml`](https://github.com/cloudradial/Automations/releases/tag/risky-signin-response/v1.0.5)
 
 Then in AutomationAI: **Workflows > Import**, upload the `.yml`, add the [required runner secrets](#required-runner-key-vault-secrets), then publish and deploy it to the runner that holds that client's secrets. **Attach an hourly Routine after import** (the schedule isn't part of the export). Full steps are under [Import & test](#import--test).
 
@@ -132,6 +142,7 @@ Then in AutomationAI: **Workflows > Import**, upload the `.yml`, add the [requir
 | `M365-TenantId`, `M365-ClientId`, `M365-ClientSecret` (the `Entra-*` and `Graph-*` names work too) | Reading risky users and responding in the client's Microsoft 365 tenant |
 | `PSA-Type` plus that PSA's secrets (`CW-*`, `Autotask-*`, `Halo-*`, `KaseyaBMS-*`, `Syncro-*` or `Zendesk-*`) | Opening and searching tickets. Same names as the PSA's catalog extension. Kaseya BMS also needs `KaseyaBMS-NoteTypeId` and its ticket id secrets. |
 | `PSA-CompanyId` | The client's company id in the PSA. Recommended. Without it the workflow looks the company up by its CloudRadial name and needs exactly one exact match. |
+| `PSA-ServiceQueue` | **Required on Autotask.** The queue new tickets go to, by name or id. Optional elsewhere: the board (ConnectWise), team (HaloPSA), queue id (Kaseya BMS), issue type (Syncro) or group (Zendesk). Without it, those PSAs use their default. A run's `psa_queue` input overrides it. |
 | `CloudRadial-CompanyId` | The CloudRadial company number. Needed for the name lookup and the fallback log. A run's `company_id` input overrides it. |
 | `CloudRadial-BaseUrl`, `CloudRadial-PublicKey`, `CloudRadial-PrivateKey` | The name lookup and the fallback log |
 | `Notify-FromMailbox` | The mailbox the manager email is sent from, for example `alerts@yourmsp.com` in the client tenant. Leave it out to send no manager email. |
@@ -176,6 +187,7 @@ All inputs are optional. An hourly Routine sends none, so it responds to new hig
 | `company_id` | `CloudRadial-CompanyId` secret | CloudRadial company number |
 | `psa` | `PSA-Type` secret | `connectwise`, `autotask`, `halopsa`, `kaseyabms`, `syncro` or `zendesk` |
 | `psa_company_id` | `PSA-CompanyId` secret | The company's id in the PSA |
+| `psa_queue` | `PSA-ServiceQueue` secret | The queue, board or team new tickets go to, by name or id. Needed on Autotask. |
 | `tenant_id` | empty | Optional safety check: when given, it must be this runner's Microsoft 365 tenant or the run is rejected |
 
 ## Output
@@ -188,11 +200,11 @@ All inputs are optional. An hourly Routine sends none, so it responds to new hig
 2. Run it by hand with the first step's Test Input (`preview` true). Check the message lists the users Microsoft has at risk and that nothing changed.
 3. Run it with `{"preview": false}` against a test user you have marked at risk (for example by signing in from a Tor browser, or by confirming the test user compromised in Entra ID Protection). Check the ticket, its internal note, the sign-out, the password prompt at next sign-in and the manager email. Run it again and check no second ticket opens.
 4. To block, run `{"confirm": true, "block_upns": "test.user@contoso.com"}`. Check sign-in is off and the ticket has a note. Turn sign-in back on and dismiss the risk when you're done.
-5. **Attach a Routine:** Routines > New, pick this workflow and an hourly schedule (for example `5 * * * *`, five past every hour). A Routine runs the deployed version, so redeploy after every edit. Set `CloudRadial-CompanyId` and `PSA-CompanyId`, because a Routine sends no input.
+5. **Attach a Routine:** Routines > New, pick this workflow and an hourly schedule (for example `5 * * * *`, five past every hour). A Routine runs the deployed version, so redeploy after every edit. Set `CloudRadial-CompanyId` and `PSA-CompanyId` (and `PSA-ServiceQueue` on Autotask), because a Routine sends no input.
 
 ## Tested live
 
-**Only the ticket part has run live, on a HaloPSA sandbox.** The test tenant has no Entra ID P2, so the **Find risky users** step was replaced with one that returned a made-up user. Any other change to the released workflow is described below.
+**Only the ticket part has run live, on HaloPSA, ConnectWise and Autotask sandboxes.** The test tenant has no Entra ID P2, so the **Find risky users** step was replaced with one that returned a made-up user. Any other change to the released workflow is described below.
 
 **Version 1.0.2, on 2026-12-23.** The other steps were unchanged.
 
@@ -214,12 +226,23 @@ All inputs are optional. An hourly Routine sends none, so it responds to new hig
 1. **Live run.** The sign-out and password change failed. The ticket description said the automation tries both steps, and the internal note recorded both failures. The captured email said the user hadn't been signed out yet.
 2. **Rerun after a rename.** The run found the renamed ticket and retried both steps. It opened no second ticket, added no note and wrote no second email.
 
+**The ticket queue in version 1.0.5, on 2026-12-29.** This ran on an Autotask sandbox with a made-up user. The sign-out and password change were simulated.
+
+1. **Version 1.0.4.** Autotask refused the ticket because it had no queue.
+2. **No queue set.** The run stopped, named the setting and changed nothing.
+3. **Preview with a queue name.** It said it would handle one user, with no warnings.
+4. **Live run.** It opened one ticket with no errors or warnings.
+5. **Rerun.** It said the user was already handled and repeated nothing.
+
+Version 1.0.4 also opened a ticket and wrote its internal note on a ConnectWise sandbox the same day, with no queue set.
+
 **Not yet proven live:**
 
 - Reading risky users and their risk detections from Microsoft 365.
 - Signing a real user out and requiring a real password change.
 - Delivering the manager email, and its wording when the sign-out works or only the password change does.
 - Blocking an account.
-- The other PSAs.
+- Choosing a board, team or group on a PSA other than Autotask.
+- Kaseya BMS, Syncro and Zendesk.
 
 To change the steps, edit `src/*.ps1`, then run `node src/build.js` (it pastes in the shared libraries) and `pwsh -NoProfile -File src/test.ps1`. Never edit the `.yml` by hand.

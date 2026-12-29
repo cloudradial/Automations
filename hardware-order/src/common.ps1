@@ -7,6 +7,8 @@
 
 function Get-StepProp { param($o, [string]$n) if ($null -eq $o) { return $null }; if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($n)) { return $o[$n] }; return $null }; $p = $o.PSObject.Properties[$n]; if ($p) { return $p.Value }; return $null }
 function Read-StepJson { param($v) if ($null -eq $v) { return $null }; if ($v -is [string]) { if (-not $v.Trim()) { return $null }; try { return ($v | ConvertFrom-Json) } catch { return $null } }; return $v }
+# One of this step's bound parameters. The runner hands them over as properties of Get-NodeInput, not as variables.
+function Get-StepParam { param([string]$Name) return (Read-StepJson (Get-StepProp (Read-StepJson (Get-NodeInput)) $Name)) }
 function Test-StepTrue { param($v) if ($v -eq $true) { return $true }; return (@('true', 'yes', 'y', '1') -contains ([string]$v).Trim().ToLowerInvariant()) }
 # A value as trimmed text. A CloudRadial token that wasn't filled in arrives as literal "@name", which counts as missing.
 function Get-StepText { param($v) if ($null -eq $v) { return '' }; $s = ([string]$v).Trim(); if ($s.StartsWith('@')) { return '' }; return $s }

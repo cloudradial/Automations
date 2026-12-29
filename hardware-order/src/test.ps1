@@ -32,10 +32,10 @@ function Get-NodeInput { return $TNode.In }
 function Set-NodeOutput { param($o) $TNode.Out = $o }
 function Invoke-TStep {
     param([string]$TId, $TIn = $null, [hashtable]$TParams = @{})
+    # Bound parameters arrive as properties of Get-NodeInput, the way the runner passes them, never as variables.
+    if ($TParams.Count) { $TIn = ($TParams | ConvertTo-Json -Depth 20 | ConvertFrom-Json) }
     $TNode.In = $TIn; $TNode.Out = $null; $terr = ''
-    foreach ($k in $TParams.Keys) { Set-Variable -Name $k -Value ($TParams[$k] | ConvertTo-Json -Depth 20 -Compress) }
     try { & ([scriptblock]::Create("Set-StrictMode -Version Latest`n" + $TSteps[$TId])) } catch { $terr = [string]$_.Exception.Message }
-    foreach ($k in $TParams.Keys) { Remove-Variable -Name $k -ErrorAction SilentlyContinue }
     $tj = $null; if ($null -ne $TNode.Out) { $tj = ($TNode.Out | ConvertTo-Json -Depth 20 | ConvertFrom-Json) }
     return @{ out = $tj; err = $terr }
 }

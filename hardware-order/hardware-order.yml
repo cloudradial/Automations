@@ -41,6 +41,8 @@ definition:
 
           function Get-StepProp { param($o, [string]$n) if ($null -eq $o) { return $null }; if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($n)) { return $o[$n] }; return $null }; $p = $o.PSObject.Properties[$n]; if ($p) { return $p.Value }; return $null }
           function Read-StepJson { param($v) if ($null -eq $v) { return $null }; if ($v -is [string]) { if (-not $v.Trim()) { return $null }; try { return ($v | ConvertFrom-Json) } catch { return $null } }; return $v }
+          # One of this step's bound parameters. The runner hands them over as properties of Get-NodeInput, not as variables.
+          function Get-StepParam { param([string]$Name) return (Read-StepJson (Get-StepProp (Read-StepJson (Get-NodeInput)) $Name)) }
           function Test-StepTrue { param($v) if ($v -eq $true) { return $true }; return (@('true', 'yes', 'y', '1') -contains ([string]$v).Trim().ToLowerInvariant()) }
           # A value as trimmed text. A CloudRadial token that wasn't filled in arrives as literal "@name", which counts as missing.
           function Get-StepText { param($v) if ($null -eq $v) { return '' }; $s = ([string]$v).Trim(); if ($s.StartsWith('@')) { return '' }; return $s }
@@ -1795,6 +1797,8 @@ definition:
 
           function Get-StepProp { param($o, [string]$n) if ($null -eq $o) { return $null }; if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($n)) { return $o[$n] }; return $null }; $p = $o.PSObject.Properties[$n]; if ($p) { return $p.Value }; return $null }
           function Read-StepJson { param($v) if ($null -eq $v) { return $null }; if ($v -is [string]) { if (-not $v.Trim()) { return $null }; try { return ($v | ConvertFrom-Json) } catch { return $null } }; return $v }
+          # One of this step's bound parameters. The runner hands them over as properties of Get-NodeInput, not as variables.
+          function Get-StepParam { param([string]$Name) return (Read-StepJson (Get-StepProp (Read-StepJson (Get-NodeInput)) $Name)) }
           function Test-StepTrue { param($v) if ($v -eq $true) { return $true }; return (@('true', 'yes', 'y', '1') -contains ([string]$v).Trim().ToLowerInvariant()) }
           # A value as trimmed text. A CloudRadial token that wasn't filled in arrives as literal "@name", which counts as missing.
           function Get-StepText { param($v) if ($null -eq $v) { return '' }; $s = ([string]$v).Trim(); if ($s.StartsWith('@')) { return '' }; return $s }
@@ -1858,8 +1862,8 @@ definition:
           # cheapest that can be backordered), groups the lines by vendor and checks the budget. With confirm true it
           # adds the quote to the ticket as an internal note (once, marked [hardware-quote <PO>]). Orders nothing.
           $ErrorActionPreference = 'Stop'
-          $req = Read-StepJson (Get-Variable -Name req -ValueOnly -ErrorAction SilentlyContinue)
-          $quote = Read-StepJson (Get-Variable -Name quote -ValueOnly -ErrorAction SilentlyContinue)
+          $req = Get-StepParam 'req'
+          $quote = Get-StepParam 'quote'
           # The agent's answer may be wrapped (output / result / structuredOutput) or arrive as JSON text.
           foreach ($k in @('output', 'result', 'structuredOutput', 'response')) { if ($null -ne $quote -and $null -eq (Get-StepProp $quote 'offers') -and $null -ne (Get-StepProp $quote $k)) { $quote = Read-StepJson (Get-StepProp $quote $k) } }
           $warnings = New-Object System.Collections.ArrayList
@@ -3549,6 +3553,8 @@ definition:
 
           function Get-StepProp { param($o, [string]$n) if ($null -eq $o) { return $null }; if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($n)) { return $o[$n] }; return $null }; $p = $o.PSObject.Properties[$n]; if ($p) { return $p.Value }; return $null }
           function Read-StepJson { param($v) if ($null -eq $v) { return $null }; if ($v -is [string]) { if (-not $v.Trim()) { return $null }; try { return ($v | ConvertFrom-Json) } catch { return $null } }; return $v }
+          # One of this step's bound parameters. The runner hands them over as properties of Get-NodeInput, not as variables.
+          function Get-StepParam { param([string]$Name) return (Read-StepJson (Get-StepProp (Read-StepJson (Get-NodeInput)) $Name)) }
           function Test-StepTrue { param($v) if ($v -eq $true) { return $true }; return (@('true', 'yes', 'y', '1') -contains ([string]$v).Trim().ToLowerInvariant()) }
           # A value as trimmed text. A CloudRadial token that wasn't filled in arrives as literal "@name", which counts as missing.
           function Get-StepText { param($v) if ($null -eq $v) { return '' }; $s = ([string]$v).Trim(); if ($s.StartsWith('@')) { return '' }; return $s }
@@ -3611,8 +3617,8 @@ definition:
           # Reads what the order step placed, adds an internal note with the vendor order numbers (once, marked
           # [hardware-order <PO>]) and a short public note for the requester, and returns the standard result.
           $ErrorActionPreference = 'Stop'
-          $plan = Read-StepJson (Get-Variable -Name plan -ValueOnly -ErrorAction SilentlyContinue)
-          $res = Read-StepJson (Get-Variable -Name result -ValueOnly -ErrorAction SilentlyContinue)
+          $plan = Get-StepParam 'plan'
+          $res = Get-StepParam 'result'
           foreach ($k in @('output', 'result', 'structuredOutput', 'response')) { if ($null -ne $res -and $null -eq (Get-StepProp $res 'orders') -and $null -ne (Get-StepProp $res $k)) { $res = Read-StepJson (Get-StepProp $res $k) } }
           $warnings = New-Object System.Collections.ArrayList
           $actions = New-Object System.Collections.ArrayList

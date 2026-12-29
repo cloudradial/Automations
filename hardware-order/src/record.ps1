@@ -2,8 +2,8 @@
 # Reads what the order step placed, adds an internal note with the vendor order numbers (once, marked
 # [hardware-order <PO>]) and a short public note for the requester, and returns the standard result.
 $ErrorActionPreference = 'Stop'
-$plan = Read-StepJson (Get-Variable -Name plan -ValueOnly -ErrorAction SilentlyContinue)
-$res = Read-StepJson (Get-Variable -Name result -ValueOnly -ErrorAction SilentlyContinue)
+$plan = Get-StepParam 'plan'
+$res = Get-StepParam 'result'
 foreach ($k in @('output', 'result', 'structuredOutput', 'response')) { if ($null -ne $res -and $null -eq (Get-StepProp $res 'orders') -and $null -ne (Get-StepProp $res $k)) { $res = Read-StepJson (Get-StepProp $res $k) } }
 $warnings = New-Object System.Collections.ArrayList
 $actions = New-Object System.Collections.ArrayList

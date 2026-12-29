@@ -4,9 +4,15 @@ Before a technician resets a password or changes access for someone on the phone
 
 ## See it in action
 
-**One step sends the code, or checks the one the caller read back.**
+**1. One step sends the code, or checks the one the caller read back.**
 
 ![The workflow in the AutomationAI designer: Send or check the code](media/01-designer.png)
+
+**2. The ticket shows the caller was verified, and never shows the code.**
+
+![Two internal notes on the ticket: the code was sent to the contact's email, then the caller was verified](media/02-ticket-notes.png)
+
+The contact is made up, so the email was simulated. The workflow checked the code and wrote both notes itself.
 
 ## What happens
 
@@ -152,6 +158,8 @@ By name only.
 ## Not yet proven live
 
 The contact reads (ConnectWise communication items and the Mobile type name, Autotask `mobilePhone`, HaloPSA `mobilenumber`) and the Twilio send are written from the vendors' documentation and tested against mocks only.
+
+On 2026-12-29 a copy with a made-up contact and a simulated email ran on an Autotask sandbox. It logged the code as sent, then logged the caller as verified when the right code came back.
 
 ## Developing
 

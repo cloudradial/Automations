@@ -12,7 +12,11 @@ A client picks an app and a computer on a portal form, and Datto RMM installs it
 
 ![The workflow in the AutomationAI designer: Install the requested software](media/02-designer.png)
 
-The form is from a demo portal and wasn't submitted.
+**3. The ticket gets a note with the result.**
+
+![The internal note on the ticket: who asked, the app, the computer and that 7-Zip was installed](media/03-ticket-note.png)
+
+The form is from a demo portal and wasn't submitted. The Datto RMM answers were simulated, so nothing was installed. The workflow wrote the ticket note itself.
 
 ## What your clients see in the portal
 

@@ -4,9 +4,19 @@ Move every client from ScalePad Lifecycle Manager into CloudRadial in one run: t
 
 ## See it in action
 
-**AutomationAI pairs up your clients, moves each one, then reports what it did.**
+**1. AutomationAI pairs up your clients, moves each one, then reports what it did.**
 
 ![The workflow in the AutomationAI designer: Match companies by name, Migrate each company, then Migration report](media/01-designer.png)
+
+**2. The client's roadmap, contracts and insights are in the Planner, in the right quarter.**
+
+![The Planner list with three initiatives, one contract and one insight moved from ScalePad, each with its quarter and status](media/02-planner-cards.png)
+
+**3. A report says what moved and what's left to do by hand.**
+
+![The migration report: a table of what was found and created, then a checklist of action items and meetings](media/03-migration-report.png)
+
+The ScalePad records are made up, and this run moved only the roadmap, contracts and insights. The workflow wrote the cards and the report itself.
 
 ## What happens
 

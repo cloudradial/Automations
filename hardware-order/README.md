@@ -12,7 +12,11 @@ A client asks for a laptop or a monitor on a portal form, and the request comes 
 
 ![The workflow in the AutomationAI designer: Read the request, Price it at each vendor, Pick the best offers and post the quote, Place the approved orders, then Record the order on the ticket](media/02-designer.png)
 
-The form is from a demo portal and wasn't submitted.
+**3. The quote, the order numbers and a short note for the client end up on the ticket.**
+
+![An Autotask ticket with three notes: an internal hardware quote with the best price per line and a total, an internal hardware order note with an order number per vendor, and a public note telling the client the hardware has been ordered](media/03-ticket-notes.png)
+
+The form is from a demo portal and wasn't submitted. The ticket is from an Autotask sandbox. The prices, stock and order numbers are made up: no vendor was contacted and nothing was bought.
 
 ## What your clients see in the portal
 
@@ -43,7 +47,7 @@ Ingram Micro and TD SYNNEX (US accounts), and any PSA the shared library support
 
 ## Set it up
 
-1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/hardware-order/v1.0.0).
+1. **Download** the [workflow file](https://github.com/cloudradial/Automations/releases/tag/hardware-order/v1.0.1).
 2. In AutomationAI, go to **Workflows > Import** and upload it. Click **Publish**, then **Deploy**.
 3. In your UCP portal, create a request form called **Order Hardware** with the questions in the [technical details](https://github.com/cloudradial/Automations/tree/main/hardware-order#the-form), and add an **Action** question that picks **Order Computer Hardware**.
 4. **Preview.** Open the workflow, click **Run** with its test input. You get the quote back, and nothing is noted or ordered.
@@ -57,16 +61,16 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/har
 
 ## Technical details
 
-**Formerly:** none (new) | **Marketplace ID:** AAI-00096 | **Type:** Workflow (PowerShell steps and two agent steps) | **Version:** 1.0.0
+**Formerly:** none (new) | **Marketplace ID:** AAI-00096 | **Type:** Workflow (PowerShell steps and two agent steps) | **Version:** 1.0.1
 
 ## Files
 
-Each version is published as a release, with this automation's `.yml` file attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/hardware-order/v1.0.0).
+Each version is published as a release, with this automation's `.yml` file attached. Download it from the [**release**](https://github.com/cloudradial/Automations/releases/tag/hardware-order/v1.0.1).
 
 | What | Link |
 |---|---|
 | View `hardware-order.yml` | [GitHub](https://github.com/cloudradial/Automations/blob/main/hardware-order/hardware-order.yml) |
-| Download `hardware-order.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/hardware-order/v1.0.0) |
+| Download `hardware-order.yml` | [Release](https://github.com/cloudradial/Automations/releases/tag/hardware-order/v1.0.1) |
 | Step sources, build script and test harness | [src/](https://github.com/cloudradial/Automations/tree/main/hardware-order/src) |
 | All files in this automation | [hardware-order](https://github.com/cloudradial/Automations/tree/main/hardware-order) |
 | Change history | [Commits](https://github.com/cloudradial/Automations/commits/main/hardware-order) |
@@ -143,7 +147,9 @@ pwsh -NoProfile -File src/test.ps1    # strict-mode harness for the three PowerS
 ## Tested
 
 - `src/test.ps1`: 35 checks pass under strict mode. The two agent steps are replaced by fixed outputs, against a mocked ConnectWise.
-- **Not run live yet.** The Ingram Micro and TD SYNNEX extensions aren't in the catalog yet. Before the first live order:
+- **Sandbox run (2026-12-29, Autotask):** with the two agent steps replaced by made-up prices and orders, a preview wrote nothing, and a confirmed run added the quote, the order and the client note to the ticket.
+- That run found that 1.0.0 couldn't pass the request from one step to the next, so it never quoted or ordered anything. Fixed in 1.0.1; the tests now pass values between steps the way AutomationAI does.
+- **Not run with a real vendor yet.** The Ingram Micro and TD SYNNEX extensions aren't in the catalog yet. Before the first live order:
   - check one real price and availability reply from each vendor;
   - place one order in each vendor's sandbox, or deny the approval;
   - confirm how the approval appears for an agent step in your tenant.

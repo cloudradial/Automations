@@ -3,8 +3,8 @@
 # cheapest that can be backordered), groups the lines by vendor and checks the budget. With confirm true it
 # adds the quote to the ticket as an internal note (once, marked [hardware-quote <PO>]). Orders nothing.
 $ErrorActionPreference = 'Stop'
-$req = Read-StepJson (Get-Variable -Name req -ValueOnly -ErrorAction SilentlyContinue)
-$quote = Read-StepJson (Get-Variable -Name quote -ValueOnly -ErrorAction SilentlyContinue)
+$req = Get-StepParam 'req'
+$quote = Get-StepParam 'quote'
 # The agent's answer may be wrapped (output / result / structuredOutput) or arrive as JSON text.
 foreach ($k in @('output', 'result', 'structuredOutput', 'response')) { if ($null -ne $quote -and $null -eq (Get-StepProp $quote 'offers') -and $null -ne (Get-StepProp $quote $k)) { $quote = Read-StepJson (Get-StepProp $quote $k) } }
 $warnings = New-Object System.Collections.ArrayList

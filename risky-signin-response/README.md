@@ -4,9 +4,15 @@ Every hour, this automation finds the people Microsoft flags as high risk in a c
 
 ## See it in action
 
-**AutomationAI finds the risky users first. Blocking is its own step, for accounts you confirm.**
+**1. AutomationAI finds the risky users first. Blocking is its own step, for accounts you confirm.**
 
 ![The workflow in the AutomationAI designer: Read inputs, Find risky users, Respond to new risky users, Block confirmed accounts, then Summarize](media/01-designer.png)
+
+**2. The ticket's internal note says what Microsoft saw and what was done.** It also tells the technician how to block the account if they decide to.
+
+![The internal note on a ConnectWise ticket titled Risky sign-in, Microsoft flagged high risk: two risk detections with times and locations, then what the automation did: opened a high-priority ticket, signed the user out of every session and required a password change](media/02-ticket-note.png)
+
+The user and sign-ins are made up, so the sign-out and password change were simulated. The workflow opened the ticket and wrote the note itself.
 
 ## What happens
 

@@ -367,7 +367,8 @@ definition:
           if (-not $companyName) { $m = "CloudRadial company $cid wasn't found. Check cloudradialCompanyId."; Set-NodeOutput @{ status = 'error'; message = $m }; throw $m }
           $cards = @(); $warn = @()
           try { $cards = @(Get-CrAll -Path "/v2/odata/product?`$filter=companyId eq $cid" | Where-Object { ([string](Get-CrProp $_ 'subject')).StartsWith('Security - ') }) } catch { $warn += "Couldn't read the Planner cards: $($_.Exception.Message)" }
-          $open = @($cards | Where-Object { [int](Get-CrProp $_ 'status') -lt 40 } | ForEach-Object { ([string](Get-CrProp $_ 'subject')).Substring(11) })
+          # CloudRadial returns a card's status as a word (Proposed, In_Planning, In_Progress, Completed, Client_Declined, Archive).
+          $open = @($cards | Where-Object { @('Completed', 'Client_Declined', 'Archive') -notcontains [string](Get-CrProp $_ 'status') } | ForEach-Object { ([string](Get-CrProp $_ 'subject')).Substring(11) })
           $pc = 0; $v = Get-CrProp $in 'plannerCategoryId'; if ($null -ne $v -and [string]$v -match '^\d+$') { $pc = [int]$v }
           $confirm = ((Get-CrProp $in 'confirm') -eq $true -or [string](Get-CrProp $in 'confirm') -eq 'true')
           Set-NodeOutput ([ordered]@{
@@ -378,6 +379,7 @@ definition:
               week              = "$([datetime]::UtcNow.Year)-W$('{0:D2}' -f [System.Globalization.ISOWeek]::GetWeekOfYear([datetime]::UtcNow))"
               openCardTitles    = (ConvertTo-Json -InputObject @($open) -Compress)
               plannerCategoryId = $pc
+              plannerCategory   = ([string](Get-CrProp $in 'plannerCategory')).Trim()
               confirm           = $confirm
               ticketId          = [string](Get-CrProp $in 'ticketId')
               psaCompanyId      = [string](Get-CrProp $in 'psaCompanyId')
@@ -2326,7 +2328,12 @@ definition:
           $warn = @(Get-CrProp $p 'warnings' | Where-Object { $_ }); $delivery = @()
 
           # Planner cards
-          $pcid = [int](Get-CrProp $p 'plannerCategoryId')
+          # A card stores a category name and a category number, and CloudRadial accepts a pair that disagrees: the Planner
+          # list then shows one category and the opened card another. 1 to 7 are CloudRadial's own categories and Security is
+          # 6, so any of those numbers means Security here. Only a number above 7 (a category you added) is used as sent.
+          $sentId = [int](Get-CrProp $p 'plannerCategoryId'); $customName = [string](Get-CrProp $p 'plannerCategory')
+          $pcid = $(if ($sentId -gt 7) { $sentId } else { 6 })
+          $catName = $(if ($sentId -gt 7 -and $customName) { $customName } else { 'Security' })
           $openTitles = @(Read-Json (Get-CrProp $p 'openCardTitles') | Where-Object { $_ })
           $cardRisks = @($risks | Select-Object -First 10)
           $existing = $null
@@ -2334,14 +2341,17 @@ definition:
               try { $null = Connect-Cr; $existing = @(Get-CrAll -Path "/v2/odata/product?`$filter=companyId eq $cid") } catch { $warn += "Couldn't read the Planner cards: $($_.Exception.Message)" }
           }
           if ($null -ne $existing) {
-              if (-not $pcid) { $warn += 'No plannerCategoryId in the input, so new Planner cards are previewed only. Existing cards are still updated.' }
+              if ($sentId -gt 7 -and -not $customName) { $delivery += "Planner: category $sentId was sent without its name, so new cards are named Security. Add plannerCategory to the input so the list and the card agree." }
+              elseif ($sentId -gt 0 -and $sentId -le 7 -and $sentId -ne 6) { $delivery += "Planner: used category 6 (Security) instead of plannerCategoryId $sentId. You can remove plannerCategoryId from the input." }
               foreach ($r in $cardRisks) {
                   $subject = "Security - $($r.title)"
                   $body = "<p><b>Severity:</b> $(Enc $r.severity) | <b>Category:</b> $(Enc $r.category) | <b>Source:</b> $(Enc $r.source)</p><p><b>What we found:</b> $(Enc $r.evidence)</p><p><b>What to do:</b> $(Enc $r.recommendation)</p><p style='color:#57606a'>Security Posture Review, $([datetime]::UtcNow.ToString('yyyy-MM-dd'))</p>"
-                  $isOld = @($existing | Where-Object { ([string](Get-CrProp $_ 'subject')).Trim() -ieq $subject }).Count -gt 0
-                  $fields = if ($isOld) { @{ body = $body } } else { @{ body = $body; summary = $r.recommendation; category = 'Security'; productCategoryId = $pcid; priority = $(switch ($r.severity) { 'Critical' { 1 } 'High' { 1 } 'Medium' { 0 } default { -1 } }) } }
-                  $preview = (-not $confirm) -or (-not $isOld -and -not $pcid)
-                  try { $res = Set-CrPlannerCard -CompanyId $cid -Subject $subject -Fields $fields -Existing $existing -Preview:$preview; $delivery += "Planner: $($res.action) '$subject'" } catch { $warn += "Planner card '$subject' failed: $($_.Exception.Message)" }
+                  $old = @($existing | Where-Object { ([string](Get-CrProp $_ 'subject')).Trim() -ieq $subject }) | Select-Object -First 1
+                  $isOld = $null -ne $old
+                  $fields = if ($isOld) { @{ body = $body } } else { @{ body = $body; summary = $r.recommendation; category = $catName; productCategoryId = $pcid; priority = $(switch ($r.severity) { 'Critical' { 1 } 'High' { 1 } 'Medium' { 0 } default { -1 } }) } }
+                  # Version 1.0.0 could leave a card named Security with another standard category's number. Put that right.
+                  if ($isOld -and [string](Get-CrProp $old 'category') -eq 'Security' -and [string](Get-CrProp $old 'productCategoryId') -match '^[1-57]$') { $fields.productCategoryId = 6 }
+                  try { $res = Set-CrPlannerCard -CompanyId $cid -Subject $subject -Fields $fields -Existing $existing -Preview:(-not $confirm); $delivery += "Planner: $($res.action) '$subject'" } catch { $warn += "Planner card '$subject' failed: $($_.Exception.Message)" }
               }
           }
           $found = @($risks | ForEach-Object { $_.title.ToLower() })

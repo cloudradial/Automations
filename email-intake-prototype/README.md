@@ -79,6 +79,6 @@ It has no delete, move or forward tools. It is set to **company only** (`company
 
 ## Notes
 
-- **0.1.1** adds the service board, catch-all company and priority settings. Without them, the ticket step searched ConnectWise for a board and priority until it hit the 25-turn limit. A new **Match Senders** step finds each sender's ConnectWise contact, because the ConnectWise extension can't search contacts by email address.
+- **0.1.1** adds the service board, catch-all company and priority settings. Before this, the agent had to look them up and could choose any board. In one test it also hit the 25-turn limit before creating a ticket. AutomationAI agents sometimes repeat calls that already worked, so fewer look-ups leave more room, but the limit can still be reached. A new **Match Senders** step finds each sender's ConnectWise contact, because the ConnectWise extension can't search contacts by email address.
 - This is a prototype. On 2026-12-29, demo copies used one made-up email in place of the mailbox, with a ConnectWise sandbox. One created the ticket pictured above after it was approved. The 0.1.1 settings and Match Senders step then ran as far as the approval request, with the right board, company and priority, and that run was cancelled there. The contact search was also checked on its own against existing contacts. Not yet run: reading a real mailbox, creating a ticket for a matched contact, replying, and marking mail read.
 - No Routine is included. Add one once a manual test run works.

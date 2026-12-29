@@ -4,9 +4,19 @@ Your UCP portal keeps every computer's warranty date in step with ScalePad Lifec
 
 ## See it in action
 
-**One step brings the warranty dates across and keeps the Planner card current.**
+**1. One step brings the warranty dates across and keeps the Planner card current.**
 
 ![The workflow in the AutomationAI designer: Sync warranty dates](media/01-designer.png)
+
+**2. Each computer in the portal shows its ship date and warranty date.**
+
+![The Configuration tab of a demo laptop, with Ship Date Aug 14, 2023 and Warranty Expiration Aug 14, 2026](media/02-endpoint-warranty.png)
+
+**3. The client's Planner gets one card listing the computers that are out of warranty.** A computer already on a hardware refresh card is counted but not listed again.
+
+![The Endpoint Warranty Renewal card for a demo client: 3 computers are out of warranty, each with its serial number and the date the warranty ended](media/03-planner-card.png)
+
+The computers and dates are made up for a demo client. The workflow filled in the dates and wrote the card itself.
 
 ## What your clients see in the portal
 

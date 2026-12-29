@@ -201,14 +201,14 @@ function Get-RsLogged {
 # order, then anything new): a copy present after the call was raised by this ticket.
 # Returns @{ ticket; fallback }; a failed create throws as New-PsaTicket does.
 function New-RsTicket {
-    param([string]$CompanyId, [string]$Summary, [string]$Description, [string]$Priority)
+    param([string]$CompanyId, [string]$Summary, [string]$Description, [string]$Priority, [string]$Queue = '')
     $pattern = '^ConnectWise wouldn''t list ticket priorities'
     $before = @($PsaState.Warnings)
     foreach ($w in @($before | Where-Object { [string]$_ -match $pattern })) { $PsaState.Warnings.Remove($w) }
     $had = @($PsaState.Warnings | Where-Object { [string]$_ -match $pattern }).Count
     $t = $null; $fallback = $false
     try {
-        $t = New-PsaTicket -CompanyId $CompanyId -Summary $Summary -Description $Description -Priority $Priority
+        $t = New-PsaTicket -CompanyId $CompanyId -Summary $Summary -Description $Description -Priority $Priority -Queue $Queue
         $fallback = (@($PsaState.Warnings | Where-Object { [string]$_ -match $pattern }).Count -gt $had)
     }
     finally {
@@ -298,6 +298,22 @@ if ($risky.Count) {
             if (-not $preview) { Stop-RsRun $rs "$($risky.Count) risky user(s) found, but the company's PSA id isn't known, so no ticket could be opened and nothing was changed. $why" }
             Add-RsWarning "The company's PSA id isn't known, so a real run would stop. $why"
         }
+    }
+    # ---- The queue, checked before any account is touched ----
+    # Autotask refuses a ticket with no queue and no assigned person. Without a ticket a user looks new on every run
+    # and would be signed out again each hour, so a run that can't open tickets stops here, as it does with no company id.
+    # The other PSAs have a default queue, so a wrong name there only costs a warning.
+    $queue = ([string](Get-RsProp $opt 'psa_queue')).Trim()
+    if ($psaOk) {
+        $why = ''
+        if ($queue) { $tq = Test-PsaQueue $queue; if (-not $tq.ok) { $why = [string]$tq.reason } elseif ($tq.id) { $queue = [string]$tq.id } }
+        elseif ((Get-PsaConn).Psa -eq 'autotask') { $why = 'Autotask needs a queue on every ticket.' }
+        if ($why -and (Get-PsaConn).Psa -eq 'autotask') {
+            $why += ' Set the PSA-ServiceQueue secret, or the psa_queue input, to the name or id of an Autotask ticket queue.'
+            if (-not $preview) { Stop-RsRun $rs "$($risky.Count) risky user(s) found, but no ticket could be opened, so nothing was changed. $why" }
+            Add-RsWarning "A real run would stop before changing anything. $why"
+        }
+        elseif ($why) { Add-RsWarning "$why New tickets go to the default queue. Check the PSA-ServiceQueue secret or the psa_queue input."; $queue = '' }
     }
     $mailbox = ''
     try { $mailbox = [string](Get-AzKeyVaultSecret -VaultName $env:RUNNER_KV_NAME -Name 'Notify-FromMailbox' -AsPlainText -ErrorAction SilentlyContinue) } catch { }
@@ -390,7 +406,7 @@ if ($risky.Count) {
         $desc = "Microsoft Entra ID Protection flagged $name ($upn) as $($r.risk_level) risk. This ticket was opened automatically. The automation tries to sign the user out of all sessions and, where Microsoft 365 allows it, to require a new password at next sign-in. An internal note says what worked and holds the risk details. Please review the activity with the user and decide whether the account should be blocked."
         if ($isAdmin) { $desc += ' This account holds an admin role, so the ticket was requested as critical.' }
         try {
-            $nt = New-RsTicket -CompanyId $psaCompany -Summary $summary -Description $desc -Priority $prio
+            $nt = New-RsTicket -CompanyId $psaCompany -Summary $summary -Description $desc -Priority $prio -Queue $queue
             $t = $nt.ticket; $r.ticket_id = [string]$t.id; $r.priority_fallback = [bool]$nt.fallback
             $done += $(if ($r.priority_fallback) { "Opened ticket $($t.id) (requested $prio priority). $(Get-PsaName) wouldn't list its ticket priorities, so check the priority it was given." } else { "Opened $prio-priority ticket $($t.id)." })
         }

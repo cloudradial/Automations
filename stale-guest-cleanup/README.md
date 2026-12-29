@@ -4,9 +4,15 @@ Once a month, see which of a client's Microsoft 365 accounts and guests haven't 
 
 ## See it in action
 
-**AutomationAI finds the inactive accounts first. Disabling is its own step, for accounts you confirm.**
+**1. AutomationAI finds the inactive accounts first. Disabling is its own step, for accounts you confirm.**
 
 ![The workflow in the AutomationAI designer: Read inputs, Find inactive accounts, Disable confirmed accounts, then Report and note](media/01-designer.png)
+
+**2. The report lands in the client's Account Reviews folder in the portal.** Admins and accounts synced from on-premises are listed apart, and this workflow never disables them.
+
+![The Inactive accounts review report for a demo client: 6 accounts with no sign-in for 90 days or more, in three tables for manual review, member accounts and guest accounts, each with the last sign-in and a review note](media/02-account-review.png)
+
+The people and sign-in dates are made up for a demo client. The workflow wrote the report itself, and no account was changed.
 
 ## What happens
 

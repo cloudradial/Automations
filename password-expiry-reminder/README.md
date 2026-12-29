@@ -4,9 +4,15 @@ Every day, each person whose Microsoft 365 password is about to expire gets a sh
 
 ## See it in action
 
-**AutomationAI finds the passwords that expire soon, then sends the reminders.**
+**1. AutomationAI finds the passwords that expire soon, then sends the reminders.**
 
 ![The workflow in the AutomationAI designer: Read inputs, Find passwords that expire soon, then Send reminders](media/01-designer.png)
+
+**2. Each person gets an email with the date and how to change it.**
+
+![The reminder email: the password expires in 7 days, three ways to change it, and a note that IT will never ask for it](media/02-reminder-email.png)
+
+The person and the expiry date are made up. The workflow wrote and sent the email itself.
 
 ## What your clients see
 
@@ -180,7 +186,7 @@ Both need js-yaml: set `JS_YAML_PATH`, or run `npm install` in `_shared`.
 
 ## Not yet proven live
 
-A live preview in a test tenant on 2026-10-29 ran cleanly, but that tenant has no password expiry policy, so it ended early as designed and nothing was sent. The steps below were tested only against the mock tenant in `src/test.ps1`. Check them on the first preview and test runs in a tenant with an expiry policy:
+A live preview in a test tenant on 2026-10-29 ran cleanly, but that tenant has no password expiry policy, so it ended early as designed and nothing was sent. On 2026-12-29 a copy with made-up people in place of the Microsoft 365 reads picked the right person and sent the reminder through Postmark. The steps below were tested only against the mock tenant in `src/test.ps1`. Check them on the first preview and test runs in a tenant with an expiry policy:
 
 - **`passwordValidityPeriodInDays`** on `/domains`: that a never-expire domain reads `2147483647` (or empty) and an expiring one reads its days.
 - **`lastPasswordChangeDateTime`**, `passwordPolicies` and `onPremisesSyncEnabled` come back with `User.Read.All` on `$select`.

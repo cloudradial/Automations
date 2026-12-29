@@ -1,88 +1,1295 @@
 automationsWorkflow: 1
 name: Patch Compliance
+description: Reads each device's patch status from Datto RMM, works out a compliance score for every client, and
+  keeps one Patch Compliance Report card per client in the CloudRadial Planner. Starts in preview. Change
+  PreviewOnly at the top of the first step when you're ready to write the cards.
 definition:
   schemaVersion: 1
   activities:
-    - id: start
-      name: Start
-      type: start
-      position:
-        x: 100
-        y: 80
-      properties:
-        webhookEnabled: false
-    - id: end
-      name: End
-      type: end
-      position:
-        x: 520
-        y: 80
-    - id: node-1
-      name: Agent
-      type: agent
-      position:
-        x: 310
-        y: 110
-      properties:
-        goal: |
-          Run a patch-compliance pass across the Datto RMM fleet. If the input
-          has a siteUid, only assess that site.
-          1. List devices (datto_get_devices) and sites (datto_list_sites).
-          2. Put every device in exactly one bucket, using its deviceClass and its
-             patch status (from the device record, or datto_get_patch_status):
-             - notPatchable: deviceClass is anything other than "device" (network
-               devices, printers, ESXi hosts). Leave these out of every score.
-             - noData: a "device" with no patch status, or NoData. Leave these
-               out of the score and list them so someone can check the agent.
-             - compliant: FullyPatched.
-             - pending: ApprovedPending or RebootRequired (patches are on the way).
-             - failing: InstallError.
-             - noPolicy: NoPolicy (no patch policy is applied; this is a setup gap).
-             Count each device once, keyed by its deviceUid, and name it by its
-             hostname. Before returning, check that the six bucket counts add up
-             to devicesAssessed, and that each site's buckets add up to that
-             site's device count. If they don't, recount; never return totals
-             that don't add up.
-             A site's compliance % = compliant / (compliant + pending + failing +
-             noPolicy). needsAttention = pending + failing + noPolicy only; noData
-             and notPatchable are never part of needsAttention or the score, at
-             the fleet level or per site. A site with no scorable devices is
-             reported as "no devices to score", not 0%, and is left out of the
-             fleet total.
-          3. Match each site to a CloudRadial company using the matching order in
-             your instructions (site map, then PSA id, then normalized name). Skip
-             and report sites with no match. Never guess a match.
-          4. For each matched company, upsert ONE Planner card with the exact
-             subject "Patch Compliance Report". Follow your card-writing rules:
-             look the card up first. If the lookup found no card, the one write
-             is a CREATE; only update or patch a card whose product id came back
-             from that lookup. Write the card body in plain sentences: the
-             compliance %, what is pending, what is failing, which devices have no
-             patch policy, and which devices had no patch data.
-          5. Return ONLY the fields in the output schema below, using its exact
-             field names. Each entry in sites must have site, cloudradialCompanyId,
-             matchedBy (siteMap, psaId, name or none), compliancePercent (null
-             when there is nothing to score), needsAttention and cardAction
-             (created, updated, previewed or skipped). cardsWritten counts creates
-             and updates that actually ran; cardsPreviewed counts dry-run
-             previews. Never count a preview as written.
-        model: ""
-        allowedExtensions:
-          - datto-rmm
-          - cloudradial-v2-companies
-          - cloudradial-v2-services
-        timeoutSeconds: 900
-        autoApprove: true
-        agentSlug: rmm-agent
-        inputSchema: |
-          {"type":"object","properties":{"siteUid":{"type":"string","description":"Restrict the run to a single Datto site by uid. Omit to run across the whole fleet."}}}
-        outputSchema: |
-          {"type":"object","properties":{"devicesAssessed":{"type":"number","description":"Every device read, including notPatchable."},"compliant":{"type":"number"},"pending":{"type":"number"},"failing":{"type":"number"},"noPolicy":{"type":"number"},"noData":{"type":"number"},"notPatchable":{"type":"number"},"needsAttention":{"type":"number","description":"pending + failing + noPolicy."},"fleetCompliancePercent":{"type":"number"},"sites":{"type":"array","items":{"type":"object","properties":{"site":{"type":"string"},"cloudradialCompanyId":{"type":"number"},"matchedBy":{"type":"string","enum":["siteMap","psaId","name","none"]},"compliancePercent":{"type":["number","null"]},"cardAction":{"type":"string","enum":["created","updated","previewed","skipped"]},"needsAttention":{"type":"number"}},"required":["site","cloudradialCompanyId","matchedBy","compliancePercent","needsAttention","cardAction"]}},"cardsWritten":{"type":"number","description":"Creates and updates that actually ran."},"cardsPreviewed":{"type":"number","description":"Dry-run previews only."},"unmatchedSites":{"type":"array","items":{"type":"string"}},"summary":{"type":"string"}},"required":["devicesAssessed","cardsWritten","cardsPreviewed","summary"]}
+  - id: start
+    name: Start
+    type: start
+    position:
+      x: 100
+      y: 80
+    properties:
+      webhookEnabled: false
+  - id: node-match
+    name: Match sites to clients
+    type: powershell-script
+    position:
+      x: 310
+      y: 80
+    properties:
+      script: |-
+        # === Step 1: Match sites to clients ===
+        # Lists the Datto RMM sites and the CloudRadial companies, and pairs them up. Only reads.
+
+        # ---- SETTINGS: edit these four ----
+        $PreviewOnly = $true          # $true lists the cards it would write. Change to $false to write them.
+        $SiteCompanyMap = '{}'        # Datto site name or uid to CloudRadial company id, for example '{"Contoso HQ": 42}'
+        $PlannerCategory = 'Security' # the category shown on the card
+        $PlannerCategoryId = 6        # that category's number: 1 Decision Making, 2 Collaboration, 3 Productivity, 4 Compliance, 5 Continuity, 6 Security, 7 Efficiency
+        # -----------------------------------
+
+        # >>> _shared/cloudradial.ps1 (generated by _shared/inject.js; edit the source, not this block)
+        # ---------- _shared/cloudradial.ps1: CloudRadial API for AutomationAI steps ----------
+        # Edit this file, then run: node _shared/inject.js <automation-folder>
+        # Lifted from endpoint-lifecycle-manager/src/elm.ps1 and the ScalePad sync's archive helpers.
+        # Secrets (runner Key Vault): CloudRadial-BaseUrl, CloudRadial-PublicKey, CloudRadial-PrivateKey.
+        # Reports for a client go to Report Archives (Compliance > Reports, admins only), never to the
+        # knowledge base, and never carry another client's data.
+        # All state lives in the $CrState hashtable and is changed in place, because the runner
+        # runs a step in a child scope where $script: variables don't behave.
+
+        $CrState = @{
+            Base        = $null
+            Headers     = $null
+            MaxAttempts = 6
+            # A new Planner card needs a category: POST /v2/product answers 400 "The Category field is required" without one.
+            # These are Endpoint LifeCycle Manager's defaults; a build's own category and productCategoryId always win.
+            CardCategory          = 'Efficiency'
+            CardProductCategoryId = 7
+        }
+
+        # ---- small helpers (all Cr-prefixed so they don't clash with other shared files) ----
+        # A step that sets $global:NcoCrSecretSuffix (New Client Onboarding Form's cloudradial_company) reads <Name>-<suffix>
+        # instead, so one runner can hold several partners' CloudRadial keys. Unset or empty: the shared keys. Read through
+        # Get-Variable, because reading an unset variable throws in strict mode.
+        function Get-CrSecret { param([string]$Name) $v = $null; $sfx = ''; $gv = Get-Variable -Name NcoCrSecretSuffix -Scope Global -ErrorAction SilentlyContinue; if ($gv) { $sfx = [string]$gv.Value }; if ($sfx) { try { $v = Get-AzKeyVaultSecret -VaultName $env:RUNNER_KV_NAME -Name "$Name-$sfx" -AsPlainText -ErrorAction SilentlyContinue } catch { }; if (-not $v) { throw "The runner Key Vault has no $Name-$sfx secret for cloudradial_company. Add it, or leave cloudradial_company empty to use the shared CloudRadial keys." }; return $v }; try { $v = Get-AzKeyVaultSecret -VaultName $env:RUNNER_KV_NAME -Name $Name -AsPlainText -ErrorAction SilentlyContinue } catch { }; return $v }
+        function Get-CrProp { param($o, [string]$n) if ($null -eq $o) { return $null }; if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($n)) { return $o[$n] }; return $null }; $p = $o.PSObject.Properties[$n]; if ($p) { return $p.Value }; return $null }
+        function Get-CrHttpStatus { param($Err) $c = 0; try { $c = [int]$Err.Exception.Response.StatusCode } catch { }; return $c }
+        function Get-CrRetryAfter { param($Err, [int]$Attempt) $s = 0; try { $ra = $Err.Exception.Response.Headers.RetryAfter; if ($null -ne $ra -and $null -ne $ra.Delta) { $s = [int][Math]::Ceiling($ra.Delta.TotalSeconds) } elseif ($null -ne $ra -and $null -ne $ra.Date) { $s = [int][Math]::Ceiling(($ra.Date.UtcDateTime - [datetime]::UtcNow).TotalSeconds) } } catch { }; if ($s -le 0) { $s = [int][Math]::Min(30, [Math]::Pow(2, $Attempt)) }; return [Math]::Min($s, 120) }
+        function Get-CrId { param($o, [string[]]$Names) foreach ($n in $Names) { $v = $o; foreach ($part in $n -split '\.') { $v = Get-CrProp $v $part }; if ($null -ne $v -and [string]$v -match '^\d+$' -and [long]$v -gt 0) { return [int]$v } }; return 0 }
+
+        # Reads the API keys from the runner Key Vault (or takes them as parameters). Returns @{ Base }.
+        function Connect-Cr {
+            param([string]$BaseUrl, [string]$PublicKey, [string]$PrivateKey)
+            if ([string]::IsNullOrWhiteSpace($BaseUrl)) { $BaseUrl = Get-CrSecret 'CloudRadial-BaseUrl' }
+            if ([string]::IsNullOrWhiteSpace($PublicKey)) { $PublicKey = Get-CrSecret 'CloudRadial-PublicKey' }
+            if ([string]::IsNullOrWhiteSpace($PrivateKey)) { $PrivateKey = Get-CrSecret 'CloudRadial-PrivateKey' }
+            $missing = @()
+            if ([string]::IsNullOrWhiteSpace($BaseUrl)) { $missing += 'CloudRadial-BaseUrl' }
+            if ([string]::IsNullOrWhiteSpace($PublicKey)) { $missing += 'CloudRadial-PublicKey' }
+            if ([string]::IsNullOrWhiteSpace($PrivateKey)) { $missing += 'CloudRadial-PrivateKey' }
+            if ($missing.Count) { throw "Add these secrets to the runner Key Vault: $($missing -join ', ')" }
+            $CrState.Base = $BaseUrl.Trim().TrimEnd('/')
+            $CrState.Headers = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("$($PublicKey.Trim()):$($PrivateKey.Trim())")); Accept = 'application/json' }
+            return @{ Base = $CrState.Base }
+        }
+
+        # One CloudRadial call. Path is relative to the base URL (or a full URL).
+        # Retries 429, GET 5xx and dropped connections, honoring Retry-After; other errors throw a plain message.
+        function Invoke-CrApi {
+            param([string]$Path, [string]$Method = 'GET', $Body = $null, [string]$ContentType = 'application/json')
+            if ($null -eq $CrState.Headers) { throw 'Call Connect-Cr before any other CloudRadial function.' }
+            $url = if ($Path -match '^https?://') { $Path } else { "$($CrState.Base)$Path" }
+            for ($i = 1; $i -le $CrState.MaxAttempts; $i++) {
+                try {
+                    $a = @{ Uri = $url; Method = $Method; Headers = $CrState.Headers; ContentType = $ContentType; ErrorAction = 'Stop' }
+                    if ($null -ne $Body) { $a.Body = $(if ($Body -is [string]) { $Body } else { ConvertTo-Json -InputObject $Body -Depth 12 }) }
+                    return Invoke-RestMethod @a
+                }
+                catch {
+                    $code = Get-CrHttpStatus $_
+                    $msg = [string]$_.Exception.Message
+                    $transient = (-not $code -and $msg -match 'SSL connection|could not be established|No such host|actively refused|forcibly closed|error occurred while sending|timed out|TaskCanceled')
+                    if (($code -eq 429 -or ($Method -eq 'GET' -and $code -ge 500) -or $transient) -and $i -lt $CrState.MaxAttempts) { Start-Sleep -Seconds (Get-CrRetryAfter $_ $i); continue }
+                    $detail = $msg; try { if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $detail = $_.ErrorDetails.Message } } catch { }
+                    throw "CloudRadial $Method $Path failed$(if ($code) { " (HTTP $code)" }): $detail"
+                }
+            }
+        }
+
+        # Every row of a /v2/odata list. Those lists stop at 200 rows with no nextLink, so this pages with $top/$skip.
+        # Wrap the result in @(...).
+        function Get-CrAll {
+            param([string]$Path, [int]$PageSize = 200, [int]$MaxPages = 500)
+            $rows = New-Object System.Collections.ArrayList; $skip = 0
+            for ($n = 0; $n -lt $MaxPages; $n++) {
+                $sep = if ($Path -match '\?') { '&' } else { '?' }
+                $resp = Invoke-CrApi -Path "$Path$sep`$top=$PageSize&`$skip=$skip"
+                $batch = @(); $v = Get-CrProp $resp 'value'
+                if ($null -ne $v) { $batch = @($v) } elseif ($resp -is [array]) { $batch = @($resp) }
+                $batch = @($batch | Where-Object { $null -ne $_ })
+                foreach ($r in $batch) { $null = $rows.Add($r) }
+                if ($batch.Count -lt $PageSize) { break }
+                $skip += $PageSize
+            }
+            return @($rows)
+        }
+
+        # Every row of a legacy /api/beta list. Those page with Skip/Take and return 10 rows by default.
+        function Get-CrBetaAll {
+            param([string]$Path, [int]$Take = 100, [int]$MaxPages = 50)
+            $all = New-Object System.Collections.ArrayList
+            $sep = if ($Path.Contains('?')) { '&' } else { '?' }
+            for ($p = 0; $p -lt $MaxPages; $p++) {
+                $raw = Invoke-CrApi -Path "$Path$($sep)Skip=$($p * $Take)&Take=$Take"
+                $rows = @($raw)
+                foreach ($k in @('value', 'data', 'items', 'archives')) { if ($rows.Count -eq 1 -and $null -ne (Get-CrProp $rows[0] $k)) { $rows = @(Get-CrProp $rows[0] $k) } }
+                $rows = @($rows | Where-Object { $null -ne $_ })
+                foreach ($r in $rows) { $null = $all.Add($r) }
+                if ($rows.Count -lt $Take) { break }
+            }
+            return @($all)
+        }
+
+        # Creates or updates one Planner card (a CloudRadial "product") for a company, so a run never duplicates a card.
+        # It finds the company's card whose subject matches -Subject, or whose body holds -Key, and updates it; otherwise it creates one.
+        #   -Fields    the card's other fields: body, summary, notes, category, productCategoryId, priority (1 high, 0 medium, -1 low),
+        #              status (0 open, 20 scheduled, 40 completed), productType, scheduledQuarter, quarterOffset, and so on
+        #   -Key       a stable marker. It is added to the end of the body when missing, so the card is found again after its subject changes
+        #   -Existing  the company's cards when already read (saves a call per card); otherwise they are read here
+        #   -Preview   work out what would happen without writing
+        # Returns @{ action = created | updated | would-create | would-update; productId; optionalFieldsDropped }.
+        function Set-CrPlannerCard {
+            param([int]$CompanyId, [string]$Subject, [hashtable]$Fields = @{}, [string]$Key = '', $Existing = $null, [switch]$Preview)
+            if ([string]::IsNullOrWhiteSpace($Subject)) { throw 'Set-CrPlannerCard needs a subject.' }
+            $cards = if ($null -ne $Existing) { @($Existing) } else { @(Get-CrAll "/v2/odata/product?`$filter=companyId eq $CompanyId") }
+            $want = $Subject.Trim()
+            $card = @($cards | Where-Object {
+                    $null -ne $_ -and ($null -eq (Get-CrProp $_ 'companyId') -or [int](Get-CrProp $_ 'companyId') -eq $CompanyId) -and (
+                        ([string](Get-CrProp $_ 'subject')).Trim() -ieq $want -or ($Key -and ([string](Get-CrProp $_ 'body')).Contains($Key)))
+                }) | Select-Object -First 1
+            $f = [ordered]@{ subject = $want }
+            foreach ($k in $Fields.Keys) { if ($k -ne 'subject') { $f[$k] = $Fields[$k] } }
+            if ($Key -and $f.Contains('body') -and -not ([string]$f['body']).Contains($Key)) { $f['body'] = "$($f['body'])<p><em>$Key</em></p>" }
+            $optional = @('notes', 'productType', 'scheduledQuarter', 'quarterOffset')
+            $dropped = $false
+
+            if ($null -ne $card) {
+                $id = [string](Get-CrProp $card 'productId')
+                if ($Preview) { return @{ action = 'would-update'; productId = $id; optionalFieldsDropped = $false } }
+                $ops = @($f.GetEnumerator() | ForEach-Object { @{ op = 'replace'; path = "/$($_.Key)"; value = $_.Value } })
+                try { $null = Invoke-CrApi -Path "/v2/product/$id" -Method PATCH -Body $ops -ContentType 'application/json-patch+json' }
+                catch {
+                    # Older portals may not take notes or the roadmap fields: write the card without them.
+                    $core = @($ops | Where-Object { $_.path.TrimStart('/') -notin $optional })
+                    if ($core.Count -eq $ops.Count) { throw }
+                    $null = Invoke-CrApi -Path "/v2/product/$id" -Method PATCH -Body $core -ContentType 'application/json-patch+json'
+                    $dropped = $true
+                }
+                return @{ action = 'updated'; productId = $id; optionalFieldsDropped = $dropped }
+            }
+
+            if ($Preview) { return @{ action = 'would-create'; productId = ''; optionalFieldsDropped = $false } }
+            $body = [ordered]@{ companyId = $CompanyId; datePublished = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ'); isRequired = $false; isShowPrice = $false; isClientVisible = $false; status = 0 }
+            foreach ($k in $f.Keys) { $body[$k] = $f[$k] }
+            if ([string]::IsNullOrWhiteSpace([string]$body['category'])) { $body['category'] = $CrState.CardCategory }
+            if (-not $body.Contains('productCategoryId') -or $null -eq $body['productCategoryId']) { $body['productCategoryId'] = $CrState.CardProductCategoryId }
+            $new = $null
+            try { $new = Invoke-CrApi -Path '/v2/product' -Method POST -Body $body }
+            catch {
+                $had = @($optional | Where-Object { $body.Contains($_) })
+                if (-not $had.Count) { throw }
+                foreach ($k in $had) { $body.Remove($k) }
+                $new = Invoke-CrApi -Path '/v2/product' -Method POST -Body $body
+                $dropped = $true
+            }
+            # POST replies { success, message, data = { productId, ... } }.
+            $newId = Get-CrId $new @('productId', 'data.productId')
+            return @{ action = 'created'; productId = $(if ($newId) { [string]$newId } else { '' }); optionalFieldsDropped = $dropped }
+        }
+
+        # Finds a company's report archive folder by name, and creates it with -Create.
+        # Returns @{ id; companyId; name; inboundAddress } or $null.
+        # Uses the v2 archive folder API: GET /v2/odata/archivefolder filtered to the company, and POST /v2/archivefolder,
+        # which validates the name like the portal and gives the folder its inbound email address. Portals that answer the v2
+        # routes with 404 or 405 fall back to the legacy /api/beta/archive list (which ignores companyId, so it is filtered
+        # here) for the rest of the run. Names match case-insensitively, as the portal does.
+        function Test-CrMissingRoute { param([string]$Message) return ($Message -match '\(HTTP (404|405)\)') }
+        function Get-CrArchive {
+            param([int]$CompanyId, [string]$Name, [switch]$Create, [string]$Category = 'AutomationAI')
+            if (-not $CrState.ContainsKey('ArchiveApi')) { $CrState['ArchiveApi'] = 'v2' }
+            $match = { param($rows) @($rows | Where-Object {
+                        $n = [string](Get-CrProp $_ 'name'); if (-not $n) { $n = [string](Get-CrProp $_ 'archiveName') }
+                        $c = Get-CrProp $_ 'companyId'
+                        $n.Trim() -ieq $Name.Trim() -and ($null -eq $c -or [int]$c -eq $CompanyId)
+                    }) | Select-Object -First 1 }
+            $find = {
+                if ($CrState['ArchiveApi'] -eq 'v2') {
+                    try { return (& $match @(Get-CrAll "/v2/odata/archivefolder?`$filter=$([uri]::EscapeDataString("companyId eq $CompanyId"))")) }
+                    catch { if (-not (Test-CrMissingRoute $_.Exception.Message)) { throw }; $CrState['ArchiveApi'] = 'beta' }
+                }
+                return (& $match @(Get-CrBetaAll '/api/beta/archive'))
+            }
+            $hit = & $find
+            if ($null -eq $hit -and $Create) {
+                $resp = $null
+                $body = [ordered]@{ companyId = $CompanyId; name = $Name; category = $Category }
+                try {
+                    if ($CrState['ArchiveApi'] -eq 'v2') {
+                        try { $resp = Invoke-CrApi -Path '/v2/archivefolder' -Method POST -Body $body }
+                        catch { if (-not (Test-CrMissingRoute $_.Exception.Message)) { throw }; $CrState['ArchiveApi'] = 'beta' }
+                    }
+                    if ($CrState['ArchiveApi'] -eq 'beta') { $resp = Invoke-CrApi -Path '/api/beta/archive' -Method POST -Body $body }
+                }
+                # A 400 can mean the folder already exists (another run made it just now), so look again before giving up.
+                catch { $again = & $find; if ($null -eq $again) { throw "Couldn't create or find the '$Name' report archive: $($_.Exception.Message)" }; $resp = $again }
+                # v2 replies { success, data = { archiveFolderId, inboundEmailAddress, ... } }; the legacy create may reply with a bare id.
+                $id = Get-CrId $resp @('data.archiveFolderId', 'archiveFolderId', 'companyReportFolderId', 'id', 'archiveId', 'data.id', 'data.archiveId')
+                if (-not $id -and ([string]$resp -match '^\d+$')) { $id = [int][string]$resp }
+                $inb = [string](Get-CrProp (Get-CrProp $resp 'data') 'inboundEmailAddress'); if (-not $inb) { $inb = [string](Get-CrProp $resp 'inboundEmailAddress') }
+                $hit = if ($id) { [pscustomobject]@{ id = $id; companyId = $CompanyId; name = $Name; inboundEmailAddress = $inb } } else { & $find }
+            }
+            if ($null -eq $hit) { return $null }
+            $aid = Get-CrId $hit @('archiveFolderId', 'companyReportFolderId', 'id', 'archiveId')
+            if (-not $aid) { throw "Found the '$Name' archive but couldn't read its id." }
+            $inbound = [string](Get-CrProp $hit 'inboundEmailAddress'); if (-not $inbound) { $inbound = [string](Get-CrProp $hit 'inboundAddress') }
+            return @{ id = $aid; companyId = $CompanyId; name = $Name; inboundAddress = $inbound }
+        }
+
+        # Writes an HTML report into a company's Report Archive (Compliance > Reports, admins only), creating the archive
+        # when needed. An item with the same subject is replaced, so a re-run updates the report instead of piling up.
+        # Never falls back to a knowledge base article: if this throws, keep the report in the run output.
+        # Returns @{ action = created | updated | would-write; archiveId; itemId; location }.
+        function Add-CrArchiveReport {
+            param([int]$CompanyId, [string]$ArchiveName, [string]$Subject, [string]$Html, [string]$Category = 'AutomationAI', [switch]$IsError, [switch]$Preview)
+            if ([string]::IsNullOrWhiteSpace($ArchiveName) -or [string]::IsNullOrWhiteSpace($Subject)) { throw 'Add-CrArchiveReport needs an archive name and a subject.' }
+            $where = "Report archive '$ArchiveName' (Compliance > Reports, admins only), item '$Subject'"
+            $arch = Get-CrArchive -CompanyId $CompanyId -Name $ArchiveName -Create:(-not $Preview) -Category $Category
+            if ($Preview) { return @{ action = 'would-write'; archiveId = $(if ($arch) { $arch.id } else { 0 }); itemId = 0; location = $where } }
+            $aid = [int]$arch.id
+            $esc = $Subject.Replace("'", "''")
+            $prev = $null
+            try { $prev = @(Get-CrAll "/v2/odata/archiveitem?`$filter=$([uri]::EscapeDataString("companyId eq $CompanyId and companyReportFolderId eq $aid and subject eq '$esc'"))&`$select=companyReportItemId,subject") | Where-Object { ([string](Get-CrProp $_ 'subject')) -eq $Subject } | Select-Object -First 1 } catch { $prev = $null }
+            $item = [ordered]@{ companyId = $CompanyId; archiveId = $aid; subject = $Subject; text = $Html; isHtml = $true; isError = [bool]$IsError }
+            $iid = Get-CrId $prev @('companyReportItemId')
+            if ($iid) {
+                $null = Invoke-CrApi -Path "/v2/archiveitem/$aid/$iid" -Method PUT -Body $item
+                return @{ action = 'updated'; archiveId = $aid; itemId = $iid; location = $where }
+            }
+            $r = Invoke-CrApi -Path '/v2/archiveitem' -Method POST -Body $item
+            return @{ action = 'created'; archiveId = $aid; itemId = (Get-CrId $r @('companyReportItemId', 'id', 'data.companyReportItemId', 'data.id')); location = $where }
+        }
+
+        # The answer options a synced multiple-choice question offers in the portal, so every value an automation writes
+        # (2 compliant, 1 partial, 0 not applicable, -1 not determined, -2 not compliant) can also be picked by hand.
+        $CrState['AssessmentOptions'] = @(
+            [ordered]@{ label = 'Yes'; value = 2 }, [ordered]@{ label = 'Partial'; value = 1 }, [ordered]@{ label = 'No'; value = -2 },
+            [ordered]@{ label = 'Not Applicable'; value = 0 }, [ordered]@{ label = 'Not Determined'; value = -1 })
+
+        # Creates or refreshes one company assessment from JSON, answers it, and optionally runs it, so the portal shows a
+        # dated, scored run linked to the assessment. No workbook upload.
+        #   -Title      the assessment's title. The company's assessment (type 20) with this title is refreshed in place;
+        #               without one, it is created.
+        #   -Questions  each a hashtable: updateKey (a stable text such as a control name, so a re-run updates the same
+        #               question), label, category, value (2 compliant, 1 partial, 0 not applicable, -1 not determined,
+        #               -2 not compliant), and optionally textValue, publicNotes, privateNotes, isFlagged, explanation,
+        #               evaluationInfo, remediationInfo, remediationLineItem, controlType, likelihood, risk, riskCost,
+        #               riskImpact, order, type (80 choice, the default, or 0 text) and answerOptions.
+        #   -Category, -Description, -Recommendations   the assessment's own fields, set when it is created
+        #   -Visibility     0 partner only (the default) or 2 client visible, set when it is created
+        #   -RemoveMissing  soft-delete the assessment's questions that aren't in -Questions
+        #   -RunName        also create a run with this name, a dated snapshot that the portal's Assessments list shows
+        #   -Preview        work out what would happen without writing
+        # Returns @{ action = created | updated | would-create | would-update; assessmentId; runId; added; updated; removed; scores }.
+        function Sync-CrAssessment {
+            param([int]$CompanyId, [string]$Title, [object[]]$Questions, [string]$Category = '', [string]$Description = '', [string]$Recommendations = '',
+                [int]$Visibility = 0, [switch]$RemoveMissing, [string]$RunName = '', [switch]$Preview)
+            if ($CompanyId -le 0 -or [string]::IsNullOrWhiteSpace($Title)) { throw 'Sync-CrAssessment needs a company id and a title.' }
+            $qs = @($Questions | Where-Object { $null -ne $_ })
+            if (-not $qs.Count) { throw "Sync-CrAssessment has no questions for '$Title'." }
+            $keys = @{}
+            foreach ($q in $qs) {
+                $k = [string](Get-CrProp $q 'updateKey'); $l = [string](Get-CrProp $q 'label')
+                if (-not $k -or -not $l) { throw "Every question of '$Title' needs an updateKey and a label." }
+                if ($keys.ContainsKey($k.ToLowerInvariant())) { throw "Two questions of '$Title' share the updateKey '$k'." }
+                $keys[$k.ToLowerInvariant()] = $true
+            }
+            $structure = @('updateKey', 'category', 'label', 'type', 'answerOptions', 'explanation', 'evaluationInfo', 'remediationInfo', 'remediationLineItem',
+                'remediationMonthlyUnits', 'remediationMonthlyUnitPrice', 'remediationProjectUnits', 'remediationProjectUnitPrice', 'controlType', 'likelihood', 'risk', 'riskCost', 'riskImpact', 'order')
+            $answerFields = @('value', 'textValue', 'publicNotes', 'privateNotes', 'isFlagged', 'owner')
+            $qBodies = @(foreach ($q in $qs) {
+                    $b = [ordered]@{}
+                    foreach ($f in $structure) { $v = Get-CrProp $q $f; if ($null -ne $v -and [string]$v -ne '') { $b[$f] = $v } }
+                    if (-not $b.Contains('type')) { $b['type'] = 80 }
+                    if ([int]$b['type'] -eq 80 -and -not $b.Contains('answerOptions')) { $b['answerOptions'] = $CrState['AssessmentOptions'] }
+                    , $b
+                })
+            $aBodies = @(foreach ($q in $qs) {
+                    $b = [ordered]@{ updateKey = [string](Get-CrProp $q 'updateKey') }
+                    foreach ($f in $answerFields) { $v = Get-CrProp $q $f; if ($null -ne $v) { $b[$f] = $v } }
+                    if ($b.Count -gt 1) { , $b }
+                })
+            $existing = @(Get-CrAll "/v2/odata/assessment?`$filter=$([uri]::EscapeDataString("companyId eq $CompanyId"))") | Where-Object {
+                $t = [string](Get-CrProp $_ 'type')
+                ([string](Get-CrProp $_ 'title')).Trim() -ieq $Title.Trim() -and ($t -eq '20' -or $t -eq 'Assessment') -and -not (Get-CrProp $_ 'isDeleted')
+            } | Sort-Object { [int](Get-CrProp $_ 'assessmentId') } | Select-Object -First 1
+            $aid = Get-CrId $existing @('assessmentId')
+            $res = @{ action = ''; assessmentId = $aid; runId = 0; added = 0; updated = 0; removed = 0; scores = $null }
+            if ($Preview) { $res.action = $(if ($aid) { 'would-update' } else { 'would-create' }); return $res }
+            $chunk = 1000
+            $slice = { param($list, [int]$from) @($list[$from..([Math]::Min($from + $chunk, $list.Count) - 1)]) }
+            if ($aid) {
+                $res.action = 'updated'
+                for ($i = 0; $i -lt $qBodies.Count; $i += $chunk) {
+                    # removeMissing only when every question fits in one call, or a later chunk would delete an earlier one's questions.
+                    $r = Invoke-CrApi -Path "/v2/assessment/$aid/questions?companyId=$CompanyId" -Method PUT -Body ([ordered]@{ questions = (& $slice $qBodies $i); removeMissing = [bool]($RemoveMissing -and $qBodies.Count -le $chunk) })
+                    $d = Get-CrProp $r 'data'; if ($null -eq $d) { $d = $r }
+                    $res.added += [int](Get-CrProp $d 'added'); $res.updated += [int](Get-CrProp $d 'updated'); $res.removed += [int](Get-CrProp $d 'removed')
+                }
+            }
+            else {
+                $res.action = 'created'
+                $first = & $slice $qBodies 0
+                $r = Invoke-CrApi -Path '/v2/assessment' -Method POST -Body ([ordered]@{ companyId = $CompanyId; title = $Title; type = 20; category = $Category; description = $Description; recommendations = $Recommendations; visibility = $Visibility; questions = $first })
+                $aid = Get-CrId $r @('data.assessmentId', 'assessmentId')
+                if (-not $aid) { throw "CloudRadial created the assessment '$Title' but its reply had no assessmentId." }
+                $res.assessmentId = $aid; $res.added = $first.Count
+                for ($i = $chunk; $i -lt $qBodies.Count; $i += $chunk) {
+                    $part = & $slice $qBodies $i
+                    $null = Invoke-CrApi -Path "/v2/assessment/$aid/questions?companyId=$CompanyId" -Method PUT -Body ([ordered]@{ questions = $part })
+                    $res.added += $part.Count
+                }
+            }
+            for ($i = 0; $i -lt $aBodies.Count; $i += $chunk) {
+                $r = Invoke-CrApi -Path "/v2/assessment/$aid/answers?companyId=$CompanyId" -Method PATCH -Body ([ordered]@{ answers = (& $slice $aBodies $i) })
+                $d = Get-CrProp $r 'data'; if ($null -eq $d) { $d = $r }
+                $s = Get-CrProp $d 'scores'; if ($null -ne $s) { $res.scores = $s }
+            }
+            if ($RunName) {
+                $run = Invoke-CrApi -Path "/v2/assessment/$aid/run" -Method POST -Body ([ordered]@{ companyId = $CompanyId; name = $RunName })
+                $res.runId = Get-CrId $run @('data.assessmentId', 'assessmentId')
+                $rd = Get-CrProp $run 'data'; if ($null -eq $rd) { $rd = $run }
+                if ($null -ne (Get-CrProp $rd 'totalScore')) { $res.scores = [ordered]@{ totalScore = Get-CrProp $rd 'totalScore'; compliantScore = Get-CrProp $rd 'compliantScore'; partialScore = Get-CrProp $rd 'partialScore'; maxScore = Get-CrProp $rd 'maxScore'; questionCount = Get-CrProp $rd 'questionCount' } }
+            }
+            return $res
+        }
+        # ---------- end _shared/cloudradial.ps1 ----------
+        # <<< _shared/cloudradial.ps1
+        # >>> src/datto.ps1 (generated by src/build.js; edit the source, not this block)
+        # ---------- src/datto.ps1: a read-only Datto RMM API v2 client ----------
+        # The reading half of offline-device-sweep/src/datto.ps1 (same sign-in, paging and 429 handling). Nothing here writes.
+        # Secrets (the same names as the datto-rmm catalog extension): Datto-ApiUrl, Datto-ApiKey, Datto-ApiSecret.
+        # All state lives in $DattoState, changed in place, because the runner runs a step in a child scope.
+
+        $DattoState = @{
+            Base        = ''
+            Token       = ''
+            MaxRetries  = 4
+            MaxPages    = 400
+            DefaultWait = 60     # seconds to wait after a 429 with no Retry-After (Datto's own advice)
+            MaxWait     = 120
+            Secrets     = @('Datto-ApiUrl', 'Datto-ApiKey', 'Datto-ApiSecret')
+        }
+
+        function Get-DattoSecret { param([string]$Name) $v = $null; try { $v = Get-AzKeyVaultSecret -VaultName $env:RUNNER_KV_NAME -Name $Name -AsPlainText -ErrorAction SilentlyContinue } catch { }; return $v }
+        function Get-DattoProp { param($o, [string]$n) if ($null -eq $o) { return $null }; if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($n)) { return $o[$n] }; return $null }; $p = $o.PSObject.Properties[$n]; if ($p) { return $p.Value }; return $null }
+        function Get-DattoPath { param($o, [string]$Path) foreach ($n in $Path -split '\.') { $o = Get-DattoProp $o $n; if ($null -eq $o) { return $null } }; return $o }
+        function Get-DattoHttpStatus { param($Err) $code = 0; try { $code = [int]$Err.Exception.Response.StatusCode } catch { }; return $code }
+        function Get-DattoErrorText { param($Err) $d = $null; try { if ($Err.ErrorDetails -and $Err.ErrorDetails.Message) { $d = $Err.ErrorDetails.Message } } catch { }; if (-not $d) { $d = [string]$Err.Exception.Message }; return $d }
+        # Seconds to wait after a 429: the Retry-After header when Datto sends one, else 60. Never more than MaxWait.
+        function Get-DattoRetryAfter {
+            param($Err)
+            $s = 0
+            try {
+                $ra = $Err.Exception.Response.Headers.RetryAfter
+                if ($null -ne $ra -and $null -ne $ra.Delta) { $s = [int][Math]::Ceiling($ra.Delta.TotalSeconds) }
+                elseif ($null -ne $ra -and $null -ne $ra.Date) { $s = [int][Math]::Ceiling(($ra.Date.UtcDateTime - [datetime]::UtcNow).TotalSeconds) }
+            } catch { }
+            if ($s -le 0) { $s = $DattoState.DefaultWait }
+            return [Math]::Min($s, $DattoState.MaxWait)
+        }
+        # The API URL secret as a base: trimmed, no trailing slash, and without /api or /api/v2 if it was pasted with one.
+        function ConvertTo-DattoBaseUrl {
+            param([string]$Url)
+            $u = ([string]$Url).Trim().TrimEnd('/')
+            $u = $u -replace '(?i)/api(/v2)?$', ''
+            if ($u -notmatch '^https://[^/\s]+') { throw "The Datto-ApiUrl secret must be your platform's https API address, for example https://<platform>-api.centrastage.net." }
+            return $u
+        }
+
+        # Mints the Bearer token. Throws a plain sentence when a secret is missing or Datto refuses the key and secret.
+        function Connect-Datto {
+            $v = @{}; $missing = @()
+            foreach ($n in $DattoState.Secrets) { $v[$n] = Get-DattoSecret $n; if ([string]::IsNullOrWhiteSpace($v[$n])) { $missing += $n } }
+            if ($missing.Count) { throw "Datto RMM isn't set up. Add these secrets to the runner Key Vault: $($missing -join ', ')." }
+            $DattoState.Base = ConvertTo-DattoBaseUrl $v['Datto-ApiUrl']
+            $basic = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes('public-client:public'))
+            $form = "grant_type=password&username=$([uri]::EscapeDataString($v['Datto-ApiKey']))&password=$([uri]::EscapeDataString($v['Datto-ApiSecret']))"
+            $tok = $null
+            for ($i = 1; $i -le $DattoState.MaxRetries; $i++) {
+                $err = $null
+                try { $tok = Invoke-RestMethod -Method POST -Uri "$($DattoState.Base)/auth/oauth/token" -Headers @{ Authorization = "Basic $basic"; Accept = 'application/json' } -Body $form -ContentType 'application/x-www-form-urlencoded' -ErrorAction Stop }
+                catch { $err = $_ }
+                if ($null -eq $err) { break }
+                $code = Get-DattoHttpStatus $err
+                if ($code -eq 429 -and $i -lt $DattoState.MaxRetries) { Start-Sleep -Seconds (Get-DattoRetryAfter $err); continue }
+                if ($code -in @(400, 401, 403)) { throw "Datto RMM refused the sign-in (HTTP $code). Check that Datto-ApiKey and Datto-ApiSecret are the API key and secret key of an enabled Datto RMM API user, and that Datto-ApiUrl is your platform's API address (for example https://<platform>-api.centrastage.net)." }
+                $why = $(if ($code) { "HTTP $code" } else { Get-DattoErrorText $err })
+                throw "Couldn't reach Datto RMM to sign in ($why). Check that Datto-ApiUrl is your platform's API address, for example https://<platform>-api.centrastage.net."
+            }
+            $access = [string](Get-DattoProp $tok 'access_token')
+            if (-not $access) { throw 'Datto RMM sign-in returned no access token. Check the Datto-ApiKey and Datto-ApiSecret secrets.' }
+            $DattoState.Token = $access
+            return $true
+        }
+
+        # One read. $Path is a path under the API URL, or a full link Datto handed back (it must be on the same host, so
+        # the token is never sent anywhere else). Retries 429, 502, 503 and 504, and signs in again once on a 401.
+        function Invoke-Datto {
+            param([string]$Path)
+            if (-not $DattoState.Token) { throw 'Call Connect-Datto before reading Datto RMM.' }
+            $uri = $Path
+            if ($Path -match '^https?://') {
+                $want = ([uri]$DattoState.Base).Authority; $got = ''
+                try { $got = ([uri]$Path).Authority } catch { }
+                if ($Path -notmatch '^https://' -or $got -ine $want) { throw "Datto RMM handed back a next-page link on another host ($got), which isn't followed." }
+            }
+            else { $uri = "$($DattoState.Base)$Path" }
+            $reauth = $false
+            for ($i = 1; $i -le $DattoState.MaxRetries; $i++) {
+                $err = $null; $r = $null
+                try { $r = Invoke-RestMethod -Method GET -Uri $uri -Headers @{ Authorization = "Bearer $($DattoState.Token)"; Accept = 'application/json' } -ErrorAction Stop }
+                catch { $err = $_ }
+                if ($null -eq $err) { return $r }
+                $code = Get-DattoHttpStatus $err
+                $short = ($uri -replace '^https://[^/]+', '') -replace '\?.*$', ''
+                if ($code -eq 429 -and $i -lt $DattoState.MaxRetries) { Start-Sleep -Seconds (Get-DattoRetryAfter $err); continue }
+                if ($code -in @(502, 503, 504) -and $i -lt $DattoState.MaxRetries) { Start-Sleep -Seconds ([Math]::Min(30, [Math]::Pow(2, $i))); continue }
+                if ($code -eq 401 -and -not $reauth) { $reauth = $true; $null = Connect-Datto; $i--; continue }
+                if ($code -eq 429) { throw 'Datto RMM kept answering with HTTP 429 (too many requests). It allows 600 reads a minute across the whole account; run this again at a quieter time.' }
+                if ($code -eq 403) { throw "Datto RMM refused GET $short (HTTP 403). Give the API user access to all sites and devices, or wait 5 minutes if Datto blocked the runner's address after too many requests." }
+                throw "Datto RMM GET $short failed$(if ($code) { " (HTTP $code)" }): $(Get-DattoErrorText $err)"
+            }
+        }
+
+        # Every row of a paged list: follows pageDetails.nextPageUrl until it is null.
+        function Get-DattoList {
+            param([string]$Path, [string]$ItemsName)
+            $out = New-Object System.Collections.ArrayList
+            $next = $Path
+            for ($p = 1; $p -le $DattoState.MaxPages -and $next; $p++) {
+                $r = Invoke-Datto $next
+                foreach ($row in @(Get-DattoProp $r $ItemsName | Where-Object { $null -ne $_ })) { $null = $out.Add($row) }
+                $next = [string](Get-DattoPath $r 'pageDetails.nextPageUrl')
+                if ($p -eq $DattoState.MaxPages -and $next) { throw "Datto RMM returned more than $($DattoState.MaxPages) pages for $($Path -replace '\?.*$', ''), so the list was not finished." }
+            }
+            return @($out)
+        }
+        function Get-DattoSites { return @(Get-DattoList '/api/v2/account/sites?max=250' 'sites') }
+        function Get-DattoSiteDevices { param([string]$SiteUid) return @(Get-DattoList "/api/v2/site/$([uri]::EscapeDataString($SiteUid))/devices?max=250" 'devices') }
+        # ---------- end src/datto.ps1 ----------
+        # <<< src/datto.ps1
+        # >>> src/common.ps1 (generated by src/build.js; edit the source, not this block)
+        # ---------- src/common.ps1: helpers shared by the Patch Compliance steps ----------
+        function Get-PcProp { param($o, [string]$n, $Default = $null) if ($null -eq $o) { return $Default }; if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($n) -and $null -ne $o[$n]) { return $o[$n] }; return $Default }; $p = $o.PSObject.Properties[$n]; if ($p -and $null -ne $p.Value) { return $p.Value }; return $Default }
+        # A list property as an array with no nulls. Wrap the call in @(...).
+        function Get-PcList { param($o, [string]$n) return @(@(Get-PcProp $o $n) | Where-Object { $null -ne $_ }) }
+        function Get-PcPlural { param([int]$n, [string]$One, [string]$Many) if ($n -eq 1) { return "1 $One" }; return "$n $Many" }
+        function ConvertTo-PcBool {
+            param($Value, [string]$Name)
+            if ($Value -is [bool]) { return $Value }
+            $s = ([string]$Value).Trim()
+            if ($s -match '^(?i)(true|yes|y|1)$') { return $true }
+            if ($s -match '^(?i)(false|no|n|0)$') { return $false }
+            throw "$Name must be true or false, not '$Value'."
+        }
+        # The previous step's output (or the run input), parsed when it arrives as text.
+        function Read-PcInput {
+            $v = Get-NodeInput
+            if ($v -is [string]) { if ([string]::IsNullOrWhiteSpace($v)) { return $null }; try { $v = $v | ConvertFrom-Json } catch { throw "The run input isn't valid JSON. Leave it empty to use the settings." } }
+            $t = Get-PcProp $v 'trigger'
+            if ($t -is [string]) { if ([string]::IsNullOrWhiteSpace($t)) { return $null }; try { $t = $t | ConvertFrom-Json } catch { throw "The run input isn't valid JSON. Leave it empty to use the settings." } }
+            if ($null -ne $t) { return $t }
+            return $v
+        }
+        # Reports the problem in the step's output, then fails the step.
+        function Stop-PcRun { param([string]$Msg) Set-NodeOutput ([ordered]@{ status = 'error'; message = $Msg }); throw $Msg }
+        # ---------- end src/common.ps1 ----------
+        # <<< src/common.ps1
+        $ErrorActionPreference = 'Stop'
+
+        # Lowercase, "&" as "and", no punctuation, and no company endings (Ltd, Inc, LLC, Group).
+        function ConvertTo-PcName {
+            param([string]$Name)
+            $s = $Name.ToLowerInvariant().Replace('&', ' and ') -replace "['\u2019.]", '' -replace '[^\p{L}\p{Nd}]+', ' '
+            return (@($s -split ' ' | Where-Object { $_ -and $_ -notin @('ltd', 'inc', 'llc', 'group') }) -join ' ')
+        }
+
+        $companyMap = @{}; $onlySite = ''
+        try {
+            $in = Read-PcInput
+            $preview = ConvertTo-PcBool (Get-PcProp $in 'preview' $PreviewOnly) 'preview'
+            # siteUid (a Datto site uid or name) limits the run to the client that site belongs to.
+            $onlySite = ([string](Get-PcProp $in 'siteUid' '')).Trim()
+            $mapIn = Get-PcProp $in 'siteCompanyMap' $SiteCompanyMap
+            if ($mapIn -is [string]) { if ([string]::IsNullOrWhiteSpace($mapIn)) { $mapIn = '{}' }; try { $mapIn = $mapIn | ConvertFrom-Json } catch { throw 'SiteCompanyMap must be a JSON object, for example {"Contoso HQ": 42}.' } }
+            if ($null -eq $mapIn -or $mapIn -is [array] -or $mapIn -is [ValueType] -or $mapIn -is [string]) { throw 'SiteCompanyMap must be a JSON object, for example {"Contoso HQ": 42}.' }
+            $pairs = if ($mapIn -is [System.Collections.IDictionary]) { @($mapIn.GetEnumerator() | ForEach-Object { @{ k = $_.Key; v = $_.Value } }) } else { @($mapIn.PSObject.Properties | ForEach-Object { @{ k = $_.Name; v = $_.Value } }) }
+            foreach ($kv in $pairs) {
+                if ([string]$kv.v -notmatch '^[1-9]\d{0,8}$') { throw "SiteCompanyMap needs a CloudRadial company id for the site '$($kv.k)', not '$($kv.v)'." }
+                $companyMap[([string]$kv.k).Trim().ToLowerInvariant()] = [int][string]$kv.v
+            }
+            if ([string]::IsNullOrWhiteSpace($PlannerCategory)) { throw 'PlannerCategory is empty. CloudRadial needs a category on every card.' }
+            if ([string]$PlannerCategoryId -notmatch '^[1-9]\d{0,8}$') { throw 'PlannerCategoryId must be a whole number.' }
+            # CloudRadial accepts a name and number that disagree, and the card then shows two different categories.
+            $std = @{ 'Decision Making' = 1; Collaboration = 2; Productivity = 3; Compliance = 4; Continuity = 5; Security = 6; Efficiency = 7 }
+            $catName = $PlannerCategory.Trim()
+            if ($std.ContainsKey($catName) -and $std[$catName] -ne [int]$PlannerCategoryId) { throw "PlannerCategoryId $PlannerCategoryId doesn't match PlannerCategory '$catName', which is $($std[$catName])." }
+            $null = Connect-Cr
+            $null = Connect-Datto
+            $sites = @(Get-DattoSites)
+            $companies = @(Get-CrAll "/v2/odata/company?`$select=companyId,name,psaKey,psaIdentifier")
+        }
+        catch { Stop-PcRun ([string]$_.Exception.Message) }
+
+        $byId = @{}; $byPsa = @{}; $byName = @{}
+        foreach ($c in $companies) {
+            $cid = [int](Get-PcProp $c 'companyId' 0); if ($cid -le 0) { continue }
+            $byId[$cid] = [string](Get-PcProp $c 'name')
+            foreach ($k in @(@([string](Get-PcProp $c 'psaKey'), ([string](Get-PcProp $c 'psaIdentifier')).Trim()) | Where-Object { $_ -match '^[1-9]\d*$' } | Select-Object -Unique)) { if (-not $byPsa.ContainsKey($k)) { $byPsa[$k] = @() }; $byPsa[$k] += $cid }
+            $nk = ConvertTo-PcName $byId[$cid]
+            if ($nk) { if (-not $byName.ContainsKey($nk)) { $byName[$nk] = @() }; $byName[$nk] += $cid }
+        }
+
+        $clients = [ordered]@{}; $unmatched = @(); $builtIn = 0; $targetId = 0; $targetSeen = $false
+        # Datto's own sites never belong to one client, unless SiteCompanyMap says so.
+        $placeholders = @('managed', 'ondemand', 'deleted devices')
+        foreach ($s in $sites) {
+            $uid = [string](Get-DattoProp $s 'uid'); $name = ([string](Get-DattoProp $s 'name')).Trim()
+            if (-not $uid) { continue }
+            $isTarget = ($onlySite -and ($uid -ieq $onlySite -or $name -ieq $onlySite)); if ($isTarget) { $targetSeen = $true }
+            $mapKey = @(@($uid.ToLowerInvariant(), $name.ToLowerInvariant()) | Where-Object { $companyMap.ContainsKey($_) }) | Select-Object -First 1
+            $cid = 0; $how = ''; $why = ''
+            if ($mapKey) {
+                if ($byId.ContainsKey($companyMap[$mapKey])) { $cid = $companyMap[$mapKey]; $how = 'siteMap' }
+                else { $why = "SiteCompanyMap points to company $($companyMap[$mapKey]), which isn't in CloudRadial" }
+            }
+            elseif ($placeholders -contains $name.ToLowerInvariant()) { $builtIn++; continue }
+            else {
+                $psa = ([string](Get-DattoProp $s 'autotaskCompanyId')).Trim()
+                $psaHits = @(if ($psa -match '^[1-9]\d*$' -and $byPsa.ContainsKey($psa)) { $byPsa[$psa] })
+                $nk = ConvertTo-PcName $name
+                $nameHits = @(if ($nk -and $byName.ContainsKey($nk)) { $byName[$nk] })
+                if ($psaHits.Count -gt 1) { $why = 'more than one CloudRadial company has its Autotask company id' }
+                elseif ($psaHits.Count -eq 1 -and $nameHits.Count -and $nameHits -notcontains $psaHits[0]) { $why = 'its Autotask company id and its name point to different clients' }
+                elseif ($psaHits.Count -eq 1) { $cid = $psaHits[0]; $how = 'psaId' }
+                elseif ($nameHits.Count -gt 1) { $why = 'more than one CloudRadial company has this name' }
+                elseif ($nameHits.Count -eq 1) { $cid = $nameHits[0]; $how = 'name' }
+                else { $why = 'no CloudRadial company has its Autotask company id or its name' }
+            }
+            if (-not $cid) { if (-not $onlySite -or $isTarget) { $unmatched += [ordered]@{ site = $name; reason = $why } }; continue }
+            if ($isTarget) { $targetId = $cid }
+            $key = [string]$cid
+            if (-not $clients.Contains($key)) { $clients[$key] = [ordered]@{ companyId = $cid; client = $byId[$cid]; sites = @() } }
+            $clients[$key].sites += [ordered]@{ uid = $uid; name = $name; matchedBy = $how }
+        }
+        if ($onlySite) {
+            if (-not $targetSeen) { Stop-PcRun "Datto RMM has no site with the uid or name '$onlySite'." }
+            # The card covers the whole client, so its other sites are read too.
+            $clients = @($clients.Values | Where-Object { $_.companyId -eq $targetId })
+        }
+        else { $clients = @($clients.Values) }
+
+        Set-NodeOutput ([ordered]@{
+                status = 'success'
+                message = "Matched $(Get-PcPlural (@($clients | ForEach-Object { $_.sites }).Count) 'Datto site' 'Datto sites') to $(Get-PcPlural $clients.Count 'client' 'clients'). $(Get-PcPlural $unmatched.Count 'site has' 'sites have') no match."
+                settings = [ordered]@{ preview = $preview; category = $PlannerCategory.Trim(); categoryId = [int]$PlannerCategoryId }
+                clients = $clients
+                unmatchedSites = @($unmatched)
+                builtInSitesSkipped = $builtIn
+            })
+      timeoutSeconds: 1800
+      retryCount: 0
+      parameters: []
+      aiExtensions: []
+      testInput: '{"preview":true}'
+  - id: node-read
+    name: Read patch status
+    type: powershell-script
+    position:
+      x: 520
+      y: 80
+    properties:
+      script: |-
+        # >>> src/datto.ps1 (generated by src/build.js; edit the source, not this block)
+        # ---------- src/datto.ps1: a read-only Datto RMM API v2 client ----------
+        # The reading half of offline-device-sweep/src/datto.ps1 (same sign-in, paging and 429 handling). Nothing here writes.
+        # Secrets (the same names as the datto-rmm catalog extension): Datto-ApiUrl, Datto-ApiKey, Datto-ApiSecret.
+        # All state lives in $DattoState, changed in place, because the runner runs a step in a child scope.
+
+        $DattoState = @{
+            Base        = ''
+            Token       = ''
+            MaxRetries  = 4
+            MaxPages    = 400
+            DefaultWait = 60     # seconds to wait after a 429 with no Retry-After (Datto's own advice)
+            MaxWait     = 120
+            Secrets     = @('Datto-ApiUrl', 'Datto-ApiKey', 'Datto-ApiSecret')
+        }
+
+        function Get-DattoSecret { param([string]$Name) $v = $null; try { $v = Get-AzKeyVaultSecret -VaultName $env:RUNNER_KV_NAME -Name $Name -AsPlainText -ErrorAction SilentlyContinue } catch { }; return $v }
+        function Get-DattoProp { param($o, [string]$n) if ($null -eq $o) { return $null }; if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($n)) { return $o[$n] }; return $null }; $p = $o.PSObject.Properties[$n]; if ($p) { return $p.Value }; return $null }
+        function Get-DattoPath { param($o, [string]$Path) foreach ($n in $Path -split '\.') { $o = Get-DattoProp $o $n; if ($null -eq $o) { return $null } }; return $o }
+        function Get-DattoHttpStatus { param($Err) $code = 0; try { $code = [int]$Err.Exception.Response.StatusCode } catch { }; return $code }
+        function Get-DattoErrorText { param($Err) $d = $null; try { if ($Err.ErrorDetails -and $Err.ErrorDetails.Message) { $d = $Err.ErrorDetails.Message } } catch { }; if (-not $d) { $d = [string]$Err.Exception.Message }; return $d }
+        # Seconds to wait after a 429: the Retry-After header when Datto sends one, else 60. Never more than MaxWait.
+        function Get-DattoRetryAfter {
+            param($Err)
+            $s = 0
+            try {
+                $ra = $Err.Exception.Response.Headers.RetryAfter
+                if ($null -ne $ra -and $null -ne $ra.Delta) { $s = [int][Math]::Ceiling($ra.Delta.TotalSeconds) }
+                elseif ($null -ne $ra -and $null -ne $ra.Date) { $s = [int][Math]::Ceiling(($ra.Date.UtcDateTime - [datetime]::UtcNow).TotalSeconds) }
+            } catch { }
+            if ($s -le 0) { $s = $DattoState.DefaultWait }
+            return [Math]::Min($s, $DattoState.MaxWait)
+        }
+        # The API URL secret as a base: trimmed, no trailing slash, and without /api or /api/v2 if it was pasted with one.
+        function ConvertTo-DattoBaseUrl {
+            param([string]$Url)
+            $u = ([string]$Url).Trim().TrimEnd('/')
+            $u = $u -replace '(?i)/api(/v2)?$', ''
+            if ($u -notmatch '^https://[^/\s]+') { throw "The Datto-ApiUrl secret must be your platform's https API address, for example https://<platform>-api.centrastage.net." }
+            return $u
+        }
+
+        # Mints the Bearer token. Throws a plain sentence when a secret is missing or Datto refuses the key and secret.
+        function Connect-Datto {
+            $v = @{}; $missing = @()
+            foreach ($n in $DattoState.Secrets) { $v[$n] = Get-DattoSecret $n; if ([string]::IsNullOrWhiteSpace($v[$n])) { $missing += $n } }
+            if ($missing.Count) { throw "Datto RMM isn't set up. Add these secrets to the runner Key Vault: $($missing -join ', ')." }
+            $DattoState.Base = ConvertTo-DattoBaseUrl $v['Datto-ApiUrl']
+            $basic = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes('public-client:public'))
+            $form = "grant_type=password&username=$([uri]::EscapeDataString($v['Datto-ApiKey']))&password=$([uri]::EscapeDataString($v['Datto-ApiSecret']))"
+            $tok = $null
+            for ($i = 1; $i -le $DattoState.MaxRetries; $i++) {
+                $err = $null
+                try { $tok = Invoke-RestMethod -Method POST -Uri "$($DattoState.Base)/auth/oauth/token" -Headers @{ Authorization = "Basic $basic"; Accept = 'application/json' } -Body $form -ContentType 'application/x-www-form-urlencoded' -ErrorAction Stop }
+                catch { $err = $_ }
+                if ($null -eq $err) { break }
+                $code = Get-DattoHttpStatus $err
+                if ($code -eq 429 -and $i -lt $DattoState.MaxRetries) { Start-Sleep -Seconds (Get-DattoRetryAfter $err); continue }
+                if ($code -in @(400, 401, 403)) { throw "Datto RMM refused the sign-in (HTTP $code). Check that Datto-ApiKey and Datto-ApiSecret are the API key and secret key of an enabled Datto RMM API user, and that Datto-ApiUrl is your platform's API address (for example https://<platform>-api.centrastage.net)." }
+                $why = $(if ($code) { "HTTP $code" } else { Get-DattoErrorText $err })
+                throw "Couldn't reach Datto RMM to sign in ($why). Check that Datto-ApiUrl is your platform's API address, for example https://<platform>-api.centrastage.net."
+            }
+            $access = [string](Get-DattoProp $tok 'access_token')
+            if (-not $access) { throw 'Datto RMM sign-in returned no access token. Check the Datto-ApiKey and Datto-ApiSecret secrets.' }
+            $DattoState.Token = $access
+            return $true
+        }
+
+        # One read. $Path is a path under the API URL, or a full link Datto handed back (it must be on the same host, so
+        # the token is never sent anywhere else). Retries 429, 502, 503 and 504, and signs in again once on a 401.
+        function Invoke-Datto {
+            param([string]$Path)
+            if (-not $DattoState.Token) { throw 'Call Connect-Datto before reading Datto RMM.' }
+            $uri = $Path
+            if ($Path -match '^https?://') {
+                $want = ([uri]$DattoState.Base).Authority; $got = ''
+                try { $got = ([uri]$Path).Authority } catch { }
+                if ($Path -notmatch '^https://' -or $got -ine $want) { throw "Datto RMM handed back a next-page link on another host ($got), which isn't followed." }
+            }
+            else { $uri = "$($DattoState.Base)$Path" }
+            $reauth = $false
+            for ($i = 1; $i -le $DattoState.MaxRetries; $i++) {
+                $err = $null; $r = $null
+                try { $r = Invoke-RestMethod -Method GET -Uri $uri -Headers @{ Authorization = "Bearer $($DattoState.Token)"; Accept = 'application/json' } -ErrorAction Stop }
+                catch { $err = $_ }
+                if ($null -eq $err) { return $r }
+                $code = Get-DattoHttpStatus $err
+                $short = ($uri -replace '^https://[^/]+', '') -replace '\?.*$', ''
+                if ($code -eq 429 -and $i -lt $DattoState.MaxRetries) { Start-Sleep -Seconds (Get-DattoRetryAfter $err); continue }
+                if ($code -in @(502, 503, 504) -and $i -lt $DattoState.MaxRetries) { Start-Sleep -Seconds ([Math]::Min(30, [Math]::Pow(2, $i))); continue }
+                if ($code -eq 401 -and -not $reauth) { $reauth = $true; $null = Connect-Datto; $i--; continue }
+                if ($code -eq 429) { throw 'Datto RMM kept answering with HTTP 429 (too many requests). It allows 600 reads a minute across the whole account; run this again at a quieter time.' }
+                if ($code -eq 403) { throw "Datto RMM refused GET $short (HTTP 403). Give the API user access to all sites and devices, or wait 5 minutes if Datto blocked the runner's address after too many requests." }
+                throw "Datto RMM GET $short failed$(if ($code) { " (HTTP $code)" }): $(Get-DattoErrorText $err)"
+            }
+        }
+
+        # Every row of a paged list: follows pageDetails.nextPageUrl until it is null.
+        function Get-DattoList {
+            param([string]$Path, [string]$ItemsName)
+            $out = New-Object System.Collections.ArrayList
+            $next = $Path
+            for ($p = 1; $p -le $DattoState.MaxPages -and $next; $p++) {
+                $r = Invoke-Datto $next
+                foreach ($row in @(Get-DattoProp $r $ItemsName | Where-Object { $null -ne $_ })) { $null = $out.Add($row) }
+                $next = [string](Get-DattoPath $r 'pageDetails.nextPageUrl')
+                if ($p -eq $DattoState.MaxPages -and $next) { throw "Datto RMM returned more than $($DattoState.MaxPages) pages for $($Path -replace '\?.*$', ''), so the list was not finished." }
+            }
+            return @($out)
+        }
+        function Get-DattoSites { return @(Get-DattoList '/api/v2/account/sites?max=250' 'sites') }
+        function Get-DattoSiteDevices { param([string]$SiteUid) return @(Get-DattoList "/api/v2/site/$([uri]::EscapeDataString($SiteUid))/devices?max=250" 'devices') }
+        # ---------- end src/datto.ps1 ----------
+        # <<< src/datto.ps1
+        # >>> src/common.ps1 (generated by src/build.js; edit the source, not this block)
+        # ---------- src/common.ps1: helpers shared by the Patch Compliance steps ----------
+        function Get-PcProp { param($o, [string]$n, $Default = $null) if ($null -eq $o) { return $Default }; if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($n) -and $null -ne $o[$n]) { return $o[$n] }; return $Default }; $p = $o.PSObject.Properties[$n]; if ($p -and $null -ne $p.Value) { return $p.Value }; return $Default }
+        # A list property as an array with no nulls. Wrap the call in @(...).
+        function Get-PcList { param($o, [string]$n) return @(@(Get-PcProp $o $n) | Where-Object { $null -ne $_ }) }
+        function Get-PcPlural { param([int]$n, [string]$One, [string]$Many) if ($n -eq 1) { return "1 $One" }; return "$n $Many" }
+        function ConvertTo-PcBool {
+            param($Value, [string]$Name)
+            if ($Value -is [bool]) { return $Value }
+            $s = ([string]$Value).Trim()
+            if ($s -match '^(?i)(true|yes|y|1)$') { return $true }
+            if ($s -match '^(?i)(false|no|n|0)$') { return $false }
+            throw "$Name must be true or false, not '$Value'."
+        }
+        # The previous step's output (or the run input), parsed when it arrives as text.
+        function Read-PcInput {
+            $v = Get-NodeInput
+            if ($v -is [string]) { if ([string]::IsNullOrWhiteSpace($v)) { return $null }; try { $v = $v | ConvertFrom-Json } catch { throw "The run input isn't valid JSON. Leave it empty to use the settings." } }
+            $t = Get-PcProp $v 'trigger'
+            if ($t -is [string]) { if ([string]::IsNullOrWhiteSpace($t)) { return $null }; try { $t = $t | ConvertFrom-Json } catch { throw "The run input isn't valid JSON. Leave it empty to use the settings." } }
+            if ($null -ne $t) { return $t }
+            return $v
+        }
+        # Reports the problem in the step's output, then fails the step.
+        function Stop-PcRun { param([string]$Msg) Set-NodeOutput ([ordered]@{ status = 'error'; message = $Msg }); throw $Msg }
+        # ---------- end src/common.ps1 ----------
+        # <<< src/common.ps1
+        # === Step 2: Read patch status ===
+        # Reads each matched client's devices from Datto RMM and puts every device in exactly one group. Only reads.
+        $ErrorActionPreference = 'Stop'
+
+        $in = Read-PcInput
+        if ([string](Get-PcProp $in 'status') -ne 'success' -or $null -eq (Get-PcProp $in 'settings')) { Stop-PcRun 'This step needs the output of the Match sites to clients step. Run the workflow from the start.' }
+        $clientsIn = @(Get-PcList $in 'clients')
+        $groups = @('compliant', 'pending', 'failing', 'noPolicy', 'noData', 'notPatchable')
+        $maxNames = 25   # how many device names a card lists in each group; the counts always cover every device
+
+        # Datto's patchStatus values, by group. A value that isn't listed counts as no data and is reported.
+        $statusGroup = @{ FullyPatched = 'compliant'; ApprovedPending = 'pending'; RebootRequired = 'pending'; InstallError = 'failing'; NoPolicy = 'noPolicy'; NoData = 'noData' }
+        $unknown = @{}
+        function Get-PcGroup {
+            param($Device)
+            $cls = [string](Get-DattoProp $Device 'deviceClass'); $cat = [string](Get-DattoPath $Device 'deviceType.category')
+            if (($cls -and $cls -ine 'device') -or $cat -match '(?i)network|printer|esxi') { return 'notPatchable' }
+            $ps = ([string](Get-DattoPath $Device 'patchManagement.patchStatus')).Trim()
+            if (-not $ps) { return 'noData' }
+            if ($statusGroup.ContainsKey($ps)) { return $statusGroup[$ps] }
+            $unknown[$ps] = 1 + $(if ($unknown.ContainsKey($ps)) { $unknown[$ps] } else { 0 })
+            return 'noData'
+        }
+        # Whole percent, rounded down, so 100 always means every device. $null when there is nothing to score.
+        function Get-PcScore { param($Counts) $n = $Counts.compliant + $Counts.pending + $Counts.failing + $Counts.noPolicy; if (-not $n) { return $null }; return [int][Math]::Floor(100 * $Counts.compliant / $n) }
+
+        if ($clientsIn.Count) { try { $null = Connect-Datto } catch { Stop-PcRun ([string]$_.Exception.Message) } }
+        $total = [ordered]@{}; foreach ($g in $groups) { $total[$g] = 0 }
+        $results = @(); $failed = @(); $warnings = @(); $seen = @{}
+        foreach ($c in $clientsIn) {
+            $counts = [ordered]@{}; $names = [ordered]@{}; foreach ($g in $groups) { $counts[$g] = 0; $names[$g] = @() }
+            $err = ''
+            foreach ($s in @(Get-PcList $c 'sites')) {
+                try { $devices = @(Get-DattoSiteDevices ([string](Get-PcProp $s 'uid'))) } catch { $err = "Couldn't read the Datto site $(Get-PcProp $s 'name'): $($_.Exception.Message)"; break }
+                foreach ($d in $devices) {
+                    $uid = [string](Get-DattoProp $d 'uid')
+                    if ((Get-DattoProp $d 'deleted') -eq $true) { continue }
+                    if ($uid) { if ($seen.ContainsKey($uid)) { continue }; $seen[$uid] = $true }
+                    $g = Get-PcGroup $d
+                    $counts[$g]++
+                    $h = ([string](Get-DattoProp $d 'hostname')).Trim(); $names[$g] += $(if ($h) { $h } else { 'unnamed device' })
+                }
+            }
+            # A score from part of a client's devices would be wrong, so that client's card is left as it is.
+            if ($err) { $failed += [ordered]@{ client = [string](Get-PcProp $c 'client'); companyId = [int](Get-PcProp $c 'companyId'); reason = $err }; continue }
+            foreach ($g in $groups) { $total[$g] += $counts[$g] }
+            $lists = [ordered]@{}
+            foreach ($g in @('pending', 'failing', 'noPolicy', 'noData')) { $lists[$g] = @($names[$g] | Sort-Object | Select-Object -First $maxNames) }
+            $results += [ordered]@{
+                companyId = [int](Get-PcProp $c 'companyId'); client = [string](Get-PcProp $c 'client')
+                sites = @(Get-PcList $c 'sites' | ForEach-Object { [string](Get-PcProp $_ 'name') }); matchedBy = @(Get-PcList $c 'sites' | ForEach-Object { [string](Get-PcProp $_ 'matchedBy') } | Select-Object -Unique)
+                score = (Get-PcScore $counts); needsAttention = $counts.pending + $counts.failing + $counts.noPolicy
+                counts = $counts; devices = $lists
+            }
+        }
+        if ($clientsIn.Count -and -not $results.Count) { Stop-PcRun "Couldn't read any client's devices. $($failed[0].reason)" }
+        foreach ($k in $unknown.Keys) { $warnings += "Datto RMM sent the patch status '$k' for $(Get-PcPlural $unknown[$k] 'device' 'devices'), which this workflow doesn't know. They are listed as sending no patch information." }
+
+        $assessed = 0; foreach ($g in $groups) { $assessed += $total[$g] }
+        Set-NodeOutput ([ordered]@{
+                status = 'success'
+                message = "Read $(Get-PcPlural $assessed 'device' 'devices') for $(Get-PcPlural $results.Count 'client' 'clients')."
+                settings = Get-PcProp $in 'settings'
+                clients = @($results)
+                failedClients = @($failed)
+                unmatchedSites = @(Get-PcList $in 'unmatchedSites')
+                fleet = [ordered]@{ devicesAssessed = $assessed; score = (Get-PcScore $total); needsAttention = $total.pending + $total.failing + $total.noPolicy; counts = $total }
+                warnings = @($warnings)
+            })
+      timeoutSeconds: 1800
+      retryCount: 0
+      parameters: []
+      aiExtensions: []
+  - id: node-cards
+    name: Write Planner cards
+    type: powershell-script
+    position:
+      x: 730
+      y: 80
+    properties:
+      script: |-
+        # >>> _shared/cloudradial.ps1 (generated by _shared/inject.js; edit the source, not this block)
+        # ---------- _shared/cloudradial.ps1: CloudRadial API for AutomationAI steps ----------
+        # Edit this file, then run: node _shared/inject.js <automation-folder>
+        # Lifted from endpoint-lifecycle-manager/src/elm.ps1 and the ScalePad sync's archive helpers.
+        # Secrets (runner Key Vault): CloudRadial-BaseUrl, CloudRadial-PublicKey, CloudRadial-PrivateKey.
+        # Reports for a client go to Report Archives (Compliance > Reports, admins only), never to the
+        # knowledge base, and never carry another client's data.
+        # All state lives in the $CrState hashtable and is changed in place, because the runner
+        # runs a step in a child scope where $script: variables don't behave.
+
+        $CrState = @{
+            Base        = $null
+            Headers     = $null
+            MaxAttempts = 6
+            # A new Planner card needs a category: POST /v2/product answers 400 "The Category field is required" without one.
+            # These are Endpoint LifeCycle Manager's defaults; a build's own category and productCategoryId always win.
+            CardCategory          = 'Efficiency'
+            CardProductCategoryId = 7
+        }
+
+        # ---- small helpers (all Cr-prefixed so they don't clash with other shared files) ----
+        # A step that sets $global:NcoCrSecretSuffix (New Client Onboarding Form's cloudradial_company) reads <Name>-<suffix>
+        # instead, so one runner can hold several partners' CloudRadial keys. Unset or empty: the shared keys. Read through
+        # Get-Variable, because reading an unset variable throws in strict mode.
+        function Get-CrSecret { param([string]$Name) $v = $null; $sfx = ''; $gv = Get-Variable -Name NcoCrSecretSuffix -Scope Global -ErrorAction SilentlyContinue; if ($gv) { $sfx = [string]$gv.Value }; if ($sfx) { try { $v = Get-AzKeyVaultSecret -VaultName $env:RUNNER_KV_NAME -Name "$Name-$sfx" -AsPlainText -ErrorAction SilentlyContinue } catch { }; if (-not $v) { throw "The runner Key Vault has no $Name-$sfx secret for cloudradial_company. Add it, or leave cloudradial_company empty to use the shared CloudRadial keys." }; return $v }; try { $v = Get-AzKeyVaultSecret -VaultName $env:RUNNER_KV_NAME -Name $Name -AsPlainText -ErrorAction SilentlyContinue } catch { }; return $v }
+        function Get-CrProp { param($o, [string]$n) if ($null -eq $o) { return $null }; if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($n)) { return $o[$n] }; return $null }; $p = $o.PSObject.Properties[$n]; if ($p) { return $p.Value }; return $null }
+        function Get-CrHttpStatus { param($Err) $c = 0; try { $c = [int]$Err.Exception.Response.StatusCode } catch { }; return $c }
+        function Get-CrRetryAfter { param($Err, [int]$Attempt) $s = 0; try { $ra = $Err.Exception.Response.Headers.RetryAfter; if ($null -ne $ra -and $null -ne $ra.Delta) { $s = [int][Math]::Ceiling($ra.Delta.TotalSeconds) } elseif ($null -ne $ra -and $null -ne $ra.Date) { $s = [int][Math]::Ceiling(($ra.Date.UtcDateTime - [datetime]::UtcNow).TotalSeconds) } } catch { }; if ($s -le 0) { $s = [int][Math]::Min(30, [Math]::Pow(2, $Attempt)) }; return [Math]::Min($s, 120) }
+        function Get-CrId { param($o, [string[]]$Names) foreach ($n in $Names) { $v = $o; foreach ($part in $n -split '\.') { $v = Get-CrProp $v $part }; if ($null -ne $v -and [string]$v -match '^\d+$' -and [long]$v -gt 0) { return [int]$v } }; return 0 }
+
+        # Reads the API keys from the runner Key Vault (or takes them as parameters). Returns @{ Base }.
+        function Connect-Cr {
+            param([string]$BaseUrl, [string]$PublicKey, [string]$PrivateKey)
+            if ([string]::IsNullOrWhiteSpace($BaseUrl)) { $BaseUrl = Get-CrSecret 'CloudRadial-BaseUrl' }
+            if ([string]::IsNullOrWhiteSpace($PublicKey)) { $PublicKey = Get-CrSecret 'CloudRadial-PublicKey' }
+            if ([string]::IsNullOrWhiteSpace($PrivateKey)) { $PrivateKey = Get-CrSecret 'CloudRadial-PrivateKey' }
+            $missing = @()
+            if ([string]::IsNullOrWhiteSpace($BaseUrl)) { $missing += 'CloudRadial-BaseUrl' }
+            if ([string]::IsNullOrWhiteSpace($PublicKey)) { $missing += 'CloudRadial-PublicKey' }
+            if ([string]::IsNullOrWhiteSpace($PrivateKey)) { $missing += 'CloudRadial-PrivateKey' }
+            if ($missing.Count) { throw "Add these secrets to the runner Key Vault: $($missing -join ', ')" }
+            $CrState.Base = $BaseUrl.Trim().TrimEnd('/')
+            $CrState.Headers = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("$($PublicKey.Trim()):$($PrivateKey.Trim())")); Accept = 'application/json' }
+            return @{ Base = $CrState.Base }
+        }
+
+        # One CloudRadial call. Path is relative to the base URL (or a full URL).
+        # Retries 429, GET 5xx and dropped connections, honoring Retry-After; other errors throw a plain message.
+        function Invoke-CrApi {
+            param([string]$Path, [string]$Method = 'GET', $Body = $null, [string]$ContentType = 'application/json')
+            if ($null -eq $CrState.Headers) { throw 'Call Connect-Cr before any other CloudRadial function.' }
+            $url = if ($Path -match '^https?://') { $Path } else { "$($CrState.Base)$Path" }
+            for ($i = 1; $i -le $CrState.MaxAttempts; $i++) {
+                try {
+                    $a = @{ Uri = $url; Method = $Method; Headers = $CrState.Headers; ContentType = $ContentType; ErrorAction = 'Stop' }
+                    if ($null -ne $Body) { $a.Body = $(if ($Body -is [string]) { $Body } else { ConvertTo-Json -InputObject $Body -Depth 12 }) }
+                    return Invoke-RestMethod @a
+                }
+                catch {
+                    $code = Get-CrHttpStatus $_
+                    $msg = [string]$_.Exception.Message
+                    $transient = (-not $code -and $msg -match 'SSL connection|could not be established|No such host|actively refused|forcibly closed|error occurred while sending|timed out|TaskCanceled')
+                    if (($code -eq 429 -or ($Method -eq 'GET' -and $code -ge 500) -or $transient) -and $i -lt $CrState.MaxAttempts) { Start-Sleep -Seconds (Get-CrRetryAfter $_ $i); continue }
+                    $detail = $msg; try { if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $detail = $_.ErrorDetails.Message } } catch { }
+                    throw "CloudRadial $Method $Path failed$(if ($code) { " (HTTP $code)" }): $detail"
+                }
+            }
+        }
+
+        # Every row of a /v2/odata list. Those lists stop at 200 rows with no nextLink, so this pages with $top/$skip.
+        # Wrap the result in @(...).
+        function Get-CrAll {
+            param([string]$Path, [int]$PageSize = 200, [int]$MaxPages = 500)
+            $rows = New-Object System.Collections.ArrayList; $skip = 0
+            for ($n = 0; $n -lt $MaxPages; $n++) {
+                $sep = if ($Path -match '\?') { '&' } else { '?' }
+                $resp = Invoke-CrApi -Path "$Path$sep`$top=$PageSize&`$skip=$skip"
+                $batch = @(); $v = Get-CrProp $resp 'value'
+                if ($null -ne $v) { $batch = @($v) } elseif ($resp -is [array]) { $batch = @($resp) }
+                $batch = @($batch | Where-Object { $null -ne $_ })
+                foreach ($r in $batch) { $null = $rows.Add($r) }
+                if ($batch.Count -lt $PageSize) { break }
+                $skip += $PageSize
+            }
+            return @($rows)
+        }
+
+        # Every row of a legacy /api/beta list. Those page with Skip/Take and return 10 rows by default.
+        function Get-CrBetaAll {
+            param([string]$Path, [int]$Take = 100, [int]$MaxPages = 50)
+            $all = New-Object System.Collections.ArrayList
+            $sep = if ($Path.Contains('?')) { '&' } else { '?' }
+            for ($p = 0; $p -lt $MaxPages; $p++) {
+                $raw = Invoke-CrApi -Path "$Path$($sep)Skip=$($p * $Take)&Take=$Take"
+                $rows = @($raw)
+                foreach ($k in @('value', 'data', 'items', 'archives')) { if ($rows.Count -eq 1 -and $null -ne (Get-CrProp $rows[0] $k)) { $rows = @(Get-CrProp $rows[0] $k) } }
+                $rows = @($rows | Where-Object { $null -ne $_ })
+                foreach ($r in $rows) { $null = $all.Add($r) }
+                if ($rows.Count -lt $Take) { break }
+            }
+            return @($all)
+        }
+
+        # Creates or updates one Planner card (a CloudRadial "product") for a company, so a run never duplicates a card.
+        # It finds the company's card whose subject matches -Subject, or whose body holds -Key, and updates it; otherwise it creates one.
+        #   -Fields    the card's other fields: body, summary, notes, category, productCategoryId, priority (1 high, 0 medium, -1 low),
+        #              status (0 open, 20 scheduled, 40 completed), productType, scheduledQuarter, quarterOffset, and so on
+        #   -Key       a stable marker. It is added to the end of the body when missing, so the card is found again after its subject changes
+        #   -Existing  the company's cards when already read (saves a call per card); otherwise they are read here
+        #   -Preview   work out what would happen without writing
+        # Returns @{ action = created | updated | would-create | would-update; productId; optionalFieldsDropped }.
+        function Set-CrPlannerCard {
+            param([int]$CompanyId, [string]$Subject, [hashtable]$Fields = @{}, [string]$Key = '', $Existing = $null, [switch]$Preview)
+            if ([string]::IsNullOrWhiteSpace($Subject)) { throw 'Set-CrPlannerCard needs a subject.' }
+            $cards = if ($null -ne $Existing) { @($Existing) } else { @(Get-CrAll "/v2/odata/product?`$filter=companyId eq $CompanyId") }
+            $want = $Subject.Trim()
+            $card = @($cards | Where-Object {
+                    $null -ne $_ -and ($null -eq (Get-CrProp $_ 'companyId') -or [int](Get-CrProp $_ 'companyId') -eq $CompanyId) -and (
+                        ([string](Get-CrProp $_ 'subject')).Trim() -ieq $want -or ($Key -and ([string](Get-CrProp $_ 'body')).Contains($Key)))
+                }) | Select-Object -First 1
+            $f = [ordered]@{ subject = $want }
+            foreach ($k in $Fields.Keys) { if ($k -ne 'subject') { $f[$k] = $Fields[$k] } }
+            if ($Key -and $f.Contains('body') -and -not ([string]$f['body']).Contains($Key)) { $f['body'] = "$($f['body'])<p><em>$Key</em></p>" }
+            $optional = @('notes', 'productType', 'scheduledQuarter', 'quarterOffset')
+            $dropped = $false
+
+            if ($null -ne $card) {
+                $id = [string](Get-CrProp $card 'productId')
+                if ($Preview) { return @{ action = 'would-update'; productId = $id; optionalFieldsDropped = $false } }
+                $ops = @($f.GetEnumerator() | ForEach-Object { @{ op = 'replace'; path = "/$($_.Key)"; value = $_.Value } })
+                try { $null = Invoke-CrApi -Path "/v2/product/$id" -Method PATCH -Body $ops -ContentType 'application/json-patch+json' }
+                catch {
+                    # Older portals may not take notes or the roadmap fields: write the card without them.
+                    $core = @($ops | Where-Object { $_.path.TrimStart('/') -notin $optional })
+                    if ($core.Count -eq $ops.Count) { throw }
+                    $null = Invoke-CrApi -Path "/v2/product/$id" -Method PATCH -Body $core -ContentType 'application/json-patch+json'
+                    $dropped = $true
+                }
+                return @{ action = 'updated'; productId = $id; optionalFieldsDropped = $dropped }
+            }
+
+            if ($Preview) { return @{ action = 'would-create'; productId = ''; optionalFieldsDropped = $false } }
+            $body = [ordered]@{ companyId = $CompanyId; datePublished = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ'); isRequired = $false; isShowPrice = $false; isClientVisible = $false; status = 0 }
+            foreach ($k in $f.Keys) { $body[$k] = $f[$k] }
+            if ([string]::IsNullOrWhiteSpace([string]$body['category'])) { $body['category'] = $CrState.CardCategory }
+            if (-not $body.Contains('productCategoryId') -or $null -eq $body['productCategoryId']) { $body['productCategoryId'] = $CrState.CardProductCategoryId }
+            $new = $null
+            try { $new = Invoke-CrApi -Path '/v2/product' -Method POST -Body $body }
+            catch {
+                $had = @($optional | Where-Object { $body.Contains($_) })
+                if (-not $had.Count) { throw }
+                foreach ($k in $had) { $body.Remove($k) }
+                $new = Invoke-CrApi -Path '/v2/product' -Method POST -Body $body
+                $dropped = $true
+            }
+            # POST replies { success, message, data = { productId, ... } }.
+            $newId = Get-CrId $new @('productId', 'data.productId')
+            return @{ action = 'created'; productId = $(if ($newId) { [string]$newId } else { '' }); optionalFieldsDropped = $dropped }
+        }
+
+        # Finds a company's report archive folder by name, and creates it with -Create.
+        # Returns @{ id; companyId; name; inboundAddress } or $null.
+        # Uses the v2 archive folder API: GET /v2/odata/archivefolder filtered to the company, and POST /v2/archivefolder,
+        # which validates the name like the portal and gives the folder its inbound email address. Portals that answer the v2
+        # routes with 404 or 405 fall back to the legacy /api/beta/archive list (which ignores companyId, so it is filtered
+        # here) for the rest of the run. Names match case-insensitively, as the portal does.
+        function Test-CrMissingRoute { param([string]$Message) return ($Message -match '\(HTTP (404|405)\)') }
+        function Get-CrArchive {
+            param([int]$CompanyId, [string]$Name, [switch]$Create, [string]$Category = 'AutomationAI')
+            if (-not $CrState.ContainsKey('ArchiveApi')) { $CrState['ArchiveApi'] = 'v2' }
+            $match = { param($rows) @($rows | Where-Object {
+                        $n = [string](Get-CrProp $_ 'name'); if (-not $n) { $n = [string](Get-CrProp $_ 'archiveName') }
+                        $c = Get-CrProp $_ 'companyId'
+                        $n.Trim() -ieq $Name.Trim() -and ($null -eq $c -or [int]$c -eq $CompanyId)
+                    }) | Select-Object -First 1 }
+            $find = {
+                if ($CrState['ArchiveApi'] -eq 'v2') {
+                    try { return (& $match @(Get-CrAll "/v2/odata/archivefolder?`$filter=$([uri]::EscapeDataString("companyId eq $CompanyId"))")) }
+                    catch { if (-not (Test-CrMissingRoute $_.Exception.Message)) { throw }; $CrState['ArchiveApi'] = 'beta' }
+                }
+                return (& $match @(Get-CrBetaAll '/api/beta/archive'))
+            }
+            $hit = & $find
+            if ($null -eq $hit -and $Create) {
+                $resp = $null
+                $body = [ordered]@{ companyId = $CompanyId; name = $Name; category = $Category }
+                try {
+                    if ($CrState['ArchiveApi'] -eq 'v2') {
+                        try { $resp = Invoke-CrApi -Path '/v2/archivefolder' -Method POST -Body $body }
+                        catch { if (-not (Test-CrMissingRoute $_.Exception.Message)) { throw }; $CrState['ArchiveApi'] = 'beta' }
+                    }
+                    if ($CrState['ArchiveApi'] -eq 'beta') { $resp = Invoke-CrApi -Path '/api/beta/archive' -Method POST -Body $body }
+                }
+                # A 400 can mean the folder already exists (another run made it just now), so look again before giving up.
+                catch { $again = & $find; if ($null -eq $again) { throw "Couldn't create or find the '$Name' report archive: $($_.Exception.Message)" }; $resp = $again }
+                # v2 replies { success, data = { archiveFolderId, inboundEmailAddress, ... } }; the legacy create may reply with a bare id.
+                $id = Get-CrId $resp @('data.archiveFolderId', 'archiveFolderId', 'companyReportFolderId', 'id', 'archiveId', 'data.id', 'data.archiveId')
+                if (-not $id -and ([string]$resp -match '^\d+$')) { $id = [int][string]$resp }
+                $inb = [string](Get-CrProp (Get-CrProp $resp 'data') 'inboundEmailAddress'); if (-not $inb) { $inb = [string](Get-CrProp $resp 'inboundEmailAddress') }
+                $hit = if ($id) { [pscustomobject]@{ id = $id; companyId = $CompanyId; name = $Name; inboundEmailAddress = $inb } } else { & $find }
+            }
+            if ($null -eq $hit) { return $null }
+            $aid = Get-CrId $hit @('archiveFolderId', 'companyReportFolderId', 'id', 'archiveId')
+            if (-not $aid) { throw "Found the '$Name' archive but couldn't read its id." }
+            $inbound = [string](Get-CrProp $hit 'inboundEmailAddress'); if (-not $inbound) { $inbound = [string](Get-CrProp $hit 'inboundAddress') }
+            return @{ id = $aid; companyId = $CompanyId; name = $Name; inboundAddress = $inbound }
+        }
+
+        # Writes an HTML report into a company's Report Archive (Compliance > Reports, admins only), creating the archive
+        # when needed. An item with the same subject is replaced, so a re-run updates the report instead of piling up.
+        # Never falls back to a knowledge base article: if this throws, keep the report in the run output.
+        # Returns @{ action = created | updated | would-write; archiveId; itemId; location }.
+        function Add-CrArchiveReport {
+            param([int]$CompanyId, [string]$ArchiveName, [string]$Subject, [string]$Html, [string]$Category = 'AutomationAI', [switch]$IsError, [switch]$Preview)
+            if ([string]::IsNullOrWhiteSpace($ArchiveName) -or [string]::IsNullOrWhiteSpace($Subject)) { throw 'Add-CrArchiveReport needs an archive name and a subject.' }
+            $where = "Report archive '$ArchiveName' (Compliance > Reports, admins only), item '$Subject'"
+            $arch = Get-CrArchive -CompanyId $CompanyId -Name $ArchiveName -Create:(-not $Preview) -Category $Category
+            if ($Preview) { return @{ action = 'would-write'; archiveId = $(if ($arch) { $arch.id } else { 0 }); itemId = 0; location = $where } }
+            $aid = [int]$arch.id
+            $esc = $Subject.Replace("'", "''")
+            $prev = $null
+            try { $prev = @(Get-CrAll "/v2/odata/archiveitem?`$filter=$([uri]::EscapeDataString("companyId eq $CompanyId and companyReportFolderId eq $aid and subject eq '$esc'"))&`$select=companyReportItemId,subject") | Where-Object { ([string](Get-CrProp $_ 'subject')) -eq $Subject } | Select-Object -First 1 } catch { $prev = $null }
+            $item = [ordered]@{ companyId = $CompanyId; archiveId = $aid; subject = $Subject; text = $Html; isHtml = $true; isError = [bool]$IsError }
+            $iid = Get-CrId $prev @('companyReportItemId')
+            if ($iid) {
+                $null = Invoke-CrApi -Path "/v2/archiveitem/$aid/$iid" -Method PUT -Body $item
+                return @{ action = 'updated'; archiveId = $aid; itemId = $iid; location = $where }
+            }
+            $r = Invoke-CrApi -Path '/v2/archiveitem' -Method POST -Body $item
+            return @{ action = 'created'; archiveId = $aid; itemId = (Get-CrId $r @('companyReportItemId', 'id', 'data.companyReportItemId', 'data.id')); location = $where }
+        }
+
+        # The answer options a synced multiple-choice question offers in the portal, so every value an automation writes
+        # (2 compliant, 1 partial, 0 not applicable, -1 not determined, -2 not compliant) can also be picked by hand.
+        $CrState['AssessmentOptions'] = @(
+            [ordered]@{ label = 'Yes'; value = 2 }, [ordered]@{ label = 'Partial'; value = 1 }, [ordered]@{ label = 'No'; value = -2 },
+            [ordered]@{ label = 'Not Applicable'; value = 0 }, [ordered]@{ label = 'Not Determined'; value = -1 })
+
+        # Creates or refreshes one company assessment from JSON, answers it, and optionally runs it, so the portal shows a
+        # dated, scored run linked to the assessment. No workbook upload.
+        #   -Title      the assessment's title. The company's assessment (type 20) with this title is refreshed in place;
+        #               without one, it is created.
+        #   -Questions  each a hashtable: updateKey (a stable text such as a control name, so a re-run updates the same
+        #               question), label, category, value (2 compliant, 1 partial, 0 not applicable, -1 not determined,
+        #               -2 not compliant), and optionally textValue, publicNotes, privateNotes, isFlagged, explanation,
+        #               evaluationInfo, remediationInfo, remediationLineItem, controlType, likelihood, risk, riskCost,
+        #               riskImpact, order, type (80 choice, the default, or 0 text) and answerOptions.
+        #   -Category, -Description, -Recommendations   the assessment's own fields, set when it is created
+        #   -Visibility     0 partner only (the default) or 2 client visible, set when it is created
+        #   -RemoveMissing  soft-delete the assessment's questions that aren't in -Questions
+        #   -RunName        also create a run with this name, a dated snapshot that the portal's Assessments list shows
+        #   -Preview        work out what would happen without writing
+        # Returns @{ action = created | updated | would-create | would-update; assessmentId; runId; added; updated; removed; scores }.
+        function Sync-CrAssessment {
+            param([int]$CompanyId, [string]$Title, [object[]]$Questions, [string]$Category = '', [string]$Description = '', [string]$Recommendations = '',
+                [int]$Visibility = 0, [switch]$RemoveMissing, [string]$RunName = '', [switch]$Preview)
+            if ($CompanyId -le 0 -or [string]::IsNullOrWhiteSpace($Title)) { throw 'Sync-CrAssessment needs a company id and a title.' }
+            $qs = @($Questions | Where-Object { $null -ne $_ })
+            if (-not $qs.Count) { throw "Sync-CrAssessment has no questions for '$Title'." }
+            $keys = @{}
+            foreach ($q in $qs) {
+                $k = [string](Get-CrProp $q 'updateKey'); $l = [string](Get-CrProp $q 'label')
+                if (-not $k -or -not $l) { throw "Every question of '$Title' needs an updateKey and a label." }
+                if ($keys.ContainsKey($k.ToLowerInvariant())) { throw "Two questions of '$Title' share the updateKey '$k'." }
+                $keys[$k.ToLowerInvariant()] = $true
+            }
+            $structure = @('updateKey', 'category', 'label', 'type', 'answerOptions', 'explanation', 'evaluationInfo', 'remediationInfo', 'remediationLineItem',
+                'remediationMonthlyUnits', 'remediationMonthlyUnitPrice', 'remediationProjectUnits', 'remediationProjectUnitPrice', 'controlType', 'likelihood', 'risk', 'riskCost', 'riskImpact', 'order')
+            $answerFields = @('value', 'textValue', 'publicNotes', 'privateNotes', 'isFlagged', 'owner')
+            $qBodies = @(foreach ($q in $qs) {
+                    $b = [ordered]@{}
+                    foreach ($f in $structure) { $v = Get-CrProp $q $f; if ($null -ne $v -and [string]$v -ne '') { $b[$f] = $v } }
+                    if (-not $b.Contains('type')) { $b['type'] = 80 }
+                    if ([int]$b['type'] -eq 80 -and -not $b.Contains('answerOptions')) { $b['answerOptions'] = $CrState['AssessmentOptions'] }
+                    , $b
+                })
+            $aBodies = @(foreach ($q in $qs) {
+                    $b = [ordered]@{ updateKey = [string](Get-CrProp $q 'updateKey') }
+                    foreach ($f in $answerFields) { $v = Get-CrProp $q $f; if ($null -ne $v) { $b[$f] = $v } }
+                    if ($b.Count -gt 1) { , $b }
+                })
+            $existing = @(Get-CrAll "/v2/odata/assessment?`$filter=$([uri]::EscapeDataString("companyId eq $CompanyId"))") | Where-Object {
+                $t = [string](Get-CrProp $_ 'type')
+                ([string](Get-CrProp $_ 'title')).Trim() -ieq $Title.Trim() -and ($t -eq '20' -or $t -eq 'Assessment') -and -not (Get-CrProp $_ 'isDeleted')
+            } | Sort-Object { [int](Get-CrProp $_ 'assessmentId') } | Select-Object -First 1
+            $aid = Get-CrId $existing @('assessmentId')
+            $res = @{ action = ''; assessmentId = $aid; runId = 0; added = 0; updated = 0; removed = 0; scores = $null }
+            if ($Preview) { $res.action = $(if ($aid) { 'would-update' } else { 'would-create' }); return $res }
+            $chunk = 1000
+            $slice = { param($list, [int]$from) @($list[$from..([Math]::Min($from + $chunk, $list.Count) - 1)]) }
+            if ($aid) {
+                $res.action = 'updated'
+                for ($i = 0; $i -lt $qBodies.Count; $i += $chunk) {
+                    # removeMissing only when every question fits in one call, or a later chunk would delete an earlier one's questions.
+                    $r = Invoke-CrApi -Path "/v2/assessment/$aid/questions?companyId=$CompanyId" -Method PUT -Body ([ordered]@{ questions = (& $slice $qBodies $i); removeMissing = [bool]($RemoveMissing -and $qBodies.Count -le $chunk) })
+                    $d = Get-CrProp $r 'data'; if ($null -eq $d) { $d = $r }
+                    $res.added += [int](Get-CrProp $d 'added'); $res.updated += [int](Get-CrProp $d 'updated'); $res.removed += [int](Get-CrProp $d 'removed')
+                }
+            }
+            else {
+                $res.action = 'created'
+                $first = & $slice $qBodies 0
+                $r = Invoke-CrApi -Path '/v2/assessment' -Method POST -Body ([ordered]@{ companyId = $CompanyId; title = $Title; type = 20; category = $Category; description = $Description; recommendations = $Recommendations; visibility = $Visibility; questions = $first })
+                $aid = Get-CrId $r @('data.assessmentId', 'assessmentId')
+                if (-not $aid) { throw "CloudRadial created the assessment '$Title' but its reply had no assessmentId." }
+                $res.assessmentId = $aid; $res.added = $first.Count
+                for ($i = $chunk; $i -lt $qBodies.Count; $i += $chunk) {
+                    $part = & $slice $qBodies $i
+                    $null = Invoke-CrApi -Path "/v2/assessment/$aid/questions?companyId=$CompanyId" -Method PUT -Body ([ordered]@{ questions = $part })
+                    $res.added += $part.Count
+                }
+            }
+            for ($i = 0; $i -lt $aBodies.Count; $i += $chunk) {
+                $r = Invoke-CrApi -Path "/v2/assessment/$aid/answers?companyId=$CompanyId" -Method PATCH -Body ([ordered]@{ answers = (& $slice $aBodies $i) })
+                $d = Get-CrProp $r 'data'; if ($null -eq $d) { $d = $r }
+                $s = Get-CrProp $d 'scores'; if ($null -ne $s) { $res.scores = $s }
+            }
+            if ($RunName) {
+                $run = Invoke-CrApi -Path "/v2/assessment/$aid/run" -Method POST -Body ([ordered]@{ companyId = $CompanyId; name = $RunName })
+                $res.runId = Get-CrId $run @('data.assessmentId', 'assessmentId')
+                $rd = Get-CrProp $run 'data'; if ($null -eq $rd) { $rd = $run }
+                if ($null -ne (Get-CrProp $rd 'totalScore')) { $res.scores = [ordered]@{ totalScore = Get-CrProp $rd 'totalScore'; compliantScore = Get-CrProp $rd 'compliantScore'; partialScore = Get-CrProp $rd 'partialScore'; maxScore = Get-CrProp $rd 'maxScore'; questionCount = Get-CrProp $rd 'questionCount' } }
+            }
+            return $res
+        }
+        # ---------- end _shared/cloudradial.ps1 ----------
+        # <<< _shared/cloudradial.ps1
+        # >>> src/common.ps1 (generated by src/build.js; edit the source, not this block)
+        # ---------- src/common.ps1: helpers shared by the Patch Compliance steps ----------
+        function Get-PcProp { param($o, [string]$n, $Default = $null) if ($null -eq $o) { return $Default }; if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($n) -and $null -ne $o[$n]) { return $o[$n] }; return $Default }; $p = $o.PSObject.Properties[$n]; if ($p -and $null -ne $p.Value) { return $p.Value }; return $Default }
+        # A list property as an array with no nulls. Wrap the call in @(...).
+        function Get-PcList { param($o, [string]$n) return @(@(Get-PcProp $o $n) | Where-Object { $null -ne $_ }) }
+        function Get-PcPlural { param([int]$n, [string]$One, [string]$Many) if ($n -eq 1) { return "1 $One" }; return "$n $Many" }
+        function ConvertTo-PcBool {
+            param($Value, [string]$Name)
+            if ($Value -is [bool]) { return $Value }
+            $s = ([string]$Value).Trim()
+            if ($s -match '^(?i)(true|yes|y|1)$') { return $true }
+            if ($s -match '^(?i)(false|no|n|0)$') { return $false }
+            throw "$Name must be true or false, not '$Value'."
+        }
+        # The previous step's output (or the run input), parsed when it arrives as text.
+        function Read-PcInput {
+            $v = Get-NodeInput
+            if ($v -is [string]) { if ([string]::IsNullOrWhiteSpace($v)) { return $null }; try { $v = $v | ConvertFrom-Json } catch { throw "The run input isn't valid JSON. Leave it empty to use the settings." } }
+            $t = Get-PcProp $v 'trigger'
+            if ($t -is [string]) { if ([string]::IsNullOrWhiteSpace($t)) { return $null }; try { $t = $t | ConvertFrom-Json } catch { throw "The run input isn't valid JSON. Leave it empty to use the settings." } }
+            if ($null -ne $t) { return $t }
+            return $v
+        }
+        # Reports the problem in the step's output, then fails the step.
+        function Stop-PcRun { param([string]$Msg) Set-NodeOutput ([ordered]@{ status = 'error'; message = $Msg }); throw $Msg }
+        # ---------- end src/common.ps1 ----------
+        # <<< src/common.ps1
+        # === Step 3: Write Planner cards ===
+        # Keeps one "Patch Compliance Report" card per client: updates the card when there is one, otherwise creates it.
+        # In preview it looks the cards up and lists what it would do.
+        $ErrorActionPreference = 'Stop'
+        $subject = 'Patch Compliance Report'
+
+        $in = Read-PcInput
+        $settings = Get-PcProp $in 'settings'
+        if ([string](Get-PcProp $in 'status') -ne 'success' -or $null -eq $settings) { Stop-PcRun 'This step needs the output of the Read patch status step. Run the workflow from the start.' }
+        # Anything but a clear false is a preview.
+        $preview = ((Get-PcProp $settings 'preview' $true) -ne $false)
+        $day = (Get-Date).ToUniversalTime().ToString('MMMM d, yyyy', [Globalization.CultureInfo]::GetCultureInfo('en-US'))
+
+        # "A, B and C", or "A, B and 12 more" when the list was cut short.
+        function Join-PcNames {
+            param([object[]]$Names, [int]$Total)
+            $n = @($Names | ForEach-Object { [string]$_ }); $more = $Total - $n.Count
+            if ($more -gt 0) { return "$($n -join ', ') and $more more" }
+            if ($n.Count -le 1) { return ($n -join '') }
+            return "$(@($n | Select-Object -SkipLast 1) -join ', ') and $($n[-1])"
+        }
+        function Get-PcSummary {
+            param($Client)
+            $score = Get-PcProp $Client 'score'
+            if ($null -eq $score) { return 'No computers could be scored for patching.' }
+            $need = [int](Get-PcProp $Client 'needsAttention' 0)
+            return "$score% of computers are fully patched. $(if ($need) { "$(Get-PcPlural $need 'computer needs' 'computers need') attention." } else { 'Nothing needs attention.' })"
+        }
+        function Get-PcBody {
+            param($Client)
+            $enc = { param($t) [System.Net.WebUtility]::HtmlEncode([string]$t) }
+            $n = Get-PcProp $Client 'counts'; $dev = Get-PcProp $Client 'devices'; $score = Get-PcProp $Client 'score'
+            $ok = [int](Get-PcProp $n 'compliant' 0); $scored = $ok + [int](Get-PcProp $Client 'needsAttention' 0)
+            $p = @()
+            if ($null -eq $score) { $p += '<p><strong>No computers could be scored for patching.</strong></p>' }
+            else { $p += "<p><strong>Patch compliance: $score%.</strong> $(if ($ok -eq $scored) { if ($scored -eq 1) { 'The one computer we checked has' } else { "All $scored computers we checked have" } } else { "$ok of $(Get-PcPlural $scored 'computer' 'computers') $(if ($ok -eq 1) { 'has' } else { 'have' })" }) every approved update installed.</p>" }
+            $sections = @(
+                @('failing', 'Updates failed to install', 'We need to look at these first.'),
+                @('pending', 'Updates on the way', 'Approved updates are waiting to install, or a restart is needed to finish.'),
+                @('noPolicy', 'No update schedule', 'No patch policy covers these, so updates are not being managed yet.'),
+                @('noData', 'No patch information', 'These did not report their status, so they are not part of the score. They may be switched off or need their monitoring agent checked.'))
+            foreach ($s in $sections) {
+                $c = [int](Get-PcProp $n $s[0] 0); if (-not $c) { continue }
+                $p += "<p><strong>$($s[1]) ($c):</strong> $(& $enc (Join-PcNames @(Get-PcList $dev $s[0]) $c)). $($s[2])</p>"
+            }
+            $skip = [int](Get-PcProp $n 'notPatchable' 0)
+            if ($skip) { $p += "<p>$(Get-PcPlural $skip 'device was' 'devices were') left out of the score, because network devices, printers and virtual machine hosts are not patched this way.</p>" }
+            $p += "<p>Checked on $day.</p>"
+            return ($p -join '')
+        }
+
+        $clients = @(Get-PcList $in 'clients'); $rows = @(); $duplicates = @()
+        $warnings = @(Get-PcList $in 'warnings' | ForEach-Object { [string]$_ })
+        $t = @{ created = 0; updated = 0; 'would-create' = 0; 'would-update' = 0; skipped = 0; failed = 0 }
+        if ($clients.Count) { try { $null = Connect-Cr } catch { Stop-PcRun ([string]$_.Exception.Message) } }
+        foreach ($c in $clients) {
+            $cid = [int](Get-PcProp $c 'companyId'); $row = [ordered]@{ client = [string](Get-PcProp $c 'client'); companyId = $cid; matchedBy = (@(Get-PcList $c 'matchedBy') -join ', '); score = (Get-PcProp $c 'score'); needsAttention = [int](Get-PcProp $c 'needsAttention' 0); card = ''; cardId = '' }
+            try {
+                $filter = [uri]::EscapeDataString("companyId eq $cid and subject eq '$subject'")
+                $cards = @(@(Get-CrAll "/v2/odata/product?`$filter=$filter&`$select=productId,companyId,subject,isDeleted") | Where-Object { (Get-PcProp $_ 'isDeleted' $false) -ne $true -and [int](Get-PcProp $_ 'companyId' 0) -eq $cid -and ([string](Get-PcProp $_ 'subject')).Trim() -ieq $subject } | Sort-Object { [int](Get-PcProp $_ 'productId' 0) } -Descending)
+                if ($cards.Count -gt 1) { $duplicates += [ordered]@{ client = $row.client; extraCardIds = @($cards | Select-Object -Skip 1 | ForEach-Object { [int](Get-PcProp $_ 'productId') }) } }
+                $noData = [int](Get-PcProp (Get-PcProp $c 'counts') 'noData' 0)
+                if (-not $cards.Count -and $null -eq $row.score -and -not $noData) { $row.card = 'skipped'; $t.skipped++; $rows += $row; continue }
+                $fields = @{ body = (Get-PcBody $c); summary = (Get-PcSummary $c) }
+                # An update leaves the category, status, priority and visibility as your team set them.
+                if (-not $cards.Count) { $fields.category = [string](Get-PcProp $settings 'category' 'Security'); $fields.productCategoryId = [int](Get-PcProp $settings 'categoryId' 6) }
+                $r = Set-CrPlannerCard -CompanyId $cid -Subject $subject -Fields $fields -Existing @($cards | Select-Object -First 1) -Preview:$preview
+                $row.card = $r.action; $row.cardId = $r.productId; $t[$r.action]++
+                if ($preview) { $row.summary = $fields.summary; $row.body = $fields.body }
+            }
+            catch { $row.card = 'failed'; $row.error = [string]$_.Exception.Message; $t.failed++ }
+            $rows += $row
+        }
+
+        $unmatched = @(Get-PcList $in 'unmatchedSites'); $failedReads = @(Get-PcList $in 'failedClients')
+        $bad = $t.failed + $failedReads.Count
+        if ($duplicates.Count) { $warnings += "$(Get-PcPlural $duplicates.Count 'client has' 'clients have') more than one '$subject' card. The newest one is used; delete the others." }
+        $msg = $(if ($preview) { "Preview: nothing was written. Would create $(Get-PcPlural $t['would-create'] 'card' 'cards') and update $($t['would-update'])." } else { "Created $(Get-PcPlural $t.created 'card' 'cards') and updated $($t.updated)." })
+        if ($t.skipped) { $msg += " $(Get-PcPlural $t.skipped 'client has' 'clients have') nothing to report." }
+        if ($unmatched.Count) { $msg += " $(Get-PcPlural $unmatched.Count 'Datto site has' 'Datto sites have') no matching client." }
+        if ($bad) { $msg += " $(Get-PcPlural $bad 'client' 'clients') failed." }
+        Set-NodeOutput ([ordered]@{
+                status = $(if ($bad) { 'incomplete' } else { 'success' }); message = $msg; preview = $preview
+                cardsWritten = $t.created + $t.updated; cardsPreviewed = $t['would-create'] + $t['would-update']
+                fleet = Get-PcProp $in 'fleet'; clients = @($rows); failedClients = @($failedReads); unmatchedSites = @($unmatched); duplicateCards = @($duplicates); warnings = @($warnings)
+            })
+        # Every card failing means a setup problem, so the run shows as failed instead of looking fine.
+        if ($t.failed -and $t.failed -eq $clients.Count) { throw "No card could be written. $(@($rows)[0].error)" }
+      timeoutSeconds: 1800
+      retryCount: 0
+      parameters: []
+      aiExtensions: []
+  - id: end
+    name: End
+    type: end
+    position:
+      x: 940
+      y: 80
   connections:
-    - source: start
-      target: node-1
-      sourceHandle: null
-    - source: node-1
-      target: end
-      sourceHandle: null
+  - source: start
+    target: node-match
+    sourceHandle: null
+  - source: node-match
+    target: node-read
+    sourceHandle: null
+  - source: node-read
+    target: node-cards
+    sourceHandle: null
+  - source: node-cards
+    target: end
+    sourceHandle: null
   startActivityId: start

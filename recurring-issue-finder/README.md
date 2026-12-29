@@ -8,7 +8,11 @@ Every week, finds the problems that keep coming back for each client and propose
 
 ![The workflow in the AutomationAI designer: Check-in settings, then the Find recurring issues agent](media/01-designer.png)
 
-This is the Autotask version. The ConnectWise PSA and HaloPSA versions are separate workflow files.
+**Each problem ticket waits for a person, with the tickets it covers and a knowledge base draft.**
+
+![A proposed problem ticket waiting for approval: five Outlook password tickets from one client, what they have in common, what to check first and a KB draft](media/02-problem-ticket-to-approve.png)
+
+This is the Autotask version, with demo tickets. The ConnectWise PSA and HaloPSA versions are separate workflow files.
 
 ## What your clients see in the portal
 
@@ -28,7 +32,7 @@ ConnectWise PSA, Autotask and HaloPSA.
 
 - **HaloPSA:** the knowledge base draft is also proposed as a Halo KB article, created hidden until someone reviews it.
 - **ConnectWise PSA and Autotask:** the knowledge base draft goes at the end of the problem ticket, ready to copy into your KB.
-- **Not yet proven in a live run.** Watch the first few check-ins.
+- **Run live on Autotask only so far.** On ConnectWise PSA and HaloPSA, watch the first few check-ins.
 
 ## What you need
 
@@ -37,9 +41,9 @@ ConnectWise PSA, Autotask and HaloPSA.
 
 ## Set it up
 
-**1. Import the agent.** Download the [files](https://github.com/cloudradial/Automations/releases/tag/recurring-issue-finder/v1.0.1). On **Agents > Custom > Import**, upload the agent for your PSA, for example **Recurring Issue Finder (ConnectWise PSA)**.
+**1. Import the agent.** Download the [files](https://github.com/cloudradial/Automations/releases/tag/recurring-issue-finder/v1.0.2). On **Agents > Custom > Import**, upload the agent for your PSA, for example **Recurring Issue Finder (ConnectWise PSA)**.
 
-**2. Add your rules.** Edit the two documents in the [knowledge folder](https://github.com/cloudradial/Automations/tree/main/recurring-issue-finder/knowledge) to match how your team works: **Recurring Issue Rules** (how far back, what counts as a repeat, clients to skip) and **Problem Ticket Standards** (where problem tickets go and how they're written). Keep the headings. On **Knowledge**, create a folder named **Recurring Issue Finder** and upload both. Without them, it uses the built-in defaults: 30 days, three tickets, the top three, and a board or queue with "Problem" in its name.
+**2. Add your rules.** Edit the two documents in the [knowledge folder](https://github.com/cloudradial/Automations/tree/main/recurring-issue-finder/knowledge) to match how your team works: **Recurring Issue Rules** (how far back, what counts as a repeat, clients to skip) and **Problem Ticket Standards** (where problem tickets go and how they're written). **Keep each document short.** The agent reads only the first 280 characters or so of a document, title included, so its list belongs at the top. On **Knowledge**, create a folder named **Recurring Issue Finder** and upload both. Without them, it uses the built-in defaults: 30 days, three tickets, the top three, and a board or queue with "Problem" in its name.
 
 **3. Create the Pulsar.** Go to **Pulsars > New Pulsar** and answer the five questions:
 
@@ -58,7 +62,7 @@ ConnectWise PSA, Autotask and HaloPSA.
 
 **Also set:**
 - **Limits:** no finish rules.
-- **Token use:** set the per-check-in limit to about 150,000 tokens; a weekly check-in fits inside the 2,000,000 monthly default. If it stops for going over the per-check-in limit, change the look-back in **Recurring Issue Rules** to 7 days.
+- **Token use:** a check-in used about 385,000 tokens in our Autotask test, so set the per-check-in limit to 500,000. A weekly check-in just fits inside the 2,000,000 monthly default. If it stops for going over the per-check-in limit, change the look-back in **Recurring Issue Rules** to 7 days.
 - **Who should hear from it?** You, plus every Admin and Owner (the default). Optionally, **Also post to Teams channels** and pick your service desk channel.
 
 **4. Test it.** Click **Save draft**, then **Try a check-in now**. You should see a note listing the repeat issues it found and up to three proposed problem tickets. Approve one to check it lands on the right board or queue, deny the others, then click **Start**.
@@ -73,11 +77,11 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/rec
 
 ## Technical details
 
-**Formerly:** none (new) | **Marketplace ID:** AAI-00094 | **Type:** Pulsar (setup guide) + Agent + Workflow | **Version:** 1.0.1
+**Formerly:** none (new) | **Marketplace ID:** AAI-00094 | **Type:** Pulsar (setup guide) + Agent + Workflow | **Version:** 1.0.2
 
 ## Files
 
-Each version is published as a release with all six `.yml` files attached. Download them from the [**release**](https://github.com/cloudradial/Automations/releases/tag/recurring-issue-finder/v1.0.1).
+Each version is published as a release with all six `.yml` files attached. Download them from the [**release**](https://github.com/cloudradial/Automations/releases/tag/recurring-issue-finder/v1.0.2).
 
 | What | Link |
 |---|---|
@@ -136,6 +140,12 @@ Each check-in, in about 10 to 12 tool calls (the runner stops an agent at 25 tur
 
 Every tool result stays in the agent's conversation and is sent again on each later turn. On 2026-11-16 a sibling Pulsar (Dispatch Queue 1.0.0) used about 2.4 million tokens in one ConnectWise check-in after an unfiltered ticket read, so 1.0.1 bounds every read here: a 14-day default look-back, at most 150 tickets with summary fields only (ConnectWise `fields`, Autotask `MaxRecords` and `IncludeFields`, Halo `page_size` 150 and never a second page), and no wider query after a capped read.
 
+### Why the Knowledge documents are short
+
+Knowledge search returns at most 8 results, each cut to about 300 characters, and always the same opening text. With the older templates the tables sat below that cut, so the agent kept searching for the rest until it hit the 25-turn limit. Now the templates start with the facts, and the agent searches only in its first turn.
+
+On later turns the agent also doesn't see the values it sent, only the replies. So it sends its proposals in a fixed order and labels them from that order, and it never repeats a call.
+
 ## Build and test
 
 Never edit the `.yml` files by hand. Edit `src/prompt.md` (shared instructions), `src/psa.js` (per-PSA steps and tools) or `src/settings.ps1`, then:
@@ -150,4 +160,5 @@ node recurring-issue-finder/src/test.js
 ## Tested
 
 - `node recurring-issue-finder/src/test.js`: all checks pass (see the PR).
-- Not yet run live in a tenant.
+- 2026-12-29, Autotask sandbox (1.0.2): a full Pulsar check-in on the runner's default model (gpt-6.2-sol) took 58 seconds and about 385,000 tokens. It read 51 tickets for one demo client and proposed 2 problem tickets, Outlook password prompts (5 tickets) and VPN disconnects (3 tickets), each with a KB draft. Nothing was approved, so the write itself wasn't tested.
+- Not yet run live on ConnectWise PSA or HaloPSA.

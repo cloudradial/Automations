@@ -1,8 +1,12 @@
 # Autotask Time Entry Style Guide
 
-Owner: Service Desk Manager · Effective: 2026-11-16 · Used by: Autotask Time Entry Proofreader
+- Complete sentences, past tense, professional tone
+- Expand shorthand: usr = user, pw = password, cx = client
+- Say Microsoft 365, not O365
+- Billing rules: none
+- Length: within 25% of the original
 
-> **Example, replace with your own.** The Time Entry Proofreader edits Summary Notes using only the rules in this document. Change the rules to match your own standards. Keep one rule per section, so the right section is found when the agent searches.
+> **Example, replace with your own.** Change the list above to match your standards and keep it short: the agent reads only the first 280 characters or so of this document, title included. The rules below are also built into the agent. To change one of those, put it in the list above, or edit the guide in the agent's instructions.
 
 ## What may be edited?
 
@@ -58,3 +62,5 @@ Within 25% of the original length, unless expanding shorthand needs more. Don't 
 
 - "pw reset for usr, unlocked acct in AD and tested login w/ cx" becomes "Reset the user's password, unlocked the account in Active Directory, and tested the login with the client."
 - "o365 mailbox full, archived old emails, user ok now" becomes "Resolved a full Microsoft 365 mailbox by archiving older email. Confirmed the user is working normally."
+
+Owner: Service Desk Manager. Used by: Autotask Time Entry Proofreader.

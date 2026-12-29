@@ -1,30 +1,25 @@
 # Client Health Account Managers
 
-> **Example, replace with your own.** Effective 2026-11-13. The Client Health agent assigns each follow-up to the account manager named here and never picks one itself. Use the names exactly as your PSA shows them.
+Watch list:
+- Contoso Ltd: Alex Wilber
+- Fabrikam Inc: Megan Bowen
+- Northwind Traders: Alex Wilber
 
-## Who is each client's account manager?
+Follow-ups: Account Management queue, priority Medium, due in 3 working days.
 
-| Client | Account manager | Watch |
-|---|---|---|
-| Contoso Ltd | Alex Wilber | yes |
-| Fabrikam Inc | Megan Bowen | yes |
-| Northwind Traders | Alex Wilber | yes |
-| Tailspin Toys | Megan Bowen | no |
+> **Example, replace with your own.** Change the list above and keep it short: the agent reads only the first 280 characters or so of this document, title included. One line per client: the client, then its account manager, exactly as in your PSA.
 
-A client that isn't listed still gets scored (unless the watch list is in use), but its follow-up is proposed unassigned with a question asking who owns it.
+## Good to know
 
-## Where do follow-ups go in ConnectWise PSA?
+- **Only the clients on the watch list are scored.** To score every active client, change "Watch list:" to "Account managers:". On Autotask, keep a watch list: reading every client's tickets uses far more tokens.
+- **Autotask:** adding the company ID in brackets, for example "Contoso Ltd (12345): Alex Wilber", saves a lookup.
+- Is the list too long to fit? Make a second document called **Client Health Account Managers 2** with the same layout, then **Client Health Account Managers 3**, up to four. The agent reads them as one list.
+- The agent never picks an account manager itself. A client with none gets an unassigned follow-up and a question asking who owns it.
 
-- **Activity type:** Follow Up
-- If that activity type doesn't exist, a flagged company note is proposed instead.
+## What does the follow-ups line say for each PSA?
 
-## Where do follow-ups go in Autotask?
-
-- **Queue:** Account Management
-- **Priority:** Medium
-- **Due:** 3 working days after the check-in
-
-## Where do follow-ups go in HaloPSA?
-
-- **Internal client:** Example MSP (your own company's client record in HaloPSA)
-- **Ticket type:** Account Management
+| PSA | Example |
+|---|---|
+| ConnectWise PSA | Follow-ups: activity type Follow Up. (If it doesn't exist, a flagged company note is proposed instead.) |
+| Autotask | Follow-ups: Account Management queue, priority Medium, due in 3 working days. |
+| HaloPSA | Follow-ups: ticket type Account Management, on our own client Example MSP. |

@@ -8,7 +8,11 @@ Every week, each client gets a health score from 0 to 100, built from their sati
 
 ![The workflow in the AutomationAI designer: Read the run input, then the Score clients and propose follow-ups agent](media/01-designer.png)
 
-This is the Autotask version. The ConnectWise PSA and HaloPSA versions are separate workflow files.
+**A client that slips gets a follow-up for its account manager, with the reasons.**
+
+![A proposed follow-up waiting for approval: a demo client scored 10 out of 100 because six tickets have been open for more than 14 days](media/02-follow-up-to-approve.png)
+
+This is the Autotask version, with demo clients. The ConnectWise PSA and HaloPSA versions are separate workflow files.
 
 ## What your clients see
 
@@ -35,7 +39,7 @@ ConnectWise PSA, Autotask and HaloPSA, with CloudRadial feedback for the satisfa
 - **ConnectWise PSA:** the SLA part uses ConnectWise's own "in SLA" result, which counts business hours.
 - **Autotask:** the SLA part uses Autotask's "SLA met" result.
 - **HaloPSA:** the SLA part compares the close date with the fix-by date.
-- **Large MSPs:** each check-in reads tickets in bulk. If your PSA returns more tickets than one read allows, that week's volume and SLA parts are skipped and the summary says so. Use a watch list to score fewer clients.
+- **Large MSPs:** each check-in reads tickets in bulk. If your PSA returns more tickets than one read allows, that week's volume and SLA parts are skipped and the summary says so. Use a watch list to score fewer clients. On Autotask, always use one: without it, a test check-in read far more tickets than it needed.
 
 ## What you need
 
@@ -45,9 +49,9 @@ ConnectWise PSA, Autotask and HaloPSA, with CloudRadial feedback for the satisfa
 
 ## Set it up
 
-**1. Add the agent.** Download the agent for your PSA from the [release](https://github.com/cloudradial/Automations/releases/tag/client-health/v1.0.1): **Client Health (ConnectWise PSA)**, **Client Health (Autotask)** or **Client Health (HaloPSA)**. Go to **Agents > Custom** and upload it.
+**1. Add the agent.** Download the agent for your PSA from the [release](https://github.com/cloudradial/Automations/releases/tag/client-health/v1.0.2): **Client Health (ConnectWise PSA)**, **Client Health (Autotask)** or **Client Health (HaloPSA)**. Go to **Agents > Custom** and upload it.
 
-**2. Add your rules.** Go to **Knowledge**, create a folder called **Client Health**, and add the two example documents from the [knowledge folder](https://github.com/cloudradial/Automations/tree/main/client-health/knowledge). Edit **Client Health Account Managers** with your own clients and account managers, and where follow-ups should go. **Client Health Scoring** is optional: leave it out to use the built-in scoring.
+**2. Add your rules.** Go to **Knowledge**, create a folder called **Client Health**, and add the two example documents from the [knowledge folder](https://github.com/cloudradial/Automations/tree/main/client-health/knowledge). Edit **Client Health Account Managers** with your own clients and account managers, and where follow-ups should go. **Client Health Scoring** is optional: leave it out to use the built-in scoring. **Keep each document short.** The agent reads only the first 280 characters or so of a document, title included, so its list belongs at the top. If your client list doesn't fit, add a second document called **Client Health Account Managers 2**, up to four.
 
 **3. Create the Pulsar.** Go to **Pulsars > New Pulsar** and answer the five questions:
 
@@ -64,7 +68,7 @@ ConnectWise PSA, Autotask and HaloPSA, with CloudRadial feedback for the satisfa
 
 **Limits.** Leave the finish rules off.
 
-**Token use.** Set the per-check-in limit to about 150,000 tokens; a weekly check-in fits easily inside the 2,000,000 monthly default. After the first check-in, look at how much it used and adjust.
+**Token use.** A check-in with two clients on the watch list used about 130,000 tokens in our Autotask test, and more clients use more. Set the per-check-in limit to 300,000; a weekly check-in fits inside the 2,000,000 monthly default. After the first check-in, look at how much it used and adjust.
 
 **Who should hear from it?** The defaults (you, plus every Admin and Owner). To share the weekly summary with account managers, turn on **Also post to Teams channels** and pick their channel.
 
@@ -78,11 +82,11 @@ The [technical details](https://github.com/cloudradial/Automations/tree/main/cli
 
 ## Technical details
 
-**Marketplace ID:** AAI-00093 | **Type:** Pulsar (custom agent per PSA, plus a goal workflow to run it by hand) | **Version:** 1.0.1
+**Marketplace ID:** AAI-00093 | **Type:** Pulsar (custom agent per PSA, plus a goal workflow to run it by hand) | **Version:** 1.0.2
 
 ## Files
 
-Each version is published as a release with every `.yml` attached. Download them from the [**release**](https://github.com/cloudradial/Automations/releases/tag/client-health/v1.0.1).
+Each version is published as a release with every `.yml` attached. Download them from the [**release**](https://github.com/cloudradial/Automations/releases/tag/client-health/v1.0.2).
 
 | What | ConnectWise PSA | Autotask | HaloPSA |
 |---|---|---|---|
@@ -141,6 +145,14 @@ Every tool result stays in the agent's conversation and is sent again on each la
 - CloudRadial feedback: `select` `companyPsaId,companyName,feedbackRating,sentiment`, never comments.
 - A watch list in Knowledge filters every ConnectWise and Autotask ticket read to those clients.
 
+### Why the Knowledge documents are short
+
+Knowledge search returns at most 8 results, each cut to about 300 characters, and always the same opening text. With the older templates the tables sat below that cut, so the agent kept searching for the rest until it hit the 25-turn limit. Now the templates start with the facts, and the agent searches only in its first turn.
+
+On later turns the agent also doesn't see the values it sent, only the replies. So it sends its proposals in a fixed order and labels them from that order, and it never repeats a call.
+
+A Pulsar's briefing doesn't include today's date either, so the agent gets it with one small ticket read, and skips the volume trend when there were no tickets in the earlier 30 days to compare with.
+
 ### Notes format
 
 ```
@@ -172,5 +184,6 @@ node client-health/src/test.js
 
 ## Tested
 
-- `node client-health/src/test.js`: 134 checks pass, including the six strict-mode step cases.
-- Not yet run live. See the PR for the live test plan.
+- `node client-health/src/test.js`: 162 checks pass, including the six strict-mode step cases.
+- 2026-12-29, Autotask sandbox: full Pulsar check-ins on the runner's default model (gpt-6.2-sol) took 37 to 49 seconds. They scored both demo clients on the watch list (10 and 100) and proposed one follow-up with the right account manager. The last 1.0.2 check-in used about 130,000 tokens and asked before proposing, because an earlier demo Pulsar had already proposed the same follow-up.
+- Not tested: CSAT and SLA parts (the demo clients had too few results), an approved follow-up, and any run on ConnectWise PSA or HaloPSA.

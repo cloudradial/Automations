@@ -1,6 +1,6 @@
 # Dispatch Queue: Every Technician's Next Best Ticket
 
-A standing assistant for your service desk. Every half hour on weekdays it looks at the tickets nobody has picked up, ranks them by how urgent they really are, tells each technician which ticket to take next, and proposes who should own each one. You approve or deny each assignment, and it learns from what you deny.
+A standing assistant for your service desk. On the schedule you choose, it looks at the tickets nobody has picked up, ranks them by how urgent they really are, tells each technician which ticket to take next, and proposes who should own each one. You approve or deny each assignment, and it learns from what you deny.
 
 ## See it in action
 
@@ -8,7 +8,11 @@ A standing assistant for your service desk. Every half hour on weekdays it looks
 
 ![The workflow in the AutomationAI designer: the Dispatch check-in agent](media/01-designer.png)
 
-This is the Autotask version. The ConnectWise PSA and HaloPSA versions are separate workflow files.
+**Each assignment waits for a person, with the ticket, the technician and the reason.**
+
+![Two proposed assignments waiting for approval: an Outlook password ticket for Steve Williams and a VPN ticket for Scott Anderson, each with its score and why that technician was picked](media/02-proposed-assignments.png)
+
+This is the Autotask version, with demo tickets. The ConnectWise PSA and HaloPSA versions are separate workflow files.
 
 ## What your team sees
 
@@ -42,7 +46,7 @@ ConnectWise PSA, Autotask and HaloPSA, each with its own version of the agent.
 **1. Add the agent and your documents.**
 
 1. Download the agent for your PSA from the [technical details](https://github.com/cloudradial/Automations/tree/main/dispatch-queue#technical-details) and upload it on **Agents > Custom**.
-2. Fill in the three templates (**Dispatch Rules**, **Dispatch Team** and **VIP Clients**) with your own boards, people and clients.
+2. Fill in the three templates (**Dispatch Rules**, **Dispatch Team** and **VIP Clients**) with your own boards, people and clients. **Keep each document short.** The agent reads only the first 280 characters or so of a document, title included, so its list belongs at the top. If your team or client list doesn't fit, add a second document called **Dispatch Team 2** or **VIP Clients 2**.
 3. In **Knowledge**, create a folder called **Dispatch Queue** and upload the three documents to it.
 
 **2. Create the Pulsar.** Go to **Pulsars > New Pulsar** and answer the five questions:
@@ -53,14 +57,14 @@ ConnectWise PSA, Autotask and HaloPSA, each with its own version of the agent.
    - **Name:** Dispatch Queue
 2. **What's the goal?** `Every unassigned service ticket has the right technician proposed, and each technician knows their next best ticket.`
    - **How will we know it's done?** Leave it blank. This Pulsar keeps running.
-3. **When should it check in?** **On a schedule**, **Custom**: every 30 minutes, Monday to Friday, during your service desk hours. If your plan doesn't offer custom times, choose **Every hour on weekdays**.
+3. **When should it check in?** **On a schedule**, **Every weekday morning** to start with. Check in more often once you've seen how many tokens it uses (see **Token use** below).
 4. **How much can it do on its own?** **Propose changes** (the default). Every assignment waits for you.
 5. **Where does it keep notes?** **An existing Knowledge folder:** **Dispatch Queue**, the folder with your three documents. It reads them, and its own notes, at every check-in.
 
 **3. Limits and who hears from it.**
 
 - **Limits:** leave the finish rules off.
-- **Token use:** set the per-check-in limit to about 150,000 tokens. A check-in every 30 minutes on weekdays runs about 350 check-ins a month, so the monthly limit needs to be well above the 2,000,000 default; start with every hour, or a daily check-in, if you want to stay inside it.
+- **Token use:** a check-in used about 385,000 tokens in our Autotask test, so set the per-check-in limit to 500,000. The 2,000,000 monthly default covers about 5 check-ins. Start with one check-in every weekday morning (about 8,500,000 tokens a month), look at the usage on the Pulsar's **Overview**, and raise the monthly limit before you check in more often.
 - **Who should hear from it?** You, plus every Admin and Owner, by default. Turn on **Also post to Teams channels** and pick your dispatch channel to post the next-best list there.
 
 **4. Test it.** Click **Save draft**, then **Try a check-in now**. Check that the next-best list names your technicians, and that each proposed assignment makes sense. Deny one to see it learn. Then click **Start**.
@@ -75,7 +79,7 @@ See the [technical details](https://github.com/cloudradial/Automations/tree/main
 
 ## Technical details
 
-**Marketplace ID:** AAI-00079 | **Type:** Pulsar (custom agent per PSA, plus a goal workflow) | **Version:** 1.0.4
+**Marketplace ID:** AAI-00079 | **Type:** Pulsar (custom agent per PSA, plus a goal workflow) | **Version:** 1.0.5
 
 ## Files
 
@@ -140,17 +144,27 @@ The 1.0.1 retest on 2026-11-16 (the same check-in on gpt-5.5, gpt-5.4-mini and g
 - with no Dispatch Team found, 1.0.1 read the whole ConnectWise member list (`cw_query_members` has no field list, so about 555,000 characters); 1.0.2 never reads the whole list,
 - gpt-5.5 ran 14 knowledge searches and 18 model turns (about 600,000 tokens in all, because each turn re-sends the conversation); 1.0.2 runs exactly three searches up front, at most one more, and caps the check-in at 8 turns. It also starts the ticket read at 1 day, and never retries a read that exceeded its pages with a wider window.
 
+### Why the Knowledge documents are short
+
+Knowledge search returns at most 8 results, each cut to about 300 characters, and always the same opening text. With the older templates the tables sat below that cut, so the agent kept searching for the rest until it hit the 25-turn limit. Now the templates start with the facts, and the agent searches only in its first turn.
+
+On later turns the agent also doesn't see the values it sent, only the replies. So it sends its proposals in a fixed order and labels them from that order, and it never repeats a call.
+
 ### Proven live
+
+- **2026-12-29, Autotask sandbox (1.0.5):** a full Pulsar check-in on the runner's default model (gpt-6.2-sol) took 58 seconds and about 385,000 tokens. It read a two-part Dispatch Team, found 7 unassigned tickets and proposed 4 assignments, each with the right ticket, technician and reason. Nothing was approved, so the write itself wasn't tested.
 
 - **2026-11-16, ConnectWise staging (1.0.0):** the goal workflow without a Dispatch Team asked who dispatches; a Pulsar trial check-in read all three documents in its notes folder and proposed 4 assignments (the cap set in the test Dispatch Rules). The no-team run didn't list the top 5 tickets; 1.0.1 fixes that.
 
 - **2026-12-23, HaloPSA sandbox (1.0.4, the ticket search only):** the same search sent straight to the HaloPSA API. `agent_id` 0, which 1.0.3 used, found no tickets. `agent_id` 1 found 25 from the last day, all unassigned.
 
+**Fixed in 1.0.5:** check-ins that ran out of turns, because the agent repeated its Knowledge searches and proposals. Proposal cards that said "No reason given" now name the ticket, the technician and the reason.
+
 **Fixed in 1.0.4:** the HaloPSA agent never found an unassigned ticket, because HaloPSA stores "Unassigned" as an agent of its own (agent 1).
 
 ### Not yet proven live
 
-1.0.2's reads, and full check-ins by the Autotask and Halo agents.
+1.0.5 on ConnectWise PSA and HaloPSA (the shared instructions are the same, but only Autotask was run), a full check-in by the HaloPSA agent, and an approved assignment.
 
 ## Build and test
 

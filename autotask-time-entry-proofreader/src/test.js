@@ -13,7 +13,7 @@ const yaml = (() => {
 })();
 
 const SLUG = 'autotask-time-entry-proofreader';
-const VERSION = '0.5.0';
+const VERSION = '0.5.2';
 const ROOT = path.resolve(__dirname, '..');
 const snapshot = JSON.parse(fs.readFileSync(path.join(__dirname, 'tools-snapshot.json'), 'utf8'));
 const EXT = Object.keys(snapshot.extensions);

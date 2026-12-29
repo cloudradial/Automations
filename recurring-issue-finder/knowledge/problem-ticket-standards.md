@@ -1,41 +1,25 @@
 # Problem Ticket Standards
 
-Owner: Service Desk Manager · Effective: 2026-11-13 · Used by: Recurring Issue Finder
+- Board, queue or type: Problem Management
+- Ticket type: Problem
+- Priority: Medium
+- Summary: Recurring: {theme} - {client}
+- Owner: leave unassigned
 
-> **Example, replace with your own.** Change the values in the tables before you upload this to the Pulsar's notes folder. Keep the headings: the agent looks for them.
+> **Example, replace with your own.** Change the list above and keep it short: the agent reads only the first 280 characters or so of this document, title included. Use the exact names from your PSA: the agent looks up the ids.
 
-## Where do problem tickets go?
+## Which lines does my PSA use?
 
-Use the exact names from your PSA. The agent looks up the ids.
-
-| PSA | Setting | Value |
-|---|---|---|
-| ConnectWise PSA | Board | Problem Management |
-| ConnectWise PSA | Type (optional) | Problem |
-| Autotask | Queue | Problem Management |
-| Autotask | Ticket type | Problem |
-| Autotask | Priority | Medium |
-| HaloPSA | Ticket type | Problem |
-
-## How is the summary written?
-
-`Recurring: {theme} - {client}`, under 100 characters.
-
-Example: `Recurring: Outlook asks for password - Contoso`
+| PSA | Lines |
+|---|---|
+| ConnectWise PSA | Board, and the ticket type if the board has one |
+| Autotask | Queue, ticket type and priority |
+| HaloPSA | Ticket type |
 
 ## What goes in the description?
 
-In this order:
+This part is built into the agent, in this order: the pattern, the tickets (newest first), what they have in common, what to check first, and a KB draft with no client or personal details.
 
-1. **Pattern:** one sentence with the number of tickets, the days, the number of users and the problem.
-2. **Tickets:** each ticket number, summary and date, newest first.
-3. **What they have in common.**
-4. **Root-cause check:** two or three things to check first.
-5. **KB draft:** a title, symptoms, likely cause and workaround steps, with no client or personal details.
+In HaloPSA the KB draft is also proposed as an article, hidden until a technician reviews it.
 
-## Who looks at it?
-
-| Setting | Value |
-|---|---|
-| Owner | Leave unassigned. The service desk manager assigns problem tickets at the weekly review. |
-| KB drafts (HaloPSA) | Created hidden (inactive) until a technician reviews them |
+Owner: Service Desk Manager. Used by: Recurring Issue Finder.

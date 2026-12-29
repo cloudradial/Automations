@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const yaml = require(process.env.JS_YAML_PATH || 'C:/Users/NicholasWestgate/OneDrive - Azurative/Documents/Claude/handoffs/src/node_modules/js-yaml');
 
-const VERSION = '1.0.1';
+const VERSION = '1.0.2';
 const ROOT = path.resolve(__dirname, '..');
 const FEEDBACK = 'cloudradial-v2-feedback';
 
@@ -15,6 +15,7 @@ const PSAS = {
   connectwise: {
     name: 'ConnectWise PSA',
     ext: 'connectwise-manage',
+    today: "find the newest ticket first: cw_query_tickets with conditions \"dateEntered >= [<the latest date you can see in your briefing or documents, or your best guess of a recent date>]\", fields \"id,dateEntered\" and orderBy \"dateEntered desc\". If it reports too many records, try once more with a date 30 days later.",
     gather: "- Tickets, last 30 days (A): cw_query_tickets with conditions \"dateEntered >= [<today minus 30 days, yyyy-mm-dd>]\", fields \"id,company/id,company/name,closedFlag,isInSla\" and orderBy \"id asc\". Add \"and company/id in (<ids>)\" when Knowledge has a watch list. Always pass that exact fields list.\n- Tickets, the 30 days before (B), in the same turn: cw_query_tickets with conditions \"dateEntered >= [<today minus 60 days>] and dateEntered < [<today minus 30 days>]\" and fields \"id,company/id\". Same watch-list filter.\n- If either reports more than 300 records or exceeding maxPages, don't run it again wider or split it further: don't score the volume trend or SLA this week and write a NOTE line.\n- Aged open tickets: cw_query_tickets with conditions \"closedFlag = false and dateEntered < [<today minus 14 days>]\" and fields \"id,company/id\". Same watch-list filter.",
     sla: ' In ConnectWise, use isInSla on closed tickets (closedFlag true) only. ConnectWise counts business hours, so treat it as its own verdict and don\'t recalculate it.',
     propose: [
@@ -26,16 +27,18 @@ const PSAS = {
   autotask: {
     name: 'Autotask',
     ext: 'autotask-psa',
+    today: "find the newest ticket first: at_query_tickets with search {\"MaxRecords\":500,\"filter\":[{\"op\":\"gte\",\"field\":\"createDate\",\"value\":\"<the latest date you can see in your briefing or documents, or your best guess of a recent date>\"}],\"IncludeFields\":[\"id\",\"createDate\"]}. Rows come oldest first, so if it returns 500 rows, read once more from the last row's date, at most 3 times.",
     gather: "- Tickets, last 30 days (A): at_query_tickets with search {\"MaxRecords\":500,\"filter\":[{\"op\":\"gte\",\"field\":\"createDate\",\"value\":\"<today minus 30 days, ISO 8601 UTC>\"}],\"IncludeFields\":[\"id\",\"companyID\",\"completedDate\",\"serviceLevelAgreementHasBeenMet\"]}. Add {\"op\":\"in\",\"field\":\"companyID\",\"value\":[<ids>]} when Knowledge has a watch list. The search must be complete, valid JSON, and always carries MaxRecords and IncludeFields.\n- Tickets, the 30 days before (B), in the same turn: at_query_tickets with search {\"MaxRecords\":500,\"filter\":[{\"op\":\"gte\",\"field\":\"createDate\",\"value\":\"<today minus 60 days>\"},{\"op\":\"lt\",\"field\":\"createDate\",\"value\":\"<today minus 30 days>\"}],\"IncludeFields\":[\"id\",\"companyID\"]}. Same watch-list filter.\n- If a read returns 500 rows, it was capped: don't score the part that depends on it and write a NOTE line. Don't query again wider.\n- Aged open tickets: at_query_tickets with search {\"MaxRecords\":500,\"filter\":[{\"op\":\"notExist\",\"field\":\"completedDate\"},{\"op\":\"lt\",\"field\":\"createDate\",\"value\":\"<today minus 14 days>\"}],\"IncludeFields\":[\"id\",\"companyID\"]}.\n- Client names, after the ticket reads: at_query_companies with search {\"MaxRecords\":100,\"filter\":[{\"op\":\"in\",\"field\":\"id\",\"value\":[<the companyIDs you will score, at most 40>]}],\"IncludeFields\":[\"id\",\"companyName\"]}.",
     sla: ' In Autotask, serviceLevelAgreementHasBeenMet true is met and false is missed. A ticket where it is empty has no SLA result.',
     propose: [
       '- Autotask: propose at_create_ticket with title "Client health follow-up: <client name>", companyID = the client, queueID = the queue Knowledge names (default "Account Management"), status = New, priority = Medium (or the one Knowledge names), dueDateTime = 3 working days from today, description = the reason, and assignedResourceID with assignedResourceRoleID for the account manager.',
-      '- Resolve once per check-in, in parallel: the status, priority and queue ids with at_get_ticket_field_values, and the account managers with at_query_resources (search {"MaxRecords":20,"filter":[{"op":"eq","field":"isActive","value":true},{"op":"in","field":"email","value":[<emails from Knowledge>]}],"IncludeFields":["id","firstName","lastName","email"]}). Then get each account manager\'s role with at_query_resource_roles (filter resourceID); Autotask rejects a resource without a role it holds.',
+      '- Resolve once per check-in, in parallel: the status, priority and queue ids with at_get_ticket_field_values, and the account managers with at_query_resources (search {"MaxRecords":20,"filter":[{"op":"eq","field":"isActive","value":true},{"op":"in","field":"email","value":[<emails from Knowledge>]}],"IncludeFields":["id","firstName","lastName","email"]}). Then get each account manager\'s role with at_query_resource_roles (filter resourceID); Autotask rejects a resource without a role it holds. When they hold several active roles, use the first one returned: any role they hold is accepted, and the person approving can change it.',
     ].join('\n'),
   },
   halo: {
     name: 'HaloPSA',
     ext: 'halo-psa',
+    today: "read the newest ticket first: halo_query_tickets with pageinate true, page_size 1, order \"dateoccurred\" and orderdesc true.",
     gather: "- Tickets, last 30 days (A): halo_query_tickets with startDate = today minus 30 days, endDate = today, dateSearch \"dateoccurred\", pageinate true and page_size 100. Each ticket carries client_id, client_name, dateoccurred, and when closed, dateclosed or datecleared and fixbydate. Use only those fields.\n- Tickets, the 30 days before (B), in the same turn: halo_query_tickets with startDate = today minus 60 days and endDate = today minus 30 days, pageinate true and page_size 100.\n- If record_count is more than the rows you got, don't fetch more pages: don't score the volume trend or SLA this week and write a NOTE line saying the data was too large. HaloPSA can't return fewer fields per ticket, so never raise page_size above 100.\n- Aged open tickets: halo_query_tickets with open_only true, endDate = today minus 14 days, dateSearch \"dateoccurred\", pageinate true and page_size 100. Count by client_id; if record_count is higher than the rows, use record_count only as a total and don't score the aged part per client.",
     sla: ' In HaloPSA, a closed ticket met its SLA when its fixbydate is set (1900-01-01 means not set) and it was closed on or before it. A ticket without a fixbydate has no SLA result. If no ticket has these fields, skip this part and say so in a NOTE line.',
     propose: [
@@ -51,6 +54,7 @@ const template = lf(fs.readFileSync(path.join(__dirname, 'prompt.md'), 'utf8')).
 function prompt(p) {
   return template
     .replace(/\{\{PSA_NAME\}\}/g, p.name)
+    .replace('{{PSA_TODAY}}', p.today)
     .replace('{{PSA_GATHER}}', p.gather)
     .replace('{{PSA_SLA_NOTE}}', p.sla)
     .replace('{{PSA_PROPOSE}}', p.propose);

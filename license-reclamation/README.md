@@ -4,9 +4,15 @@ Once a month, each client gets one card on their CloudRadial Planner board listi
 
 ## See it in action
 
-**AutomationAI finds the unused licences, then updates the client's Planner card.**
+**1. AutomationAI finds the unused licences, then updates the client's Planner card.**
 
 ![The workflow in the AutomationAI designer: Read inputs, Find unused licences, then Update Planner card](media/01-designer.png)
+
+**2. The card on the client's Planner shows the saving and who holds each unused licence.** One account here is disabled but still has a licence.
+
+![The Reclaim unused Microsoft 365 licences card for a demo client: 6 paid licences held by 4 users, an estimated $117.00 a month, then a table with each user, their licence, last sign-in and status](media/02-planner-card.png)
+
+The people and sign-in dates are made up for a demo client. The workflow wrote the card itself.
 
 ## What happens
 

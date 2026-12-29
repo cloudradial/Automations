@@ -4,9 +4,15 @@ When Datto RMM raises an alert, this automation tries a safe fix on its own, che
 
 ## See it in action
 
-**The shared RMM Agent tries the safe fix, and a separate step opens a ticket when one is needed.**
+**1. The shared RMM Agent tries the safe fix, and a separate step opens a ticket when one is needed.**
 
 ![The workflow in the AutomationAI designer: the Agent step, then Open PSA ticket](media/01-designer.png)
+
+**2. When the fix isn't enough, your technicians get a ticket that says what was tried.**
+
+![An Autotask ticket titled MER-LT-022 is still low on disk space after a cleanup, with a plain description and an internal RMM detail note giving the free space before and after](media/02-ticket.png)
+
+The ticket is from a demo company in an Autotask sandbox. The alert and the agent's answer were made up for the picture; the ticket step is the real one.
 
 ## What happens
 
@@ -29,7 +35,7 @@ Your clients just notice that small problems get fixed quickly, and your technic
 
 - **RMM:** Datto RMM.
 - **PSA:** ConnectWise PSA, Autotask, HaloPSA, Kaseya BMS, Syncro and Zendesk.
-- **Real tickets not yet proven:** so far only previews have run, so check the first real ticket in your PSA.
+- **Real tickets proven on Autotask only:** a sandbox ticket was opened from a made-up alert. On another PSA, check the first real ticket.
 
 ## What you need
 
@@ -134,4 +140,5 @@ six PSAs the runner uses (`_shared/psa.ps1`). This is one of the rmm-agent "comm
 - `src/test.ps1`: 50 strict-mode checks on the ticket step, run exactly as it is in the `.yml`: a ticket on each of the six PSAs on the client's matched company, wrapped agent output, no escalation, preview (agent dry run, and `RMM-OpenTickets` not set), the site-name and `PSA-CompanyId` fallbacks, an unmatched company, a missing PSA, missing ticket fields and unreadable agent output.
 - **Preview run on a real alert (2026-10-28, ConnectWise PSA):** an unexpected-shutdown alert on a workstation. The agent read that exact alert and device, didn't remediate (not a low-disk alert) and escalated with a plain summary and description. The ticket step looked up the company and returned a preview, with a warning that the device's Datto site ("Managed") matches no client, so a live run would need `PSA-CompanyId`. No ticket was opened.
 - The first preview, before these fixes, found two problems: the agent node didn't receive the alert (now bound with `inputBindingsJson`), and the agent reported `dryRun: false` while in dry run (so tickets now have their own `RMM-OpenTickets` switch).
-- No real ticket has been opened yet. The PSA calls come from `_shared/psa.ps1`; those marked `Unverified` there haven't been proven by a live run, so check the first real ticket in your PSA.
+- **Real ticket (2026-12-29, Autotask sandbox):** with the agent step replaced by a made-up answer, the ticket step matched the demo client by name, opened the ticket at high priority and added the internal note. The agent and the ticket step haven't yet run together on a live alert that needed a ticket.
+- The PSA calls come from `_shared/psa.ps1`; those marked `Unverified` there haven't been proven by a live run, so check the first real ticket in your PSA.

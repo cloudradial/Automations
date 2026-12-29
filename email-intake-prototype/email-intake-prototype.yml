@@ -22,13 +22,19 @@ definition:
         x: 320
         y: 80
       properties:
-        script: >
-          # Configure before enabling the Routine. While mailbox is blank the
-          run ends without reading mail.
-
+        script: |
+          # Configure before enabling the Routine. Until every value below is set, the
+          # run ends without reading mail.
           $config = [ordered]@{
-            mailbox   = ''   # shared intake mailbox, for example support@yourmsp.com
-            maxPerRun = 10
+            mailbox           = ''  # shared intake mailbox, for example support@yourmsp.com
+            maxPerRun         = 10
+            serviceBoardId    = 0   # ConnectWise service board id for new tickets
+            catchAllCompanyId = 0   # ConnectWise company id used when the sender is not a known contact
+            priorityIds = [ordered]@{
+              low    = 0   # ConnectWise priority id for low
+              medium = 0   # ConnectWise priority id for medium
+              high   = 0   # ConnectWise priority id for high
+            }
             formLinks = [ordered]@{
               password   = ''   # UCP link to 'Reset my password or MFA'
               onboarding = ''   # UCP link to 'New employee'
@@ -37,14 +43,21 @@ definition:
               lostDevice = ''   # UCP link to 'Lost or stolen device'
             }
           }
-
-          $ok = $config.mailbox -match '^[^@\s]+@[^@\s]+\.[^@\s]+$'
-
-          Set-NodeOutput ([ordered]@{ valid = $(if ($ok) { 'yes' } else { 'no'
-          }); mailbox = $config.mailbox; maxPerRun = $config.maxPerRun;
-          formLinks = ($config.formLinks | ConvertTo-Json -Compress); message =
-          $(if ($ok) { "Reading $($config.mailbox)" } else { 'Not configured:
-          set mailbox in the Configure node' }) })
+          $missing = @()
+          if ($config.mailbox -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$') { $missing += 'mailbox' }
+          foreach ($k in 'serviceBoardId', 'catchAllCompanyId') { if ([int]$config[$k] -le 0) { $missing += $k } }
+          foreach ($k in 'low', 'medium', 'high') { if ([int]$config.priorityIds[$k] -le 0) { $missing += "priorityIds.$k" } }
+          $ok = $missing.Count -eq 0
+          Set-NodeOutput ([ordered]@{
+            valid = $(if ($ok) { 'yes' } else { 'no' })
+            mailbox = $config.mailbox
+            maxPerRun = $config.maxPerRun
+            serviceBoardId = $config.serviceBoardId
+            catchAllCompanyId = $config.catchAllCompanyId
+            priorityIds = ($config.priorityIds | ConvertTo-Json -Compress)
+            formLinks = ($config.formLinks | ConvertTo-Json -Compress)
+            message = $(if ($ok) { "Reading $($config.mailbox)" } else { "Not configured: set $($missing -join ', ') in the Configure node" })
+          })
         timeoutSeconds: 60
         retryCount: 0
         parameters: []
@@ -119,11 +132,63 @@ definition:
         maxTokens: 1500
         outputKey: classified
         parameters: []
+    - id: match-senders
+      name: Match Senders
+      type: powershell-script
+      position:
+        x: 1520
+        y: 80
+      properties:
+        script: |
+          # Finds the ConnectWise contact for each sender. The ConnectWise extension
+          # cannot search contacts by email address, so this step does it. Read only.
+          $ErrorActionPreference = 'Stop'; Set-StrictMode -Off
+          function Sec { param([string]$n) ([string](Get-AzKeyVaultSecret -VaultName $env:RUNNER_KV_NAME -Name $n -AsPlainText -ErrorAction SilentlyContinue)).Trim() }
+          $in = Get-NodeInput
+          $messages = $in.messages
+          if ($messages -is [string]) { $messages = $messages | ConvertFrom-Json }
+          $messages = @($messages | ForEach-Object { $_ } | Where-Object { $_ })
+          $s = @{}
+          foreach ($n in 'CW-ApiUrl', 'CW-CompanyID', 'CW-PublicKey', 'CW-PrivateKey', 'CW-ClientId') {
+            $s[$n] = Sec $n
+            if (-not $s[$n]) { throw "The runner secret $n is missing." }
+          }
+          $base = $s['CW-ApiUrl'].TrimEnd('/')
+          $pair = '{0}+{1}:{2}' -f $s['CW-CompanyID'], $s['CW-PublicKey'], $s['CW-PrivateKey']
+          $headers = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes($pair)); clientId = $s['CW-ClientId']; Accept = 'application/json' }
+          function Find-SenderContact {
+            param([string]$Address)
+            # Only plain addresses go into the ConnectWise filter.
+            if ($Address -notmatch '^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+$') { return $null }
+            $child = [uri]::EscapeDataString("communicationItems/value=""$Address"" and communicationItems/communicationType=""Email""")
+            $rows = Invoke-RestMethod -Method Get -Uri "$base/company/contacts?childConditions=$child&conditions=inactiveFlag=false&pageSize=5" -Headers $headers
+            $rows = @($rows | ForEach-Object { $_ } | Where-Object { $_.id -and $_.company.id })
+            # An address shared by several contacts is not a match.
+            if ($rows.Count -eq 1) { return $rows[0] }
+            return $null
+          }
+          $senders = @(foreach ($m in $messages) {
+            $c = Find-SenderContact ([string]$m.fromAddress).Trim()
+            [ordered]@{
+              id = [string]$m.id
+              contactId = $(if ($c) { [int]$c.id } else { 0 })
+              companyId = $(if ($c) { [int]$c.company.id } else { [int]$in.catchAllCompanyId })
+            }
+          })
+          Set-NodeOutput ([ordered]@{ senders = (ConvertTo-Json -InputObject $senders -Compress); matched = @($senders | Where-Object { $_.contactId }).Count })
+        timeoutSeconds: 120
+        retryCount: 0
+        parameters:
+          - name: messages
+            expression: "{{ nodes.list-unread.output.messages }}"
+          - name: catchAllCompanyId
+            expression: "{{ nodes.configure.output.catchAllCompanyId }}"
+        aiExtensions: []
     - id: act
       name: Create Tickets, Reply, Mark Read
       type: agent
       position:
-        x: 1520
+        x: 1760
         y: 80
       properties:
         goal: >-
@@ -131,10 +196,16 @@ definition:
           (original messages: {{ nodes.list-unread.output.messages }}):
 
           1. Create a service ticket in ConnectWise Manage with the
-          ticketSummary as summary, the sender as contact when the sender's
-          email matches a contact (otherwise the catch-all company), the email
-          body as initial description, and the priority. Add an internal note:
-          'Created by AutomationAI email intake. Category: <category>.'
+          ticketSummary as summary and the email body as initial description.
+          Use service board id {{ nodes.configure.output.serviceBoardId }} and
+          the priority id for the email's priority from {{
+          nodes.configure.output.priorityIds }}. Use the email's
+          companyId and contactId from {{ nodes.match-senders.output.senders }};
+          when contactId is 0, create the ticket without a contact. Do not look
+          up companies, contacts, boards or priorities. Set the initial internal analysis to
+          'Created by AutomationAI email intake. Category: <category>.' Call
+          create once per email; if it returns an error or an unclear answer,
+          report that email as failed and do not call create again for it.
 
           2. Reply from {{ nodes.configure.output.mailbox }} with a short
           plain-text reply that gives the new ticket number and, when formLink
@@ -160,7 +231,7 @@ definition:
       name: Internal Note Summary
       type: ai-prompt
       position:
-        x: 1760
+        x: 2000
         y: 80
       properties:
         promptTemplate: "Email intake run for {{ nodes.configure.output.mailbox }}.
@@ -179,7 +250,7 @@ definition:
       name: End Done
       type: end
       position:
-        x: 2000
+        x: 2240
         y: 80
     - id: end-idle
       name: End Idle
@@ -216,6 +287,9 @@ definition:
       target: end-idle
       sourceHandle: "false"
     - source: classify
+      target: match-senders
+      sourceHandle: null
+    - source: match-senders
       target: act
       sourceHandle: null
     - source: act

@@ -1,12 +1,13 @@
 # VIP Clients
 
-Owner: Account Management · Effective: 2026-11-14 · Used by: Dispatch Queue
+- Contoso Ltd: premium support plan
+- Fabrikam Inc: board-level escalation
 
-> **Example, replace with your own.** Tickets from these clients score 30 extra points. Use each company name exactly as it is in your PSA.
+> **Example, replace with your own.** Change the list above and keep it short: the agent reads only the first 280 characters or so of this document, title included. One line per client, with the company name exactly as in your PSA.
 
-## Which clients are VIP?
+## Good to know
 
-| Client | Why |
-|---|---|
-| Contoso Ltd | Premium support plan |
-| Fabrikam Inc | Board-level escalation in Q4 |
+- Tickets from these clients score 30 extra points.
+- Is the list too long to fit? Make a second document called **VIP Clients 2** with the same layout, then **VIP Clients 3**, up to four. The agent reads them as one list.
+
+Owner: Account Management. Used by: Dispatch Queue.

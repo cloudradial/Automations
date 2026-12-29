@@ -108,7 +108,7 @@ for (const [key] of Object.entries(PSAS)) {
 }
 
 // Token safety (2026-11-16: one Pulsar check-in used 2.38M tokens after an unfiltered ticket read).
-ok(VERSION === '1.0.1', 'version is 1.0.1');
+ok(VERSION === '1.0.2', 'version is 1.0.2');
 for (const key of Object.keys(PSAS)) {
   const sp = yaml.load(fs.readFileSync(path.join(ROOT, `client-health-${key}.agent.yml`), 'utf8')).agent.systemPrompt;
   ok(/TOKEN RULES/.test(sp), `${key} token: prompt has the token rules`);

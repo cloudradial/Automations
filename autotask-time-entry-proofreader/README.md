@@ -8,6 +8,10 @@ A standing proofreader for your Autotask time entries. Every weekday it reads th
 
 ![The workflow in the AutomationAI designer: the Proofread time entries agent](media/01-designer.png)
 
+**Each correction waits for a reviewer, with the original note, what changed and the exact new note.**
+
+![Two proposed corrections waiting for approval: shorthand notes about a full mailbox and a password reset, rewritten as clear sentences](media/02-proposed-corrections.png)
+
 ## What your team sees
 
 - **One proposal per time entry that needs a fix,** showing the ticket, the technician, the original note, the corrected note and a plain list of what changed. For example: "pw reset for usr, unlocked acct in AD" becomes "Reset the user's password and unlocked the account in Active Directory."
@@ -37,7 +41,7 @@ Autotask. Other PSAs aren't supported.
 **1. Add the agent and your style guide.**
 
 1. Download the agent from the [technical details](https://github.com/cloudradial/Automations/tree/main/autotask-time-entry-proofreader#technical-details) and upload it on **Agents > Custom**.
-2. Edit the **Autotask Time Entry Style Guide** template to match your standards.
+2. Edit the **Autotask Time Entry Style Guide** template to match your standards. **Keep each document short.** The agent reads only the first 280 characters or so of a document, title included, so its list belongs at the top. The longer rules below it are also built into the agent, so to change one of those, put it in the list at the top.
 3. In **Knowledge**, create a folder called **Time Entry Review** and upload the style guide to it.
 
 **2. Create the Pulsar.** Go to **Pulsars > New Pulsar** and answer the five questions:
@@ -54,7 +58,7 @@ Autotask. Other PSAs aren't supported.
 
 **3. Limits and who hears from it.**
 
-- **Limits:** start with a per-check-in limit of about 120,000 tokens and the default monthly limit. Leave the finish rules off.
+- **Limits:** a check-in used about 110,000 tokens in our test, so set the per-check-in limit to 200,000. For a check-in every weekday, raise the monthly limit to 4,000,000. Leave the finish rules off.
 - **Who should hear from it?** Make sure the person who approves time entries is a recipient. Turn on **Also post to Teams channels** if they review there.
 
 **4. Test it.** Click **Save draft**, then **Try a check-in now**. Check each proposed correction keeps the technician's meaning and follows your guide. Deny one to see it learn. Then click **Start**.
@@ -71,7 +75,7 @@ See the [technical details](https://github.com/cloudradial/Automations/tree/main
 
 ## Technical details
 
-**Marketplace ID:** AAI-00089 | **Type:** Pulsar (custom agent plus a goal workflow) | **Version:** 0.5.0
+**Marketplace ID:** AAI-00089 | **Type:** Pulsar (custom agent plus a goal workflow) | **Version:** 0.5.2
 
 ## Files
 
@@ -105,6 +109,19 @@ One JSON object: `startDate`, `endDate`, `companyName`, `rulesSource`, `rows` (o
 - `requiredExtensionSlugs`: `autotask-psa` only (33 tools). It needs `at_get_time_entry`, `at_update_time_entry_notes` and `at_approve_time_entry`, which the catalog `autotask-psa` had on 2026-11-13.
 - `dryRunDefault` is true. The goal workflow's agent node has `autoApprove: false`, `allowedExtensions` set to `autotask-psa`, and its webhook ships off.
 
+### Why the Knowledge documents are short
+
+Knowledge search returns at most 8 results, each cut to about 300 characters, and always the same opening text. With the older templates the tables sat below that cut, so the agent kept searching for the rest until it hit the 25-turn limit. Now the templates start with the facts, and the agent searches only in its first turn.
+
+On later turns the agent also doesn't see the values it sent, only the replies. So it sends its proposals in a fixed order and labels them from that order, and it never repeats a call.
+
+### Changes in 0.5.2
+
+- **No more endless check-ins:** the agent repeated the same time entry read until it ran out of turns. It now never repeats a call.
+- **Clear proposals:** every card names the ticket and time entry, with the original note and what changed.
+- **Pending corrections** come from the check-in briefing only, not from old notes.
+- **Style guide:** the rules people change most are at the top, where Knowledge search can see them.
+
 ### Changes from 0.4.0
 
 - **Model:** was pinned to `gpt-5.4`; now blank.
@@ -115,7 +132,9 @@ One JSON object: `startDate`, `endDate`, `companyName`, `rulesSource`, `rows` (o
 
 ### Tested
 
-0.4.0 ran one Pulsar check-in in a test tenant on 2026-10-22 ("Try a check-in now"): it evaluated the day's entries and made 3 proposals. 0.5.0 hasn't run live yet.
+0.4.0 ran one Pulsar check-in in a test tenant on 2026-10-22 ("Try a check-in now"): it evaluated the day's entries and made 3 proposals. 
+
+2026-12-29, Autotask sandbox (0.5.2): a full Pulsar check-in on the runner's default model (gpt-6.2-sol) took 53 seconds and about 110,000 tokens. It read 14 time entries, proposed 5 corrections (one removed a password), flagged 2 and left 6 as they were. Nothing was approved, so the write itself wasn't tested.
 
 ## Build and test
 

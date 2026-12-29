@@ -1,43 +1,23 @@
 # Dispatch Rules
 
-Owner: Service Desk Manager · Effective: 2026-11-14 · Used by: Dispatch Queue
+- Watch: Service Desk board or queue only
+- Look back: 14 days, up to 30 tickets
+- Propose: 8 per check-in, 2 per technician
+- Load cap: 12 open tickets
+- Priority points: Critical 60, High 40, Medium 20, Low 0
+- Why-note: no
 
-> **Example, replace with your own.** Change the values, keep the headings: the agent looks for them. Delete a section to use the agent's default.
+> **Example, replace with your own.** Change the list above and keep it short: the agent reads only the first 280 characters or so of this document, title included. Delete a line to use the agent's default.
 
-## Which boards or queues does the Dispatch Queue watch?
+## What does each line mean?
 
-| Board or queue | Watched |
-|---|---|
-| Service Desk | Yes |
-| Projects | No |
-| Sales | No |
+| Line | Meaning | Default |
+|---|---|---|
+| Watch | The boards or queues it reads. Use the exact names from your PSA. | Every service board or queue |
+| Look back | How old a ticket can be, and how many it reads each time | 14 days, 30 tickets |
+| Propose | The most assignments per check-in, and per technician | 8 and 2 |
+| Load cap | A technician with this many open tickets gets no more | 12 |
+| Priority points | Points for each priority. Use your PSA's priority names. | 60, 40, 20, 0 |
+| Why-note | Yes adds one internal note per assignment saying why it was picked. Each note is a separate proposal. | No |
 
-Default: every service board or queue.
-
-## How far back does it look?
-
-Tickets created in the last **14 days**.
-
-## How many tickets does it read and propose?
-
-| Setting | Value |
-|---|---|
-| Tickets read per check-in | 30 |
-| Assignments proposed per check-in | 8 |
-| Assignments per technician per check-in | 2 |
-| Load cap (open tickets a technician already owns) | 12 |
-
-## How does priority score?
-
-| Priority name | Points |
-|---|---|
-| Priority 1 - Critical | 60 |
-| Priority 2 - High | 40 |
-| Priority 3 - Medium | 20 |
-| Priority 4 - Low | 0 |
-
-Copy your PSA's priority names exactly.
-
-## Does it add a why-note to each assigned ticket?
-
-**No.** Change to **Yes** to propose one internal note per assignment saying why it was picked. Each note is a separate proposal to approve.
+Owner: Service Desk Manager. Used by: Dispatch Queue.

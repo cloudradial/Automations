@@ -109,7 +109,7 @@ try {
 }
 
 // Token safety (2026-11-16: one Pulsar check-in used 2.38M tokens after an unfiltered ticket read).
-check('version is 1.0.1', VERSION === '1.0.1');
+check('version is 1.0.2', VERSION === '1.0.2');
 for (const key of Object.keys(PSAS)) {
   const sp = yaml.load(fs.readFileSync(path.join(ROOT, `${SLUG}-${key}.agent.yml`), 'utf8')).agent.systemPrompt;
   check(`${key} token rules present`, /## Token rules/.test(sp) && /data too large, narrowed to/.test(sp));

@@ -1,17 +1,15 @@
 # Dispatch Team
 
-Owner: Service Desk Manager · Effective: 2026-11-14 · Used by: Dispatch Queue
+- Alex Kim (alex.kim@examplemsp.com): Microsoft 365, Exchange, Teams
+- Sam Rivera (sam.rivera@examplemsp.com): network, VPN, Wi-Fi, printers
+- Jordan Lee (jordan.lee@examplemsp.com): Windows, laptops, passwords
 
-> **Example, replace with your own.** The Dispatch Queue only proposes the people listed here. Use each person's name or email exactly as it is in your PSA. The order breaks ties.
+> **Example, replace with your own.** Change the list above and keep it short: the agent reads only the first 280 characters or so of this document, title included. One line per technician: name, email and skills, exactly as in your PSA.
 
-## Who takes tickets from the Dispatch Queue?
+## Good to know
 
-| Technician | Email | Skills |
-|---|---|---|
-| Alex Kim | alex.kim@examplemsp.com | Microsoft 365, Exchange, Teams, licences |
-| Sam Rivera | sam.rivera@examplemsp.com | Network, firewall, VPN, Wi-Fi, printers |
-| Jordan Lee | jordan.lee@examplemsp.com | Windows, laptops, new starters, password resets |
+- The Dispatch Queue only proposes the people listed here. The order breaks ties.
+- Leave out the service desk manager and account managers, and remove someone while they're away.
+- Is the list too long to fit? Make a second document called **Dispatch Team 2** with the same layout, then **Dispatch Team 3**, up to four. The agent reads them as one list. Three or four technicians fit in each one.
 
-## Who never gets proposed tickets?
-
-Service desk manager, account managers and anyone on leave. Remove someone from the table above while they're away.
+Owner: Service Desk Manager. Used by: Dispatch Queue.

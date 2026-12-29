@@ -1,48 +1,19 @@
 # Client Health Scoring
 
-> **Example, replace with your own.** Effective 2026-11-13. The Client Health agent uses these rules instead of its built-in defaults. Delete any section you don't want to change, and the default applies.
+- Weights: CSAT 40, SLA 25, volume trend 20, aged tickets 15
+- Follow-up: score below 60, or down 15 or more
+- At most 10 follow-ups, none for a client that had one in the last 14 days
+- No watch list: score at most 40 clients
 
-## Which clients are scored?
+> **Example, replace with your own.** Change the list above and keep it short: the agent reads only the first 280 characters or so of this document, title included. Delete a line to use the agent's default, which is the value shown.
 
-- Clients with at least one ticket or one feedback response in the last **60** days.
-- If "Client Health Account Managers" has a watch list, only the clients marked **Watch: yes**.
-- Without a watch list, at most the **40** clients with the most tickets in the last 30 days.
+## How is each part scored?
 
-## How much does each part count?
+This part is built into the agent. A part without enough data is left out, and the others are rescaled.
 
-| Part | Weight | Needs |
+| Part | Needs | Score |
 |---|---|---|
-| CSAT (last 90 days) | 40 | 3 or more responses |
-| Ticket volume trend (last 30 days vs the 30 before) | 20 | Always (fewer than 5 tickets in both windows counts 100) |
-| SLA met (tickets created in the last 30 days) | 25 | 3 or more tickets with an SLA result |
-| Aged open tickets (open more than 14 days) | 15 | Always |
-
-A part without enough data is left out, and the others are rescaled.
-
-## How is CSAT scored?
-
-Positive counts 100, Neutral 50 and Negative 0. The part is the average.
-
-## How is the volume trend scored?
-
-| Last 30 days divided by the 30 before | Part |
-|---|---|
-| up to 1.1 | 100 |
-| up to 1.5 | 70 |
-| up to 2.0 | 40 |
-| above 2.0 | 10 |
-
-## How are aged open tickets scored?
-
-| Open tickets older than 14 days | Part |
-|---|---|
-| 0 | 100 |
-| 1 or 2 | 70 |
-| 3 to 5 | 40 |
-| more than 5 | 10 |
-
-## When does a client get a follow-up?
-
-- The score fell **15** or more points since last week, or
-- the score is below **60**.
-- At most **10** follow-ups per check-in, worst first, and none for a client that had one in the last **14** days.
+| CSAT, last 90 days | 3 or more responses | Average of Positive 100, Neutral 50, Negative 0 |
+| SLA met, last 30 days | 3 or more tickets with an SLA result | Percentage met |
+| Volume trend, last 30 days divided by the 30 before | Tickets in the 30 days before, or fewer than 5 now | Up to 1.1: 100. Up to 1.5: 70. Up to 2.0: 40. Above: 10 |
+| Open tickets older than 14 days | Nothing | None: 100. 1 or 2: 70. 3 to 5: 40. More: 10 |

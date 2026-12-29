@@ -2329,7 +2329,7 @@ definition:
               $ev = @(Get-CrProp $r 'evidence' | Where-Object { $null -ne $_ } | ForEach-Object { "<li><b>$(Enc (Get-CrProp $_ 'source'))</b>: $(Enc (Get-CrProp $_ 'detail'))</li>" })
               $evHtml = if ($ev.Count) { "<ul style='margin:0;padding-left:18px'>$($ev -join '')</ul>" } else { '<i>None found</i>' }
               $note = [string](Get-CrProp $r 'note')
-              $null = $trs.Append("<tr><td style='white-space:nowrap'><b>$(Enc (Get-CrProp $r 'controlId'))</b><br>$(Enc (Get-CrProp $r 'title'))</td><td style='color:$($colors[$st]);white-space:nowrap'><b>$($labels[$st])</b></td><td>$evHtml$(if ($note) { "<div style='color:#57606a;margin-top:4px'>$(Enc $note)</div>" })</td></tr>")
+              $null = $trs.Append("<tr><td><b style='white-space:nowrap'>$(Enc (Get-CrProp $r 'controlId'))</b><br>$(Enc (Get-CrProp $r 'title'))</td><td style='color:$($colors[$st]);white-space:nowrap'><b>$($labels[$st])</b></td><td>$evHtml$(if ($note) { "<div style='color:#57606a;margin-top:4px'>$(Enc $note)</div>" })</td></tr>")
               if ($st -eq 'gap' -or $st -eq 'partial') { $gapLines += "- $(Get-CrProp $r 'controlId') ($($labels[$st])): $(if ($note) { $note } else { [string](Get-CrProp $r 'title') })" }
           }
           $summary = [string](Get-CrProp $a 'summary')
@@ -2341,7 +2341,7 @@ definition:
           <p><b>$($rows.Count) controls:</b> $($counts.evidenced) evidenced, $($counts.partial) partly evidenced, $($counts.gap) gaps, $($counts.not_checkable) not checkable from Microsoft 365.</p>
           $(if ($summary) { "<p>$(Enc $summary)</p>" })
           <table style="border-collapse:collapse;width:100%" border="1" cellpadding="6">
-          <tr style="background:#f6f8fa"><th align="left">Control</th><th align="left">Status</th><th align="left">Evidence</th></tr>
+          <tr style="background:#f6f8fa"><th align="left" width="30%">Control</th><th align="left">Status</th><th align="left" width="50%">Evidence</th></tr>
           $($trs.ToString())
           </table>
           <p style="color:#57606a">"Not checkable" means these Microsoft tools can't show the control (for example Conditional Access policy contents, physical security or training records); collect that evidence another way.</p>
